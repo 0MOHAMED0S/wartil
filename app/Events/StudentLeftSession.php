@@ -29,4 +29,9 @@ class StudentLeftSession implements ShouldBroadcastNow
     {
         return 'StudentLeft';
     }
+
+    public function broadcastWith(): array
+    {
+        return is_array($this->data) ? $this->data : ['data' => $this->data];
+    }
 }

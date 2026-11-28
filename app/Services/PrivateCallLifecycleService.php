@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Events\CallStatusUpdated;
+use App\Events\IncomingPrivateCall;
 use App\Events\TeacherCallEnded;
 use App\Models\CallSession;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Models\UserPackage;
+use App\Notifications\DynamicNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -84,8 +86,92 @@ class PrivateCallLifecycleService
     }
 
     /**
+     * Broadcast incoming call notification and start Agora cloud recording outside the HTTP critical path.
+     */
+    public function notifyAndStartRecording(
+        int $callId,
+        int $teacherId,
+        ?User $teacherUser,
+        string $studentName,
+        array $callData,
+        string $channelName
+    ): void {
+        try {
+            broadcast(new IncomingPrivateCall($teacherId, $callData));
+
+            if ($teacherUser) {
+                $teacherUser->notify(new DynamicNotification(
+                    'مكالمة واردة 📞',
+                    'الطالب ' . $studentName . ' يتصل بك الآن.',
+                    'incoming_call',
+                    $callData
+                ));
+            }
+        } catch (\Throwable $e) {
+            Log::error("Incoming call notification/broadcast error for call {$callId}: " . $e->getMessage());
+        }
+
+        $call = CallSession::find($callId);
+        if (!$call || $this->isTerminalStatus($call->status)) {
+            return;
+        }
+
+        try {
+            $recorderUid = 999999;
+            $recorderToken = $this->agoraService->generateToken($channelName, $recorderUid, 'publisher');
+            $resourceId = $this->agoraService->acquire($channelName, $recorderUid);
+
+            if (!$resourceId) {
+                Log::error("Agora Recording Acquire Failed for Instant Call ID: {$callId}");
+                return;
+            }
+
+            $sid = $this->agoraService->start($resourceId, $channelName, $recorderToken, $recorderUid);
+            if (!$sid) {
+                Log::error("Agora Recording Start Failed for Instant Call ID: {$callId}");
+            }
+
+            $latestCall = CallSession::find($callId);
+            if (!$latestCall) {
+                return;
+            }
+
+            $latestCall->update([
+                'agora_resource_id' => $resourceId,
+                'agora_sid'         => $sid,
+            ]);
+
+            // If the call ended while Agora recording was acquiring/starting, stop it immediately to avoid leaks
+            if ($sid && $this->isTerminalStatus($latestCall->status)) {
+                $this->stopRecordingSilently($latestCall);
+            }
+        } catch (\Throwable $e) {
+            Log::error("Async Agora recording start error for call {$callId}: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Broadcast to the student that the teacher answered and the call is now ongoing.
+     */
+    public function broadcastCallOngoing(CallSession $call): void
+    {
+        try {
+            event(new CallStatusUpdated(
+                $call->student_id,
+                [
+                    'call_id'          => $call->id,
+                    'status'           => 'ongoing',
+                    'duration_minutes' => 0,
+                ]
+            ));
+        } catch (\Throwable $e) {
+            Log::error("Broadcast CallStatusUpdated (ongoing) failed for call {$call->id}: " . $e->getMessage());
+        }
+    }
+
+    /**
      * Idempotently terminate a call session (ended, cancelled, rejected, or missed),
-     * deduct minutes if it was ongoing, stop Agora recording, and broadcast to both parties.
+     * deduct minutes if it was ongoing, and run broadcast + Agora recording stop.
      *
      * @return array{already_terminated: bool, call: CallSession, duration_minutes: int}
      */
@@ -93,7 +179,9 @@ class PrivateCallLifecycleService
         CallSession $call,
         ?int $actorUserId = null,
         ?string $forcedStatus = null,
-        bool $onlyIfInitiated = false
+        bool $onlyIfInitiated = false,
+        ?string $reason = null,
+        bool $deferSideEffects = false
     ): array {
         if ($this->isTerminalStatus($call->status) || ($onlyIfInitiated && $call->status !== 'initiated')) {
             return [
@@ -104,15 +192,8 @@ class PrivateCallLifecycleService
         }
 
         $now = now();
-        $durationMinutes = 0;
-        if (in_array($call->status, ['ongoing', 'live'], true) && $call->started_at) {
-            $durationSeconds = $call->started_at->diffInSeconds($now);
-            $durationMinutes = (int) ceil($durationSeconds / 60);
-        }
 
-        $recordingUrl = $this->stopRecordingIfActive($call, $durationMinutes > 0);
-
-        $outcome = DB::transaction(function () use ($call, $actorUserId, $forcedStatus, $onlyIfInitiated, $now, $recordingUrl) {
+        $outcome = DB::transaction(function () use ($call, $actorUserId, $forcedStatus, $onlyIfInitiated, $reason, $now) {
             $lockedCall = CallSession::with('teacher')->whereKey($call->id)->lockForUpdate()->firstOrFail();
 
             if ($this->isTerminalStatus($lockedCall->status) || ($onlyIfInitiated && $lockedCall->status !== 'initiated')) {
@@ -129,7 +210,7 @@ class PrivateCallLifecycleService
                 $lockedDurationMinutes = (int) ceil($durationSeconds / 60);
             }
 
-            $newStatus = $this->resolveTerminalStatus($lockedCall, $actorUserId, $forcedStatus);
+            $newStatus = $this->resolveTerminalStatus($lockedCall, $actorUserId, $forcedStatus, $reason);
             $actualDeduction = 0;
             $studentRegion = null;
             $teacherEarnings = 0;
@@ -172,11 +253,15 @@ class PrivateCallLifecycleService
                 }
             }
 
+            $recordingUrl = $lockedDurationMinutes > 0
+                ? $this->buildRecordingUrl($lockedCall)
+                : $lockedCall->recording_url;
+
             $lockedCall->update([
                 'ended_at'         => $now,
                 'duration_minutes' => $actualDeduction,
                 'status'           => $newStatus,
-                'recording_url'    => $recordingUrl ?? $lockedCall->recording_url,
+                'recording_url'    => $recordingUrl,
                 'student_region'   => $studentRegion,
                 'teacher_earnings' => $teacherEarnings,
             ]);
@@ -189,10 +274,43 @@ class PrivateCallLifecycleService
         });
 
         if (!$outcome['already_terminated']) {
-            $this->broadcastTerminalEvents($outcome['call'], $outcome['duration_minutes']);
+            $terminatedCall = $outcome['call'];
+            $durationMinutes = $outcome['duration_minutes'];
+
+            $runSideEffects = function () use ($terminatedCall, $durationMinutes) {
+                $this->broadcastTerminalEvents($terminatedCall, $durationMinutes);
+                $this->stopRecordingSilently($terminatedCall);
+            };
+
+            if ($deferSideEffects) {
+                $this->runAfterResponse($runSideEffects);
+            } else {
+                $runSideEffects();
+            }
         }
 
         return $outcome;
+    }
+
+    /**
+     * Schedule a callback to run once after the HTTP response has been sent without serializing closures.
+     */
+    public function runAfterResponse(callable $callback): void
+    {
+        $executed = false;
+
+        app()->terminating(function () use ($callback, &$executed) {
+            if ($executed) {
+                return;
+            }
+            $executed = true;
+
+            try {
+                $callback();
+            } catch (\Throwable $e) {
+                Log::error('Deferred call lifecycle callback failed: ' . $e->getMessage());
+            }
+        });
     }
 
     /**
@@ -243,13 +361,21 @@ class PrivateCallLifecycleService
         return in_array($status, self::TERMINAL_STATUSES, true);
     }
 
-    private function resolveTerminalStatus(CallSession $call, ?int $actorUserId, ?string $forcedStatus): string
-    {
+    private function resolveTerminalStatus(
+        CallSession $call,
+        ?int $actorUserId,
+        ?string $forcedStatus,
+        ?string $reason = null
+    ): string {
         if ($forcedStatus !== null) {
             return $forcedStatus;
         }
 
         if ($call->status === 'initiated') {
+            if ($reason === 'timeout') {
+                return 'missed';
+            }
+
             $teacherUserId = optional($call->teacher)->user_id;
             if ($actorUserId !== null && $teacherUserId !== null && (int) $actorUserId === (int) $teacherUserId) {
                 return 'rejected';
@@ -261,24 +387,9 @@ class PrivateCallLifecycleService
         return 'ended';
     }
 
-    private function stopRecordingIfActive(CallSession $call, bool $shouldBuildRecordingUrl): ?string
+    private function buildRecordingUrl(CallSession $call): ?string
     {
-        if (empty($call->agora_sid) || empty($call->agora_resource_id)) {
-            return $call->recording_url;
-        }
-
-        try {
-            $this->agoraService->stop(
-                $call->agora_resource_id,
-                $call->agora_sid,
-                $call->channel_name,
-                999999
-            );
-        } catch (\Throwable $e) {
-            Log::warning("Agora stop failed for call {$call->id}: " . $e->getMessage());
-        }
-
-        if (!$shouldBuildRecordingUrl) {
+        if (empty($call->agora_sid)) {
             return $call->recording_url;
         }
 
@@ -298,6 +409,24 @@ class PrivateCallLifecycleService
         $cleanEndpoint = preg_replace('#^https?://#', '', $endpoint);
 
         return "https://{$cleanEndpoint}/{$bucket}/{$expectedFileName}";
+    }
+
+    private function stopRecordingSilently(CallSession $call): void
+    {
+        if (empty($call->agora_sid) || empty($call->agora_resource_id)) {
+            return;
+        }
+
+        try {
+            $this->agoraService->stop(
+                $call->agora_resource_id,
+                $call->agora_sid,
+                $call->channel_name,
+                999999
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Agora stop failed for call {$call->id}: " . $e->getMessage());
+        }
     }
 
     private function broadcastTerminalEvents(CallSession $call, int $durationMinutes): void
@@ -330,4 +459,3 @@ class PrivateCallLifecycleService
         }
     }
 }
-

@@ -30,4 +30,14 @@ class TeacherStatusChanged implements ShouldBroadcastNow
     {
         return 'status.changed';
     }
+
+    public function broadcastWith(): array
+    {
+        return [
+            'teacher_id' => (int) $this->teacherId,
+            'is_online'  => (bool) $this->isOnline,
+            'teacherId'  => (int) $this->teacherId,
+            'isOnline'   => (bool) $this->isOnline,
+        ];
+    }
 }

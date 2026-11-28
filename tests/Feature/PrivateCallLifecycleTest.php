@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Events\CallStatusUpdated;
 use App\Events\IncomingPrivateCall;
+use App\Events\StudentLeftSession;
 use App\Events\TeacherCallEnded;
+use App\Events\TeacherStatusChanged;
 use App\Jobs\ExpireUnansweredCall;
 use App\Models\CallSession;
 use App\Models\Student;
@@ -432,6 +434,102 @@ class PrivateCallLifecycleTest extends TestCase
         $this->postJson("/api/teacher/call/{$call->id}/join")
             ->assertStatus(400)
             ->assertJsonPath('status', false);
+    }
+
+    public function test_teacher_joining_call_broadcasts_ongoing_to_student(): void
+    {
+        $this->mockExternalServices();
+        Event::fake([CallStatusUpdated::class]);
+
+        [$studentUser, $teacherUser, $teacher] = $this->createStudentAndTeacher();
+        $call = CallSession::create([
+            'student_id'   => $studentUser->id,
+            'teacher_id'   => $teacher->id,
+            'channel_name' => 'private_call_join_' . uniqid(),
+            'status'       => 'initiated',
+        ]);
+
+        Sanctum::actingAs($teacherUser);
+        $this->postJson("/api/teacher/call/{$call->id}/join")
+            ->assertOk()
+            ->assertJsonPath('status', true);
+
+        $this->assertDatabaseHas('call_sessions', [
+            'id'     => $call->id,
+            'status' => 'ongoing',
+        ]);
+
+        Event::assertDispatched(CallStatusUpdated::class, function (CallStatusUpdated $event) use ($studentUser, $call) {
+            return (int) $event->studentUserId === (int) $studentUser->id
+                && $event->broadcastAs() === 'call.status.updated'
+                && $event->broadcastWith() === [
+                    'call_id'          => $call->id,
+                    'status'           => 'ongoing',
+                    'duration_minutes' => 0,
+                ];
+        });
+    }
+
+    public function test_end_call_with_timeout_reason_marks_missed_instead_of_rejected(): void
+    {
+        $this->mockExternalServices();
+        Event::fake([CallStatusUpdated::class, TeacherCallEnded::class]);
+
+        [$studentUser, $teacherUser, $teacher] = $this->createStudentAndTeacher();
+        $call = CallSession::create([
+            'student_id'   => $studentUser->id,
+            'teacher_id'   => $teacher->id,
+            'channel_name' => 'private_call_timeout_reason_' . uniqid(),
+            'status'       => 'initiated',
+        ]);
+
+        Sanctum::actingAs($teacherUser);
+        $this->postJson("/api/teacher/call/{$call->id}/end", ['reason' => 'timeout'])
+            ->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.status', 'missed');
+
+        $this->assertDatabaseHas('call_sessions', [
+            'id'     => $call->id,
+            'status' => 'missed',
+        ]);
+
+        Event::assertDispatched(CallStatusUpdated::class, function (CallStatusUpdated $event) use ($studentUser, $call) {
+            return (int) $event->studentUserId === (int) $studentUser->id
+                && $event->broadcastWith()['call_id'] === $call->id
+                && $event->broadcastWith()['status'] === 'missed';
+        });
+
+        Event::assertDispatched(TeacherCallEnded::class, function (TeacherCallEnded $event) use ($teacher, $call) {
+            return (int) $event->teacherId === (int) $teacher->id
+                && $event->broadcastWith() === [
+                    'call_id' => $call->id,
+                    'status'  => 'missed',
+                ];
+        });
+    }
+
+    public function test_student_left_and_teacher_status_changed_payloads_are_flat_top_level(): void
+    {
+        $leftEvent = new StudentLeftSession(7, [
+            'call_session_id' => 10,
+            'student_name'    => 'طالب اختبار',
+            'event'           => 'student_left',
+        ]);
+
+        $this->assertSame([
+            'call_session_id' => 10,
+            'student_name'    => 'طالب اختبار',
+            'event'           => 'student_left',
+        ], $leftEvent->broadcastWith());
+
+        $statusEvent = new TeacherStatusChanged(7, true);
+        $this->assertSame([
+            'teacher_id' => 7,
+            'is_online'  => true,
+            'teacherId'  => 7,
+            'isOnline'   => true,
+        ], $statusEvent->broadcastWith());
     }
 }
 

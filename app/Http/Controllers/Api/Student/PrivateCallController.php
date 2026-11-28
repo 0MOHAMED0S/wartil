@@ -8,12 +8,10 @@ use App\Models\CallSession;
 use App\Models\Teacher;
 use App\Services\AgoraService;
 use App\Services\PrivateCallLifecycleService;
-use App\Events\IncomingPrivateCall;
 use App\Models\RecitationSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use App\Notifications\DynamicNotification;
 
 class PrivateCallController extends Controller
 {
@@ -86,25 +84,6 @@ class PrivateCallController extends Controller
             'started_at'   => null,
         ]);
         $token = $this->agoraService->generateToken($channelName, $user->id, 'publisher');
-        $resourceId = null;
-        $sid = null;
-        $recorderUid = 999999;
-        $recorderToken = $this->agoraService->generateToken($channelName, $recorderUid, 'publisher');
-
-        $resourceId = $this->agoraService->acquire($channelName, $recorderUid);
-
-        if ($resourceId) {
-            $sid = $this->agoraService->start($resourceId, $channelName, $recorderToken, $recorderUid);
-            if (!$sid) {
-                Log::error("Agora Recording Start Failed for Instant Call ID: {$call->id}");
-            }
-        } else {
-            Log::error("Agora Recording Acquire Failed for Instant Call ID: {$call->id}");
-        }
-        $call->update([
-            'agora_resource_id' => $resourceId,
-            'agora_sid'         => $sid,
-        ]);
         $callData = [
             'call_id'      => $call->id,
             'channel_name' => $channelName,
@@ -112,20 +91,22 @@ class PrivateCallController extends Controller
             'student_name' => $user->name,
         ];
 
-        try {
-            broadcast(new IncomingPrivateCall($teacher->id, $callData));
+        $teacherId = $teacher->id;
+        $teacherUser = $teacher->user;
+        $studentName = $user->name;
+        $callId = $call->id;
+        $lifecycleService = $this->lifecycleService;
 
-            if ($teacher->user) {
-                $teacher->user->notify(new DynamicNotification(
-                    'مكالمة واردة 📞',
-                    'الطالب ' . $user->name . ' يتصل بك الآن.',
-                    'incoming_call',
-                    $callData
-                ));
-            }
-        } catch (\Exception $e) {
-            Log::error('Notification/Broadcast Error: ' . $e->getMessage());
-        }
+        $this->lifecycleService->runAfterResponse(function () use ($lifecycleService, $callId, $teacherId, $teacherUser, $studentName, $callData, $channelName) {
+            $lifecycleService->notifyAndStartRecording(
+                $callId,
+                $teacherId,
+                $teacherUser,
+                $studentName,
+                $callData,
+                $channelName
+            );
+        });
 
         if (config('queue.default') !== 'sync') {
             try {
@@ -145,7 +126,7 @@ class PrivateCallController extends Controller
                 'agora_token'         => $token,
                 'uid'                 => $user->id,
                 'max_minutes_allowed' => (int) $totalAvailableMinutes,
-                'is_recording'        => !empty($sid)
+                'is_recording'        => !empty(config('services.agora.app_id')),
             ]
         ]);
     }
@@ -160,28 +141,38 @@ class PrivateCallController extends Controller
 
         $call = $this->lifecycleService->expireIfTimedOut($call);
 
-        $joinedCall = DB::transaction(function () use ($call) {
+        $joinOutcome = DB::transaction(function () use ($call) {
             $lockedCall = CallSession::whereKey($call->id)->lockForUpdate()->firstOrFail();
 
             if ($this->lifecycleService->isTerminalStatus($lockedCall->status)) {
-                return null;
+                return ['call' => null, 'did_transition' => false];
             }
 
+            $didTransition = false;
             if ($lockedCall->status === 'initiated') {
                 $lockedCall->update([
                     'status'     => 'ongoing',
                     'started_at' => now(),
                 ]);
+                $didTransition = true;
             }
 
-            return $lockedCall;
+            return ['call' => $lockedCall, 'did_transition' => $didTransition];
         });
 
+        $joinedCall = $joinOutcome['call'];
         if (!$joinedCall) {
             return response()->json(['status' => false, 'message' => 'المكالمة منتهية أو فائتة.'], 400);
         }
 
         $token = $this->agoraService->generateToken($joinedCall->channel_name, $teacherUserId, 'publisher');
+
+        if ($joinOutcome['did_transition']) {
+            $lifecycleService = $this->lifecycleService;
+            $this->lifecycleService->runAfterResponse(function () use ($lifecycleService, $joinedCall) {
+                $lifecycleService->broadcastCallOngoing($joinedCall);
+            });
+        }
 
         return response()->json([
             'status' => true,
@@ -195,6 +186,10 @@ class PrivateCallController extends Controller
     }
     public function endCall(Request $request, $callId)
     {
+        $request->validate([
+            'reason' => 'nullable|string|max:50',
+        ]);
+
         $call = CallSession::with('teacher')->findOrFail($callId);
         $actorUserId = auth()->id();
 
@@ -205,7 +200,14 @@ class PrivateCallController extends Controller
         }
 
         try {
-            $result = $this->lifecycleService->terminateCall($call, (int) $actorUserId);
+            $result = $this->lifecycleService->terminateCall(
+                $call,
+                (int) $actorUserId,
+                null,
+                false,
+                $request->input('reason'),
+                true
+            );
             $updatedCall = $result['call'];
             $studentRemainingMinutes = $this->calculateTotalMinutes($updatedCall->student_id);
 
