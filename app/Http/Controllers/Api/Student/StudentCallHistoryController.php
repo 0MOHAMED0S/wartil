@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api\Student;
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
 use App\Models\TeacherReport;
+use App\Services\PrivateCallLifecycleService;
 
 class StudentCallHistoryController extends Controller
 {
-public function index()
-{
-    $studentId = auth()->id();
+    public function index(PrivateCallLifecycleService $lifecycleService)
+    {
+        $studentId = auth()->id();
+        $lifecycleService->expireStaleInitiatedCalls();
 
     $calls = CallSession::where('student_id', $studentId)
         ->with([
@@ -81,7 +83,7 @@ public function index()
     ]);
 }
 
-public function show($id)
+public function show($id, PrivateCallLifecycleService $lifecycleService)
 {
     $studentId = auth()->id();
 
@@ -94,6 +96,8 @@ public function show($id)
             }
         ])
         ->findOrFail($id);
+
+    $call = $lifecycleService->expireIfTimedOut($call);
 
     $rating = $call->ratings->first();
 

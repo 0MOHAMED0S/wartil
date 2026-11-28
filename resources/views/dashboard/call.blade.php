@@ -242,6 +242,12 @@
                                         <span class="badge bg-danger-subtle text-danger badge-status border border-danger border-opacity-25"><span class="status-live-pulse"></span> مكالمة جارية</span>
                                     @elseif($session->status == 'initiated')
                                         <span class="badge bg-primary-subtle text-primary badge-status border border-primary border-opacity-25"><i class="fa-regular fa-hourglass-half me-1"></i> بانتظار الدخول</span>
+                                    @elseif($session->status == 'cancelled')
+                                        <span class="badge bg-warning-subtle text-warning-emphasis badge-status border border-warning border-opacity-25"><i class="fa-solid fa-ban me-1"></i> ملغاة</span>
+                                    @elseif($session->status == 'rejected')
+                                        <span class="badge bg-danger-subtle text-danger badge-status border border-danger border-opacity-25"><i class="fa-solid fa-phone-slash me-1"></i> مرفوضة</span>
+                                    @elseif($session->status == 'missed')
+                                        <span class="badge bg-secondary-subtle text-secondary badge-status border border-secondary border-opacity-25"><i class="fa-regular fa-clock me-1"></i> فائتة (لم يرد)</span>
                                     @else
                                         <span class="badge bg-secondary-subtle text-secondary badge-status border border-secondary border-opacity-25"><i class="fa-solid fa-phone-slash me-1"></i> انتهت</span>
                                     @endif

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Teacher;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
+use App\Services\PrivateCallLifecycleService;
 use Illuminate\Http\Request;
 use App\Models\TeacherReport;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -14,7 +15,7 @@ class TeacherCallHistoryController extends Controller
     /**
      * Get all call history for the authenticated teacher
      */
-public function index()
+public function index(PrivateCallLifecycleService $lifecycleService)
 {
     try {
         $teacher = auth()->user()->teacher;
@@ -25,6 +26,8 @@ public function index()
                 'message' => 'عذراً، لم يتم العثور على ملف معلم لهذا الحساب.'
             ], 404);
         }
+
+        $lifecycleService->expireStaleInitiatedCalls($teacher->id);
 
         $calls = CallSession::where('teacher_id', $teacher->id)
             ->with([
@@ -95,7 +98,7 @@ public function index()
     /**
      * Get specific details of a call session
      */
-    public function show($id)
+    public function show($id, PrivateCallLifecycleService $lifecycleService)
     {
         try {
             $teacher = auth()->user()->teacher;
@@ -122,6 +125,8 @@ public function index()
                     'message' => 'المكالمة غير موجودة أو لا تملك صلاحية عرضها.'
                 ], 404);
             }
+
+            $call = $lifecycleService->expireIfTimedOut($call);
 
             $rating = $call->ratings->first();
 

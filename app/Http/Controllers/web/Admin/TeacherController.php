@@ -147,7 +147,7 @@ class TeacherController extends Controller
         return $normalized;
     }
 
-public function index(Request $request)
+    public function index(Request $request)
     {
         // بناء الاستعلام الأساسي
         $query = \App\Models\Teacher_application::with(['tracks', 'profile.user'])->latest();
@@ -162,13 +162,13 @@ public function index(Request $request)
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'like', '%' . $search . '%')
-                  ->orWhere('email', 'like', '%' . $search . '%')
-                  ->orWhere('phone', 'like', '%' . $search . '%')
-                  ->orWhere('origin_country', 'like', '%' . $search . '%')
-                  ->orWhereHas('profile.user', function ($qu) use ($search) {
-                      $qu->where('name', 'like', '%' . $search . '%')
-                         ->orWhere('email', 'like', '%' . $search . '%');
-                  });
+                    ->orWhere('email', 'like', '%' . $search . '%')
+                    ->orWhere('phone', 'like', '%' . $search . '%')
+                    ->orWhere('origin_country', 'like', '%' . $search . '%')
+                    ->orWhereHas('profile.user', function ($qu) use ($search) {
+                        $qu->where('name', 'like', '%' . $search . '%')
+                            ->orWhere('email', 'like', '%' . $search . '%');
+                    });
             });
         }
 
@@ -220,21 +220,21 @@ public function index(Request $request)
 
             // 2. إنشاء المستخدم مع تأكيد البريد الإلكتروني فوراً
             $user = User::create([
-                'name'              => $application->full_name,
-                'email'             => $request->email,
-                'password'          => \Illuminate\Support\Facades\Hash::make($request->password),
-                'role'              => 'teacher',
+                'name' => $application->full_name,
+                'email' => $request->email,
+                'password' => \Illuminate\Support\Facades\Hash::make($request->password),
+                'role' => 'teacher',
                 'email_verified_at' => now(), // ✅ تم إضافة توثيق البريد هنا
             ]);
 
             // 3. إنشاء بروفايل المعلم
             $teacher = \App\Models\Teacher::create([
-                'user_id'                => $user->id,
+                'user_id' => $user->id,
                 'teacher_application_id' => $application->id,
-                'category_id'            => $request->category_id,
-                'salary'                 => 0,
-                'profile_photo_path'     => $photoPath,
-                'minutes'                => 0, // تعيين القيمة الافتراضية للدقائق
+                'category_id' => $request->category_id,
+                'salary' => 0,
+                'profile_photo_path' => $photoPath,
+                'minutes' => 0, // تعيين القيمة الافتراضية للدقائق
             ]);
 
             // 4. تحديث حالة الطلب
@@ -256,7 +256,7 @@ public function index(Request $request)
                 // ==========================================
                 $notificationData = [
                     'teacher_id' => $teacher->id,
-                    'category'   => $categoryName
+                    'category' => $categoryName
                 ];
 
                 // 1. الحفظ في الداتابيز (أساسي جداً هنا)
@@ -325,12 +325,12 @@ public function index(Request $request)
 
         // التحقق من البيانات
         $request->validate([
-            'name'          => 'required|string|max:255',
-            'email'         => 'required|email|unique:users,email,' . $user->id,
-            'password'      => 'nullable|string|min:8',
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email,' . $user->id,
+            'password' => 'nullable|string|min:8',
             'profile_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-            'status'        => 'required|in:approved,not_active',
-            'category_id'   => 'required|exists:teacher_categories,id',
+            'status' => 'required|in:approved,not_active',
+            'category_id' => 'required|exists:teacher_categories,id',
         ]);
 
         // 1. تحديث جدول المستخدمين (Login Info)
@@ -376,13 +376,13 @@ public function index(Request $request)
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'like', '%' . $search . '%')
-                  ->orWhere('email', 'like', '%' . $search . '%')
-                  ->orWhere('phone', 'like', '%' . $search . '%')
-                  ->orWhere('origin_country', 'like', '%' . $search . '%')
-                  ->orWhereHas('profile.user', function ($qu) use ($search) {
-                      $qu->where('name', 'like', '%' . $search . '%')
-                         ->orWhere('email', 'like', '%' . $search . '%');
-                  });
+                    ->orWhere('email', 'like', '%' . $search . '%')
+                    ->orWhere('phone', 'like', '%' . $search . '%')
+                    ->orWhere('origin_country', 'like', '%' . $search . '%')
+                    ->orWhereHas('profile.user', function ($qu) use ($search) {
+                        $qu->where('name', 'like', '%' . $search . '%')
+                            ->orWhere('email', 'like', '%' . $search . '%');
+                    });
             });
         }
 
@@ -390,49 +390,49 @@ public function index(Request $request)
 
         $filename = "teachers_export_" . date('Ymd') . ".csv";
         $headers = [
-            "Content-type"        => "text/csv; charset=UTF-8",
+            "Content-type" => "text/csv; charset=UTF-8",
             "Content-Disposition" => "attachment; filename=$filename",
-            "Pragma"              => "no-cache",
-            "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
-            "Expires"             => "0"
+            "Pragma" => "no-cache",
+            "Cache-Control" => "must-revalidate, post-check=0, pre-check=0",
+            "Expires" => "0"
         ];
 
         $columns = [
-            'المعرف (ID)', 
-            'اسم المعلم (Name)', 
-            'البريد الإلكتروني (Email)', 
-            'رقم الهاتف (Phone)', 
+            'المعرف (ID)',
+            'اسم المعلم (Name)',
+            'البريد الإلكتروني (Email)',
+            'رقم الهاتف (Phone)',
             'النوع (Gender)',
-            'بلد المنشأ (Origin Country)', 
-            'مكان الإقامة (Residence)', 
-            'المؤهل (Qualification)', 
-            'اللغات (Languages)', 
+            'بلد المنشأ (Origin Country)',
+            'مكان الإقامة (Residence)',
+            'المؤهل (Qualification)',
+            'اللغات (Languages)',
             'سنوات الخبرة (Experience Years)',
             'الإجازات (Ijazas)',
             'ساعات العمل المتاحة (Work Hours)',
             'جودة الإنترنت (Internet Quality)',
             'التقنية (Tech Skills)',
             'المسارات (Tracks)',
-            'فئة المعلم (Category)', 
-            'الرصيد المالي (Financial Balance)', 
-            'رصيد الدقائق (Minutes)', 
-            'الحالة (Status)', 
+            'فئة المعلم (Category)',
+            'الرصيد المالي (Financial Balance)',
+            'رصيد الدقائق (Minutes)',
+            'الحالة (Status)',
             'تاريخ الطلب/الانضمام (Join Date)'
         ];
 
-        $callback = function() use($applications, $columns) {
+        $callback = function () use ($applications, $columns) {
             $file = fopen('php://output', 'w');
             fputs($file, "\xEF\xBB\xBF"); // Add BOM for UTF-8 Arabic support in Excel
             fputcsv($file, $columns);
 
             foreach ($applications as $app) {
                 $languages = '';
-                if(is_array($app->languages) || is_object($app->languages)){
-                    $languages = implode(', ', (array)$app->languages);
+                if (is_array($app->languages) || is_object($app->languages)) {
+                    $languages = implode(', ', (array) $app->languages);
                 }
 
                 $tracks = '';
-                if($app->tracks){
+                if ($app->tracks) {
                     $tracks = $app->tracks->pluck('name')->implode('، ');
                 }
 
@@ -484,8 +484,8 @@ public function index(Request $request)
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
             });
         }
 

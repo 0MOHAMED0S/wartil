@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ExpireUnansweredCall;
 use App\Models\CallSession;
 use App\Models\Teacher;
-use App\Models\UserPackage;
 use App\Services\AgoraService;
+use App\Services\PrivateCallLifecycleService;
 use App\Events\IncomingPrivateCall;
-use App\Events\CallStatusUpdated;
 use App\Models\RecitationSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,51 +18,21 @@ use App\Notifications\DynamicNotification;
 class PrivateCallController extends Controller
 {
     protected $agoraService;
+    protected PrivateCallLifecycleService $lifecycleService;
 
-    public function __construct(AgoraService $agoraService)
+    public function __construct(AgoraService $agoraService, PrivateCallLifecycleService $lifecycleService)
     {
         $this->agoraService = $agoraService;
+        $this->lifecycleService = $lifecycleService;
     }
-    private function getActivePackages($userId, $lockForUpdate = false)
-    {
-        $ownerId = \App\Models\User::find($userId)?->accountOwner()->id ?? $userId;
-        $userIds = array_unique([$userId, $ownerId]);
-        
-        $query = UserPackage::whereIn('user_id', $userIds)
-            ->where('status', 'active')
-            ->where('remaining_minutes', '>', 0)
-            ->where(function ($q) {
-                $q->where('expires_at', '>', now())
-                    ->orWhereNull('expires_at');
-            })
-            // Prioritize dependent's own packages, then the parent's
-            ->orderByRaw("CASE WHEN user_id = {$userId} THEN 1 ELSE 2 END")
-            ->orderByRaw('expires_at IS NULL ASC, expires_at ASC');
 
-        if ($lockForUpdate) {
-            $query->lockForUpdate();
-        }
-
-        return $query->get();
-    }
     private function calculateTotalMinutes($userId)
     {
-        $ownerId = \App\Models\User::find($userId)?->accountOwner()->id ?? $userId;
-        $userIds = array_unique([$userId, $ownerId]);
-        
-        return UserPackage::whereIn('user_id', $userIds)
-            ->whereIn('status', ['active', 'Active'])
-            ->where('remaining_minutes', '>', 0)
-            ->where(function ($q) {
-                $q->where('expires_at', '>', now())
-                    ->orWhereNull('expires_at');
-            })
-            ->sum('remaining_minutes');
+        return $this->lifecycleService->calculateTotalMinutes((int) $userId);
     }
+
     public function startCall(Request $request)
     {
-        // existing code unchanged
-
         $request->validate([
             'teacher_id' => 'required|exists:teachers,id'
         ]);
@@ -81,12 +51,15 @@ class PrivateCallController extends Controller
                 'message' => 'عذراً، المعلم غير متصل حالياً ولا يمكنه استقبال المكالمات الفورية.'
             ], 400);
         }
+
+        $this->lifecycleService->expireStaleInitiatedCalls($teacher->id);
+
         $isBusyInCall = CallSession::where('teacher_id', $teacher->id)
             ->where(function ($query) {
-                $query->where('status', 'live')
+                $query->whereIn('status', ['ongoing', 'live'])
                     ->orWhere(function ($q) {
                         $q->where('status', 'initiated')
-                            ->where('created_at', '>=', now()->subMinutes(2));
+                            ->where('created_at', '>=', now()->subSeconds(PrivateCallLifecycleService::RINGING_TIMEOUT_SECONDS));
                     });
             })
             ->exists();
@@ -135,6 +108,7 @@ class PrivateCallController extends Controller
         $callData = [
             'call_id'      => $call->id,
             'channel_name' => $channelName,
+            'student_id'   => $user->id,
             'student_name' => $user->name,
         ];
 
@@ -151,6 +125,15 @@ class PrivateCallController extends Controller
             }
         } catch (\Exception $e) {
             Log::error('Notification/Broadcast Error: ' . $e->getMessage());
+        }
+
+        if (config('queue.default') !== 'sync') {
+            try {
+                ExpireUnansweredCall::dispatch($call->id)
+                    ->delay(now()->addSeconds(PrivateCallLifecycleService::RINGING_TIMEOUT_SECONDS));
+            } catch (\Throwable $e) {
+                Log::warning("Could not schedule ExpireUnansweredCall job for call {$call->id}: " . $e->getMessage());
+            }
         }
 
         return response()->json([
@@ -171,28 +154,40 @@ class PrivateCallController extends Controller
         $teacherUserId = auth()->id();
         $call = CallSession::with('teacher')->findOrFail($callId);
 
-        if ($call->teacher->user_id !== $teacherUserId) {
+        if (optional($call->teacher)->user_id !== $teacherUserId) {
             return response()->json(['status' => false, 'message' => 'غير مصرح لك بالانضمام.'], 403);
         }
 
-        if ($call->status === 'ended') {
-            return response()->json(['status' => false, 'message' => 'المكالمة منتهية.'], 400);
+        $call = $this->lifecycleService->expireIfTimedOut($call);
+
+        $joinedCall = DB::transaction(function () use ($call) {
+            $lockedCall = CallSession::whereKey($call->id)->lockForUpdate()->firstOrFail();
+
+            if ($this->lifecycleService->isTerminalStatus($lockedCall->status)) {
+                return null;
+            }
+
+            if ($lockedCall->status === 'initiated') {
+                $lockedCall->update([
+                    'status'     => 'ongoing',
+                    'started_at' => now(),
+                ]);
+            }
+
+            return $lockedCall;
+        });
+
+        if (!$joinedCall) {
+            return response()->json(['status' => false, 'message' => 'المكالمة منتهية أو فائتة.'], 400);
         }
 
-        if ($call->status === 'initiated') {
-            $call->update([
-                'status'     => 'ongoing',
-                'started_at' => now(),
-            ]);
-        }
-
-        $token = $this->agoraService->generateToken($call->channel_name, $teacherUserId, 'publisher');
+        $token = $this->agoraService->generateToken($joinedCall->channel_name, $teacherUserId, 'publisher');
 
         return response()->json([
             'status' => true,
             'message' => 'تم الانضمام للمكالمة بنجاح.',
             'data'   => [
-                'channel_name' => $call->channel_name,
+                'channel_name' => $joinedCall->channel_name,
                 'agora_token'  => $token,
                 'uid'          => $teacherUserId,
             ]
@@ -200,122 +195,32 @@ class PrivateCallController extends Controller
     }
     public function endCall(Request $request, $callId)
     {
-        $call = CallSession::findOrFail($callId);
+        $call = CallSession::with('teacher')->findOrFail($callId);
+        $actorUserId = auth()->id();
 
-        if ($call->status === 'ended') {
-            return response()->json(['status' => true, 'message' => 'المكالمة منتهية مسبقاً.']);
+        $isStudent = (int) $actorUserId === (int) $call->student_id;
+        $isTeacher = (int) $actorUserId === (int) optional($call->teacher)->user_id;
+        if (!$isStudent && !$isTeacher) {
+            return response()->json(['status' => false, 'message' => 'غير مصرح لك بإنهاء هذه المكالمة.'], 403);
         }
 
-        $now = now();
-        $durationMinutes = 0;
-
-        if ($call->status === 'ongoing' && $call->started_at) {
-            $durationSeconds = $call->started_at->diffInSeconds($now);
-            $durationMinutes = (int) ceil($durationSeconds / 60);
-        }
-
-        $recordingUrl = $call->recording_url;
-
-        if (!empty($call->agora_sid) && !empty($call->agora_resource_id)) {
-            $recorderUid = 999999;
-
-            $this->agoraService->stop(
-                $call->agora_resource_id,
-                $call->agora_sid,
-                $call->channel_name,
-                $recorderUid
-            );
-            $expectedFileName = "records/sessions/{$call->agora_sid}_{$call->channel_name}.m3u8";
-
-            $publicUrl = env('CLOUDFLARE_R2_PUBLIC_URL');
-
-            if (!empty($publicUrl)) {
-                $recordingUrl = rtrim($publicUrl, '/') . '/' . $expectedFileName;
-            } else {
-                $endpoint = env('AGORA_STORAGE_ENDPOINT');
-                $bucket   = env('AGORA_STORAGE_BUCKET');
-                $cleanEndpoint = preg_replace('#^https?://#', '', $endpoint); // تنظيف الرابط
-                $recordingUrl = "https://{$cleanEndpoint}/{$bucket}/{$expectedFileName}";
-            }
-        }
-
-        DB::beginTransaction();
         try {
-            $actualDeduction = 0;
-
-            $studentRegion = null;
-            $teacherEarnings = 0;
-
-            if ($durationMinutes > 0) {
-                $activePackages = $this->getActivePackages($call->student_id, true);
-                $totalAvailableMinutes = $activePackages->sum('remaining_minutes');
-                $actualDeduction = min($durationMinutes, $totalAvailableMinutes);
-
-                $minutesLeftToDeduct = $actualDeduction;
-                foreach ($activePackages as $package) {
-                    if ($minutesLeftToDeduct <= 0) break;
-
-                    $deductFromThisPackage = min($package->remaining_minutes, $minutesLeftToDeduct);
-                    $package->remaining_minutes -= $deductFromThisPackage;
-                    $minutesLeftToDeduct -= $deductFromThisPackage;
-
-                    if ($package->remaining_minutes <= 0) {
-                        $package->remaining_minutes = 0;
-                        $package->status = 'exhausted';
-                    }
-                    $package->save();
-                }
-
-                $teacher = Teacher::find($call->teacher_id);
-                if ($teacher) {
-                    $teacher->increment('minutes', $actualDeduction);
-                    $student = \App\Models\Student::where('user_id', $call->student_id)->first();
-                    if ($student) {
-                        $earningsData = app(\App\Services\PricingEngineService::class)->processSessionEarnings(
-                            $teacher,
-                            $student,
-                            $actualDeduction
-                        );
-                        $studentRegion = $earningsData['region'];
-                        $teacherEarnings = $earningsData['earnings'];
-                    }
-                }
-            }
-
-            $call->update([
-                'ended_at'         => $now,
-                'duration_minutes' => $actualDeduction,
-                'status'           => 'ended',
-                'recording_url'    => $recordingUrl,
-                'student_region'   => $studentRegion,
-                'teacher_earnings' => $teacherEarnings,
-            ]);
-
-            DB::commit();
-
-        // بث الحدث للطالب بعد إنهاء المكالمة
-        event(new CallStatusUpdated(
-            $call->student_id,
-            [
-                'call_id' => $call->id,
-                'status'  => 'ended',
-                'duration_minutes' => $actualDeduction,
-            ]
-        ));
-
-            $studentRemainingMinutes = $this->calculateTotalMinutes($call->student_id);
+            $result = $this->lifecycleService->terminateCall($call, (int) $actorUserId);
+            $updatedCall = $result['call'];
+            $studentRemainingMinutes = $this->calculateTotalMinutes($updatedCall->student_id);
 
             return response()->json([
                 'status'  => true,
-                'message' => 'تم إنهاء المكالمة بنجاح.',
+                'message' => $result['already_terminated'] ? 'المكالمة منتهية مسبقاً.' : 'تم إنهاء المكالمة بنجاح.',
                 'data'    => [
-                    'call_duration_minutes'     => $actualDeduction,
+                    'call_id'                   => $updatedCall->id,
+                    'status'                    => $updatedCall->status,
+                    'call_duration_minutes'     => (int) $result['duration_minutes'],
                     'student_remaining_minutes' => (int) $studentRemainingMinutes,
-                    'recording_url'             => $recordingUrl
+                    'recording_url'             => $updatedCall->recording_url,
                 ]
             ]);
         } catch (\Throwable $e) {
-            DB::rollBack();
             Log::error('End Call Error: ' . $e->getMessage());
             return response()->json([
                 'status'  => false,

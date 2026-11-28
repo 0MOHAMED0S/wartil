@@ -75,6 +75,7 @@ Route::prefix('teacher')->middleware('throttle:60,1')->group(function () {
         // المعلم ينضم للمكالمة
         Route::post('/call/{callId}/join', [PrivateCallController::class, 'joinCall']);
         Route::post('/call/{callId}/end', [PrivateCallController::class, 'endCall']);
+        Route::post('/call/end/{callId}', [PrivateCallController::class, 'endCall']);
         Route::get('/calls', [TeacherCallHistoryController::class, 'index']);
         Route::get('/calls/{id}', [TeacherCallHistoryController::class, 'show']);
 
@@ -180,6 +181,7 @@ Route::prefix('student')->middleware('throttle:60,1')->group(function () {
         //المكالمات الخاصة
         Route::post('/call/start', [PrivateCallController::class, 'startCall']);
         Route::post('/call/{callId}/end', [PrivateCallController::class, 'endCall']);
+        Route::post('/call/end/{callId}', [PrivateCallController::class, 'endCall']);
         Route::get('/calls', [StudentCallHistoryController::class, 'index']);
         Route::get('/calls/{id}', [StudentCallHistoryController::class, 'show']);
 
