@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Package;
+use App\Models\Student;
 use App\Models\UserPackage;
 use App\Services\PayTabsService;
 use App\Services\PricingEngineService;
@@ -41,8 +42,11 @@ class StudentBuyPackageController extends Controller
             $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
             $currency = ($country && $country->currency_code) ? $country->currency_code : config('paytabs.currency', 'EGP');
 
-            $studentProfile = $user->studentProfile ?? clone $user->student;
-            $packageFinalPriceUsd = app(PricingEngineService::class)->getPackagePriceUsd($package, $studentProfile);
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
+            $originalPriceUsd = app(PricingEngineService::class)->getPackagePriceUsd($package, $studentProfile);
+            $packageDiscountPercent = max(0.0, min(100.0, (float) ($package->discount ?? 0)));
+            $packageFinalPriceUsd = $originalPriceUsd * (1 - ($packageDiscountPercent / 100));
+
             $convertedPrice = $packageFinalPriceUsd * $rate;
             $discountAmount = 0;
             $couponId = null;
@@ -57,8 +61,11 @@ class StudentBuyPackageController extends Controller
                     return response()->json(['error' => 'كود الخصم غير صحيح أو منتهي الصلاحية.'], 422);
                 }
 
-                $couponId = $coupon->id;
-                $discountAmount = ($convertedPrice * $coupon->percent) / 100;
+                if ($convertedPrice > 0) {
+                    $couponId = $coupon->id;
+                    $couponPercent = max(0.0, min(100.0, (float) ($coupon->percent ?? 0)));
+                    $discountAmount = ($convertedPrice * $couponPercent) / 100;
+                }
             }
 
             $finalPriceToPay = max($convertedPrice - $discountAmount, 0);
