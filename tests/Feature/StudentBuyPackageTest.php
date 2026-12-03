@@ -10,6 +10,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Models\UserPackage;
 use App\Services\PayTabsService;
+use App\Services\XPayService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
@@ -346,6 +347,141 @@ class StudentBuyPackageTest extends TestCase
 
         $this->assertSame(0, $coupon->fresh()->used);
         $this->assertSame(0, Order::count());
+    }
+
+    public function test_xpay_buy_package_applies_package_discount_like_dashboard(): void
+    {
+        $user = $this->createStudent('EGP', 1.0, 'egypt');
+        Sanctum::actingAs($user);
+
+        $package = Package::create([
+            'name'          => 'باقة بشائر',
+            'egypt_price'   => 400.00,
+            'arab_price'    => 800.00,
+            'foreign_price' => 1150.00,
+            'discount'      => 10, // 10% off => 360.00 EGP
+            'base_minutes'  => 120,
+            'bonus_minutes' => 0,
+            'validity_days' => 30,
+            'description'   => 'Test package',
+            'status'        => 'active',
+        ]);
+
+        $xpayMock = Mockery::mock(XPayService::class);
+        $xpayMock->shouldReceive('createPayment')
+            ->once()
+            ->withArgs(function (Order $order, User $passedUser) use ($user) {
+                return (float) $order->amount === 360.00
+                    && $order->currency === 'EGP'
+                    && $passedUser->id === $user->id;
+            })
+            ->andReturn(['url' => 'https://xpay.test/checkout/92']);
+
+        $this->app->instance(XPayService::class, $xpayMock);
+
+        $response = $this->postJson('/api/student/package/buy/xpay', [
+            'package_id' => $package->id,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('payment_url', 'https://xpay.test/checkout/92');
+
+        $this->assertDatabaseHas('orders', [
+            'user_id'    => $user->id,
+            'package_id' => $package->id,
+            'amount'     => 360.00,
+            'currency'   => 'EGP',
+        ]);
+    }
+
+    public function test_xpay_and_coupon_preview_apply_package_discount_then_coupon(): void
+    {
+        $user = $this->createStudent('EGP', 1.0, 'egypt');
+        Sanctum::actingAs($user);
+
+        $package = Package::create([
+            'name'          => 'باقة بشائر مع كوبون',
+            'egypt_price'   => 400.00,
+            'arab_price'    => 800.00,
+            'foreign_price' => 1150.00,
+            'discount'      => 10, // 360.00
+            'base_minutes'  => 120,
+            'bonus_minutes' => 0,
+            'validity_days' => 30,
+            'description'   => 'Test package',
+            'status'        => 'active',
+        ]);
+
+        $coupon = Coupon::create([
+            'code'        => 'BASH10',
+            'percent'     => 10, // 10% off 360 => 324.00
+            'limit'       => 5,
+            'used'        => 0,
+            'status'      => 'active',
+            'expiry_date' => now()->addDays(7)->toDateString(),
+        ]);
+
+        $previewResponse = $this->postJson("/api/student/package/{$package->id}/coupon", [
+            'coupon' => 'BASH10',
+        ]);
+
+        $previewResponse->assertStatus(200)
+            ->assertJsonPath('data.converted_price', 360)
+            ->assertJsonPath('data.discount_amount', 36)
+            ->assertJsonPath('data.final_price', 324);
+
+        $xpayMock = Mockery::mock(XPayService::class);
+        $xpayMock->shouldReceive('createPayment')
+            ->once()
+            ->withArgs(fn (Order $order) => (float) $order->amount === 324.00 && $order->currency === 'EGP')
+            ->andReturn(['url' => 'https://xpay.test/checkout/93']);
+
+        $this->app->instance(XPayService::class, $xpayMock);
+
+        $buyResponse = $this->postJson('/api/student/package/buy/xpay', [
+            'package_id' => $package->id,
+            'coupon'     => 'BASH10',
+        ]);
+
+        $buyResponse->assertStatus(200);
+        $this->assertDatabaseHas('orders', [
+            'user_id'    => $user->id,
+            'package_id' => $package->id,
+            'coupon_id'  => $coupon->id,
+            'amount'     => 324.00,
+        ]);
+    }
+
+    public function test_packages_index_handles_regular_and_100_percent_discount(): void
+    {
+        $user = $this->createStudent('EGP', 1.0, 'egypt');
+        Sanctum::actingAs($user);
+
+        Package::create([
+            'name'          => 'Regular Discount',
+            'egypt_price'   => 400.00,
+            'discount'      => 10,
+            'base_minutes'  => 100,
+            'validity_days' => 30,
+            'status'        => 'active',
+        ]);
+
+        Package::create([
+            'name'          => 'Full Free Discount',
+            'egypt_price'   => 400.00,
+            'discount'      => 100,
+            'base_minutes'  => 50,
+            'validity_days' => 15,
+            'status'        => 'active',
+        ]);
+
+        $response = $this->getJson('/api/student/packages');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('packages.data.0.local_original_price', 400)
+            ->assertJsonPath('packages.data.0.local_final_price', 360)
+            ->assertJsonPath('packages.data.1.local_original_price', 400)
+            ->assertJsonPath('packages.data.1.local_final_price', 0);
     }
 }
 

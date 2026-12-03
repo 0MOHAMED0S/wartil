@@ -50,6 +50,25 @@ class PricingEngineService
     }
 
     /**
+     * Get the normalized package discount percentage clamped to 0..100.
+     */
+    public function getPackageDiscountPercent(Package $package): float
+    {
+        return max(0.0, min(100.0, (float) ($package->discount ?? 0)));
+    }
+
+    /**
+     * Get the regional package price after applying the package discount.
+     */
+    public function getFinalPackagePriceUsd(Package $package, Student $student): float
+    {
+        $originalPriceUsd = $this->getPackagePriceUsd($package, $student);
+        $discountPercent = $this->getPackageDiscountPercent($package);
+
+        return $originalPriceUsd * (1 - ($discountPercent / 100));
+    }
+
+    /**
      * Get the teacher's hourly rate for a specific student's region.
      */
     public function getTeacherHourlyRate(Teacher $teacher, Student $student): float

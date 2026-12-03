@@ -43,9 +43,7 @@ class StudentBuyPackageController extends Controller
             $currency = ($country && $country->currency_code) ? $country->currency_code : config('paytabs.currency', 'EGP');
 
             $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
-            $originalPriceUsd = app(PricingEngineService::class)->getPackagePriceUsd($package, $studentProfile);
-            $packageDiscountPercent = max(0.0, min(100.0, (float) ($package->discount ?? 0)));
-            $packageFinalPriceUsd = $originalPriceUsd * (1 - ($packageDiscountPercent / 100));
+            $packageFinalPriceUsd = app(PricingEngineService::class)->getFinalPackagePriceUsd($package, $studentProfile);
 
             $convertedPrice = $packageFinalPriceUsd * $rate;
             $discountAmount = 0;

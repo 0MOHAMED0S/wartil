@@ -7,6 +7,7 @@ use App\Models\Country;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Package;
+use App\Models\Student;
 use App\Models\UserPackage;
 use App\Services\PaymobService;
 use Illuminate\Http\Request;
@@ -34,8 +35,9 @@ class BuyPackageController extends Controller
             // 1. تحديد السعر والعملة (Local vs Default Logic)
             $country = $user->isStudent() ? $user->studentProfile?->country : ($user->isTeacher() ? $user->teacherProfile?->country : null);
 
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
             $pricingService = app(\App\Services\PricingEngineService::class);
-            $basePrice = $pricingService->getPackagePriceUsd($package, $user->studentProfile);
+            $basePrice = $pricingService->getFinalPackagePriceUsd($package, $studentProfile);
 
             // إذا كانت الدولة مدعومة ولديها Integration ID خاص بها
             if ($country && !empty($country->paymob_integration_id)) {

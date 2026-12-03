@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Package;
+use App\Models\Student;
 use App\Models\UserPackage;
 use App\Models\GiftCard;
 use App\Services\XPayService;
@@ -41,8 +42,9 @@ class StudentXPayController extends Controller
             $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
             $currency = ($country && $country->currency_code) ? $country->currency_code : 'EGP';
 
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
             $pricingService = app(\App\Services\PricingEngineService::class);
-            $basePrice = $pricingService->getPackagePriceUsd($package, $user->studentProfile);
+            $basePrice = $pricingService->getFinalPackagePriceUsd($package, $studentProfile);
 
             $allowedCurrencies = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR', 'KWD', 'JOD', 'OMR', 'BHD', 'LYD', 'AUD', 'CAD', 'CNY'];
             if (!in_array(strtoupper($currency), $allowedCurrencies)) {
@@ -64,8 +66,11 @@ class StudentXPayController extends Controller
                     return response()->json(['error' => 'كود الخصم غير صحيح أو منتهي الصلاحية.'], 422);
                 }
 
-                $couponId = $coupon->id;
-                $discountAmount = ($convertedPrice * $coupon->percent) / 100;
+                if ($convertedPrice > 0) {
+                    $couponId = $coupon->id;
+                    $couponPercent = max(0.0, min(100.0, (float) ($coupon->percent ?? 0)));
+                    $discountAmount = ($convertedPrice * $couponPercent) / 100;
+                }
             }
 
             $finalPriceToPay = max($convertedPrice - $discountAmount, 0);

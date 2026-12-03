@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\PackagePriceRequest;
 use App\Models\Coupon;
 use App\Models\Package;
+use App\Models\Student;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\JsonResponse;
@@ -46,11 +47,8 @@ public function index(Request $request): JsonResponse
             $packages->getCollection()->transform(function ($package) use ($country, $rate, $bestSellerPackageId, $pricingService, $studentProfile) {
 
                 $originalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile);
-                $discountPercent = (float) ($package->discount ?? 0);
-
-                $finalPriceUsd = ($discountPercent > 0 && $discountPercent < 100)
-                    ? $originalPriceUsd * (1 - ($discountPercent / 100))
-                    : $originalPriceUsd;
+                $discountPercent = $pricingService->getPackageDiscountPercent($package);
+                $finalPriceUsd = $pricingService->getFinalPackagePriceUsd($package, $studentProfile);
 
                 $localOriginalPrice = $originalPriceUsd * $rate;
                 $localFinalPrice = $finalPriceUsd * $rate;
@@ -146,12 +144,9 @@ public function index(Request $request): JsonResponse
                     return null;
                 }
 
-                $finalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile);
-                $discountPercent = (float) ($package->discount ?? 0);
-
-                $originalPriceUsd = ($discountPercent > 0 && $discountPercent < 100)
-                    ? $finalPriceUsd / (1 - ($discountPercent / 100))
-                    : $finalPriceUsd;
+                $originalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile ?? new Student());
+                $discountPercent = $pricingService->getPackageDiscountPercent($package);
+                $finalPriceUsd = $pricingService->getFinalPackagePriceUsd($package, $studentProfile ?? new Student());
 
                 $localOriginalPrice = $originalPriceUsd * $rate;
                 $localFinalPrice = $finalPriceUsd * $rate;
@@ -231,7 +226,8 @@ public function index(Request $request): JsonResponse
                     'message' => 'الباقة غير موجودة.'
                 ], 404);
             }
-            $packageFinalPriceUsd = app(PricingEngineService::class)->getPackagePriceUsd($package, $user->studentProfile ?? $user->student);
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
+            $packageFinalPriceUsd = app(PricingEngineService::class)->getFinalPackagePriceUsd($package, $studentProfile);
             $rate = $user->country?->rate_to_usd ?? 1;
             $convertedPrice = $packageFinalPriceUsd * $rate;
 
