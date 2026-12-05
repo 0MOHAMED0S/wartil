@@ -84,8 +84,10 @@ class PrivateCallController extends Controller
             'started_at'   => null,
         ]);
         $token = $this->agoraService->generateToken($channelName, $user->id, 'publisher');
+        $callUuid = $this->lifecycleService->generateCallUuid($call->id);
         $callData = [
             'call_id'      => $call->id,
+            'call_uuid'    => $callUuid,
             'channel_name' => $channelName,
             'student_id'   => $user->id,
             'student_name' => $user->name,

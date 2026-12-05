@@ -58,4 +58,15 @@ return [
         'app_id' => env('ONESIGNAL_APP_ID'),
         'rest_api_key' => env('ONESIGNAL_REST_API_KEY'),
     ],
+    'apns_voip' => [
+        'enabled'        => env('APNS_VOIP_ENABLED', false),
+        'team_id'        => env('APNS_VOIP_TEAM_ID'),
+        'key_id'         => env('APNS_VOIP_KEY_ID'),
+        'bundle_id'      => env('APNS_VOIP_BUNDLE_ID'),
+        'key_path'       => env('APNS_VOIP_KEY_PATH'),
+        'private_key'    => env('APNS_VOIP_PRIVATE_KEY'),
+        'production'     => env('APNS_VOIP_PRODUCTION', true),
+        'uuid_namespace' => env('APNS_VOIP_UUID_NAMESPACE', '6ba7b811-9dad-11d1-80b4-00c04fd430c8'),
+        'timeout'        => (int) env('APNS_VOIP_TIMEOUT', 5),
+    ],
 ];

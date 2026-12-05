@@ -59,9 +59,19 @@ class TeacherAuthController extends Controller
     public function logout(Request $request)
     {
         try {
-            $token = $request->user()->currentAccessToken();
+            $user = $request->user();
+            $token = $user->currentAccessToken();
 
             if ($token) {
+                $rawVoipToken = $request->input('voip_token') ?? $request->input('token') ?? $request->input('device_token');
+                $teacher = $user->teacherProfile ?? $user->teacher;
+                if ($teacher && is_string($rawVoipToken) && trim($rawVoipToken) !== '') {
+                    $normalizedVoip = app(\App\Services\ApnsVoipService::class)->normalizeToken($rawVoipToken);
+                    \App\Models\TeacherVoipToken::where('teacher_id', $teacher->id)
+                        ->where('token', $normalizedVoip)
+                        ->delete();
+                }
+
                 $token->delete();
                 return response()->json([
                     'status' => true,

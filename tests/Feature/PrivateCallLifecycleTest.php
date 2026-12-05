@@ -144,9 +144,11 @@ class PrivateCallLifecycleTest extends TestCase
             $table->timestamps();
         });
 
-        // Apply our new migration directly to confirm status expansion works on SQLite too
+        // Apply our new migrations directly to confirm status expansion and VoIP tokens table work on SQLite too
         $migration = require base_path('database/migrations/2026_11_28_204000_update_status_in_call_sessions_table.php');
         $migration->up();
+        $voipMigration = require base_path('database/migrations/2026_12_05_153000_create_teacher_voip_tokens_table.php');
+        $voipMigration->up();
     }
 
     private function mockExternalServices(): void

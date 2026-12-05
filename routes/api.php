@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\Teacher\TeacherCallHistoryController;
 use App\Http\Controllers\Api\Teacher\TeacherRatingController;
 use App\Http\Controllers\Api\Teacher\TeacherSessionController;
 use App\Http\Controllers\Api\Teacher\TeacherSlotController;
+use App\Http\Controllers\Api\Teacher\TeacherVoipTokenController;
 use App\Http\Controllers\Api\Teacher\TeacherWalletController;
 use App\Http\Controllers\web\User\BuyPackageController;
 use Illuminate\Http\Request;
@@ -52,6 +53,8 @@ Route::prefix('teacher')->middleware('throttle:60,1')->group(function () {
         Route::get('/profile', [TeacherAuthController::class, 'profile']);
         Route::post('/toggle-online', [TeacherAuthController::class, 'toggleOnlineStatus']);
         Route::post('/profile/update', [TeacherAuthController::class, 'updateProfile']);
+        Route::post('/voip-token', [TeacherVoipTokenController::class, 'store']);
+        Route::delete('/voip-token', [TeacherVoipTokenController::class, 'destroy']);
         // إدارة الأوقات المتاحة
         Route::post('/slots', [TeacherSlotController::class, 'setAvailability']);
         Route::get('/my-slots', [TeacherSlotController::class, 'getMySlots']);

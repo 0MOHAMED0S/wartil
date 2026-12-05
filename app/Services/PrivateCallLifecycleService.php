@@ -35,10 +35,20 @@ class PrivateCallLifecycleService
     ];
 
     protected AgoraService $agoraService;
+    protected ApnsVoipService $apnsVoipService;
 
-    public function __construct(AgoraService $agoraService)
+    public function __construct(AgoraService $agoraService, ?ApnsVoipService $apnsVoipService = null)
     {
         $this->agoraService = $agoraService;
+        $this->apnsVoipService = $apnsVoipService ?? app(ApnsVoipService::class);
+    }
+
+    /**
+     * Generate a deterministic UUID v5 for a call so Pusher and iOS PushKit match.
+     */
+    public function generateCallUuid(int $callId): string
+    {
+        return $this->apnsVoipService->generateCallUuid($callId);
     }
 
     /**
@@ -109,6 +119,12 @@ class PrivateCallLifecycleService
             }
         } catch (\Throwable $e) {
             Log::error("Incoming call notification/broadcast error for call {$callId}: " . $e->getMessage());
+        }
+
+        try {
+            $this->apnsVoipService->sendIncomingCallPush($teacherId, $callData);
+        } catch (\Throwable $e) {
+            Log::error("Incoming call APNs VoIP push error for call {$callId}: " . $e->getMessage());
         }
 
         $call = CallSession::find($callId);
@@ -257,6 +273,8 @@ class PrivateCallLifecycleService
                 ? $this->buildRecordingUrl($lockedCall)
                 : $lockedCall->recording_url;
 
+            $wasInitiated = $lockedCall->status === 'initiated';
+
             $lockedCall->update([
                 'ended_at'         => $now,
                 'duration_minutes' => $actualDeduction,
@@ -268,7 +286,8 @@ class PrivateCallLifecycleService
 
             return [
                 'already_terminated' => false,
-                'call'               => $lockedCall->fresh(['teacher']),
+                'was_initiated'      => $wasInitiated,
+                'call'               => $lockedCall->fresh(['teacher', 'student']),
                 'duration_minutes'   => $actualDeduction,
             ];
         });
@@ -276,9 +295,10 @@ class PrivateCallLifecycleService
         if (!$outcome['already_terminated']) {
             $terminatedCall = $outcome['call'];
             $durationMinutes = $outcome['duration_minutes'];
+            $wasInitiated = (bool) ($outcome['was_initiated'] ?? false);
 
-            $runSideEffects = function () use ($terminatedCall, $durationMinutes) {
-                $this->broadcastTerminalEvents($terminatedCall, $durationMinutes);
+            $runSideEffects = function () use ($terminatedCall, $durationMinutes, $wasInitiated) {
+                $this->broadcastTerminalEvents($terminatedCall, $durationMinutes, $wasInitiated);
                 $this->stopRecordingSilently($terminatedCall);
             };
 
@@ -429,7 +449,7 @@ class PrivateCallLifecycleService
         }
     }
 
-    private function broadcastTerminalEvents(CallSession $call, int $durationMinutes): void
+    private function broadcastTerminalEvents(CallSession $call, int $durationMinutes, bool $wasInitiated = false): void
     {
         try {
             event(new CallStatusUpdated(
@@ -455,6 +475,14 @@ class PrivateCallLifecycleService
                 ));
             } catch (\Throwable $e) {
                 Log::error("Broadcast TeacherCallEnded failed for call {$call->id}: " . $e->getMessage());
+            }
+
+            if ($wasInitiated && in_array($call->status, ['cancelled', 'missed'], true)) {
+                try {
+                    $this->apnsVoipService->sendCallEndedPush($call);
+                } catch (\Throwable $e) {
+                    Log::error("APNs call-ended VoIP push failed for call {$call->id}: " . $e->getMessage());
+                }
             }
         }
     }

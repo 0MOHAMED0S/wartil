@@ -39,7 +39,9 @@ protected $appId;
         $user = (new User($userId))
             ->setChannel($channelName)
             ->setRole(
-                $role === 'host' ? Roles::RTC_PUBLISHER : Roles::RTC_SUBSCRIBER
+                in_array(strtolower(trim($role)), ['host', 'publisher'], true)
+                    ? Roles::RTC_PUBLISHER
+                    : Roles::RTC_SUBSCRIBER
             )
             ->setPrivilegeExpire($privilegeExpireTs);
 

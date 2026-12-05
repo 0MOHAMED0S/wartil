@@ -38,6 +38,10 @@ class Teacher extends Model
     {
         return $this->hasMany(WithdrawalRequest::class);
     }
+    public function voipTokens()
+    {
+        return $this->hasMany(TeacherVoipToken::class, 'teacher_id');
+    }
     public function callSessions()
     {
         return $this->hasMany(CallSession::class, 'teacher_id');
