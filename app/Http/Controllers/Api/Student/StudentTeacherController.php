@@ -66,32 +66,51 @@ class StudentTeacherController extends Controller
 
         return $stats;
     }
-public function index(Request $request)
+    private function applyStudentGenderFilter($query, $student): void
+    {
+        if (!$student) {
+            return;
+        }
+
+        $age = (int) ($student->age_group ?? $student->age ?? 0);
+        if ($age > 0 && $age <= 10) {
+            // Children 10 and under can see both male and female teachers
+            return;
+        }
+
+        $studentGender = strtolower((string) ($student->gender ?? ''));
+        if ($studentGender === 'female' || $studentGender === 'girl') {
+            $query->where('gender', 'female');
+        } elseif ($studentGender === 'male' || $studentGender === 'boy') {
+            $query->where('gender', 'male');
+        }
+    }
+
+    private function resolveTeacherPhotoUrl($profile, Teacher_application $application, string $name): string
+    {
+        $rawProfilePhoto = optional($profile)->profile_photo_path;
+        $photoPath = !empty($rawProfilePhoto) ? $rawProfilePhoto : $application->profile_photo_path;
+
+        if (!empty($photoPath)) {
+            return filter_var($photoPath, FILTER_VALIDATE_URL)
+                ? $photoPath
+                : asset('storage/' . ltrim($photoPath, '/'));
+        }
+
+        return 'https://ui-avatars.com/api/?name=' . urlencode($name) . '&background=1a4d2e&color=fff&size=128';
+    }
+
+    public function index(Request $request)
     {
         try {
-            $perPage = $request->get('per_page', 10);
+            $perPage = (int) $request->get('per_page', 10);
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
             $query = Teacher_application::where('status', 'approved')
-                ->whereHas('profile', function ($q) {
-                    // Only include teachers who have ratings with avg > 0
-                    $q->whereHas('ratings');
-                });
+                ->whereHas('profile');
 
-            if ($student) {
-                $age = (int) ($student->age_group ?? $student->age);
-                $studentGender = strtolower($student->gender ?? '');
-                if ($age > 0 && $age <= 10) {
-                    // Children 10 and under can see both male and female teachers
-                } else {
-                    if ($studentGender === 'female' || $studentGender === 'girl') {
-                        $query->where('gender', 'female');
-                    } elseif ($studentGender === 'male' || $studentGender === 'boy') {
-                        $query->where('gender', 'male');
-                    }
-                }
-            }
+            $this->applyStudentGenderFilter($query, $student);
 
             $teachersPaginator = $query->with([
                 'profile' => function ($query) {
@@ -105,13 +124,8 @@ public function index(Request $request)
                 ->latest()
                 ->paginate($perPage);
 
-            // Filter and transform, then save the modified collection back into the paginator
             $transformedCollection = $teachersPaginator->getCollection()
-                ->filter(function ($application) {
-                    $profile = $application->profile;
-                    $avg = optional($profile)->ratings_avg_rating;
-                    return $profile && $avg !== null && (float) $avg > 0;
-                })
+                ->filter(fn ($application) => $application->profile !== null)
                 ->values()
                 ->map(function ($application) {
                     $profile = $application->profile;
@@ -119,15 +133,7 @@ public function index(Request $request)
                     $teacherId = $profile->id ?? null;
 
                     $name = $user->name ?? $application->full_name;
-                    $photoPath = optional($profile)->profile_photo_path ?? $application->profile_photo_path;
-
-                    if ($photoPath) {
-                        $photoUrl = filter_var($photoPath, FILTER_VALIDATE_URL)
-                            ? $photoPath
-                            : asset('storage/' . ltrim($photoPath, '/'));
-                    } else {
-                        $photoUrl = 'https://ui-avatars.com/api/?name=' . urlencode($name) . '&background=1a4d2e&color=fff&size=128';
-                    }
+                    $photoUrl = $this->resolveTeacherPhotoUrl($profile, $application, $name);
 
                     $stats = $this->getTeacherStats($teacherId);
 
@@ -525,13 +531,10 @@ public function index(Request $request)
             $perPage = (int) $request->query('per_page', 5);
             $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
             $user = auth()->user();
-            $student = $user ? $user->student : null;
+            $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
             $teachersQuery = Teacher_application::where('status', 'approved')
-                // شرط وجود بروفايل مع تقييمات (يستثني تلقائياً أي معلم بدون تقييمات أي تقييمه 0)
-                ->whereHas('profile', function ($query) {
-                    $query->whereHas('ratings');
-                })
+                ->whereHas('profile')
                 ->with([
                     'profile' => function ($query) {
                         $query->withAvg('ratings', 'rating')
@@ -542,26 +545,12 @@ public function index(Request $request)
                     'tracks'
                 ]);
 
-            if ($student) {
-                $age = (int) $student->age_group;
-                $studentGender = strtolower($student->gender);
-                if (!($age > 0 && $age <= 10)) {
-                    if ($studentGender === 'female' || $studentGender === 'girl') {
-                        $teachersQuery->where('gender', 'female');
-                    } elseif ($studentGender === 'male' || $studentGender === 'boy') {
-                        $teachersQuery->where('gender', 'male');
-                    }
-                }
-            }
+            $this->applyStudentGenderFilter($teachersQuery, $student);
 
             $allTeachers = $teachersQuery->get()
-                // استبعاد إضافي في حالة كان متوسط التقييم 0 لأي سبب
-                ->filter(function ($application) {
-                    return (float) optional($application->profile)->ratings_avg_rating > 0;
-                })
-                // الترتيب: الأساسي هو متوسط التقييم، والثانوي هو سنوات الخبرة
+                // Primary sort: average rating descending (unrated = 0), secondary: experience years
                 ->sortByDesc([
-                    [fn($a) => (float) optional($a->profile)->ratings_avg_rating, 'desc'],
+                    [fn($a) => (float) (optional($a->profile)->ratings_avg_rating ?? 0), 'desc'],
                     [fn($a) => (int) ($a->experience_years ?? 0), 'desc'],
                 ])
                 ->values();
@@ -575,11 +564,7 @@ public function index(Request $request)
                 $teacherId = optional($profile)->id;
 
                 $name = optional($user)->name ?? $application->full_name;
-                $photoPath = optional($profile)->profile_photo_path ?? $application->profile_photo_path;
-
-                $photoUrl = $photoPath
-                    ? asset('storage/' . $photoPath)
-                    : 'https://ui-avatars.com/api/?name=' . urlencode($name) . '&background=1a4d2e&color=fff&size=128';
+                $photoUrl = $this->resolveTeacherPhotoUrl($profile, $application, $name);
 
                 $stats = $this->getTeacherStats($teacherId);
 
@@ -654,26 +639,18 @@ public function index(Request $request)
     public function getTeachersByTrack(Request $request, $trackId)
     {
         try {
-            $perPage = $request->query('per_page', 10);
+            $perPage = (int) $request->query('per_page', 10);
             $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
             $user = auth()->user();
-            $student = $user ? $user->student : null;
+            $student = $user ? ($user->student ?? $user->studentProfile) : null;
             $teachersQuery = Teacher_application::where('status', 'approved')
                 ->whereHas('tracks', function ($query) use ($trackId) {
                     $query->where('tracks.id', $trackId);
                 })
                 ->whereHas('profile');
-            if ($student) {
-                $age = (int) $student->age_group;
-                $studentGender = strtolower($student->gender);
-                if (!($age > 0 && $age <= 10)) {
-                    if ($studentGender === 'female' || $studentGender === 'girl') {
-                        $teachersQuery->where('gender', 'female');
-                    } elseif ($studentGender === 'male' || $studentGender === 'boy') {
-                        $teachersQuery->where('gender', 'male');
-                    }
-                }
-            }
+
+            $this->applyStudentGenderFilter($teachersQuery, $student);
+
             $allTeachers = $teachersQuery->with([
                 'profile' => function ($query) {
                     $query->withAvg('ratings', 'rating')
@@ -684,14 +661,9 @@ public function index(Request $request)
                 'tracks'
             ])
                 ->get()
-                // Primary sort: rating descending (null treated as 0)
+                // Primary sort: rating descending (unrated treated as 0)
                 ->sortByDesc(function ($application) {
-                    return optional($application->profile)->ratings_avg_rating ?? 0;
-                })
-                // Exclude teachers with no rating or rating == 0
-                ->filter(function ($application) {
-                    $avg = optional($application->profile)->ratings_avg_rating;
-                    return $avg !== null && (float) $avg > 0;
+                    return (float) (optional($application->profile)->ratings_avg_rating ?? 0);
                 })
                 ->values();
 
@@ -701,16 +673,16 @@ public function index(Request $request)
                 $profile = $application->profile;
                 $user = optional($profile)->user;
                 $teacherId = optional($profile)->id;
+                $name = $user->name ?? $application->full_name;
                 $stats = $this->getTeacherStats($teacherId);
-                // If there are no ratings, return 0.0 (or null) instead of a default 5.0
                 $rating = optional($profile)->ratings_avg_rating !== null
                     ? (float) number_format($profile->ratings_avg_rating, 1, '.', '')
                     : 0.0;
 
                 return [
                     'id' => $teacherId,
-                    'name' => $user->name ?? $application->full_name,
-                    'photo_url' => $profile->profile_photo_path ? asset('storage/' . $profile->profile_photo_path) : null,
+                    'name' => $name,
+                    'photo_url' => $this->resolveTeacherPhotoUrl($profile, $application, $name),
                     'is_online' => (bool) optional($profile)->is_online,
                     'rating' => $rating,
                     'reviews_count' => (int) (optional($profile)->ratings_count ?? 0),
