@@ -548,11 +548,15 @@ class StudentTeacherController extends Controller
             $this->applyStudentGenderFilter($teachersQuery, $student);
 
             $allTeachers = $teachersQuery->get()
-                // Primary sort: average rating descending (unrated = 0), secondary: experience years
-                ->sortByDesc([
-                    [fn($a) => (float) (optional($a->profile)->ratings_avg_rating ?? 0), 'desc'],
-                    [fn($a) => (int) ($a->experience_years ?? 0), 'desc'],
-                ])
+                ->sort(function ($a, $b) {
+                    $ratingCmp = ((float) (optional($b->profile)->ratings_avg_rating ?? 0))
+                        <=> ((float) (optional($a->profile)->ratings_avg_rating ?? 0));
+                    if ($ratingCmp !== 0) {
+                        return $ratingCmp;
+                    }
+
+                    return ((int) ($b->experience_years ?? 0)) <=> ((int) ($a->experience_years ?? 0));
+                })
                 ->values();
 
             $total = $allTeachers->count();
