@@ -38,9 +38,11 @@ class StudentWalletController extends Controller
             ->where('deducted_minutes', '>', 0)
             ->select('id', 'user_id', 'deducted_minutes as minutes', 'updated_at as date')
             ->get();
+        $setting = UserPackage::resolveSetting();
         $additions = UserPackage::where('user_id', $ownerId)
+            ->validOrFree()
             ->with('package:id,name,base_minutes,bonus_minutes')
-            ->select('id', 'package_id', 'created_at as date')
+            ->select('id', 'package_id', 'remaining_minutes', 'is_gift', 'created_at as date')
             ->get();
         $receivedGifts = GiftCard::where('claimed_by_user_id', $userId)
             ->where('status', 'claimed')
@@ -65,8 +67,26 @@ class StudentWalletController extends Controller
         }
 
         foreach ($additions as $addition) {
-            $totalMins = ($addition->package->base_minutes ?? 0) + ($addition->package->bonus_minutes ?? 0);
-            $transactions->push($this->mapTransaction($addition, 'in', 'شراء باقة: ' . ($addition->package->name ?? 'باقة دقائق'), 'عملية شحن ناجحة', 'purchase', $totalMins));
+            $totalMins = $addition->resolveOriginalMinutes($setting);
+            if ($addition->isFreeMinutes()) {
+                $transactions->push($this->mapTransaction(
+                    $addition,
+                    'in',
+                    'دقائق مجانية',
+                    'رصيد ترحيبي مجاني',
+                    'gift_received',
+                    $totalMins
+                ));
+            } else {
+                $transactions->push($this->mapTransaction(
+                    $addition,
+                    'in',
+                    'شراء باقة: ' . ($addition->package->name ?? 'باقة دقائق'),
+                    'عملية شحن ناجحة',
+                    'purchase',
+                    $totalMins
+                ));
+            }
         }
         foreach ($receivedGifts as $gift) {
             $transactions->push($this->mapTransaction($gift, 'in', 'هدية مستلمة', 'من: ' . ($gift->sender->name ?? 'فاعل خير'), 'gift_received'));
@@ -102,26 +122,22 @@ class StudentWalletController extends Controller
         $ownerId = auth()->user()->accountOwner()->id;
         $now = Carbon::now();
         $userIds = array_unique([$userId, $ownerId]);
-        
+        $setting = UserPackage::resolveSetting();
+
         $activePackages = UserPackage::with('package:id,name,base_minutes,bonus_minutes')
             ->whereIn('user_id', $userIds)
-            ->whereIn('status', ['active', 'Active'])
-            ->where(function ($q) use ($now) {
-                $q->where('expires_at', '>', $now)
-                    ->orWhereNull('expires_at');
-            })
+            ->currentlyActive($now)
+            ->validOrFree()
             ->get();
 
-        // Filter out packages whose linked Package was deleted
-        $activePackages = $activePackages->filter(fn($up) => $up->package !== null);
-
-        $availableMinutes = $activePackages->sum('remaining_minutes');
-        $totalOriginalMinutes = $activePackages->sum(function ($up) {
-            return ($up->package->base_minutes ?? 0) + ($up->package->bonus_minutes ?? 0);
-        });
+        $availableMinutes = UserPackage::normalizeNumber($activePackages->sum('remaining_minutes'));
+        $totalOriginalMinutes = UserPackage::normalizeNumber(
+            $activePackages->sum(fn(UserPackage $up) => $up->resolveOriginalMinutes($setting))
+        );
         $expiredMinutes = UserPackage::whereIn('user_id', $userIds)
+            ->validOrFree()
             ->where(function ($q) use ($now) {
-                $q->where('status', 'expired')
+                $q->whereIn('status', ['expired', 'Expired'])
                     ->orWhere('expires_at', '<=', $now);
             })
             ->where('remaining_minutes', '>', 0)
@@ -133,17 +149,18 @@ class StudentWalletController extends Controller
         $learningMinutesRemaining = $totalUsedMinutes % 60;
         $myPackages = UserPackage::with('package:id,name,base_minutes,bonus_minutes')
             ->whereIn('user_id', $userIds)
+            ->validOrFree()
             ->orderByRaw("CASE WHEN user_id = {$userId} THEN 1 ELSE 2 END")
             ->latest()
             ->get()
-            ->filter(fn($up) => $up->package !== null)
-            ->map(function ($up) use ($now) {
-                $original = ($up->package->base_minutes ?? 0) + ($up->package->bonus_minutes ?? 0);
+            ->map(function (UserPackage $up) use ($setting) {
+                $original = $up->resolveOriginalMinutes($setting);
+                $remaining = UserPackage::normalizeNumber($up->remaining_minutes);
                 return [
-                    'package_name'     => $up->package->name ?? 'باقة مخصصة',
-                    'remaining'        => $up->remaining_minutes,
+                    'package_name'     => $up->resolveDisplayName(),
+                    'remaining'        => $remaining,
                     'total_original'   => $original,
-                    'text_format'      => "{$up->remaining_minutes} دقيقة من أصل {$original}",
+                    'text_format'      => "{$remaining} دقيقة من أصل {$original}",
                     'is_expired'       => $up->expires_at ? Carbon::parse($up->expires_at)->isPast() : false,
                     'expiry_date'      => $up->expires_at ? $up->expires_at : 'لا تنتهي',
                     'status'           => $up->status,

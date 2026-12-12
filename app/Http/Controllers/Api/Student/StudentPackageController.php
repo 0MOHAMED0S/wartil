@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\PackagePriceRequest;
 use App\Models\Coupon;
 use App\Models\Package;
+use App\Models\Setting;
 use App\Models\Student;
+use App\Models\UserPackage;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\JsonResponse;
@@ -111,84 +114,44 @@ public function index(Request $request): JsonResponse
             $user->load('country');
             $country = $user->country;
             $rate = $country?->rate_to_usd ?? 1;
+            $setting = UserPackage::resolveSetting();
+            $now = Carbon::now();
 
             $ownerId = $user->accountOwner()->id;
             $userIds = array_unique([$user->id, $ownerId]);
-            $query = \App\Models\UserPackage::whereIn('user_id', $userIds)
+            $query = UserPackage::whereIn('user_id', $userIds)
+                ->validOrFree()
                 ->orderByRaw("CASE WHEN user_id = {$user->id} THEN 1 ELSE 2 END")
-                ->with('package')->latest();
+                ->with('package')
+                ->latest();
             $allUserPackages = $query->get();
 
-            // Filter out user packages whose linked package was deleted
-            $validUserPackages = $allUserPackages->filter(fn($up) => $up->package !== null);
-
-            $totalRemainingMinutes = $validUserPackages->sum('remaining_minutes');
-            $totalOriginalMinutes = $validUserPackages->sum(function ($up) {
-                return ($up->package->base_minutes ?? 0) + ($up->package->bonus_minutes ?? 0);
-            });
-            $totalActiveRemainingMinutes = $validUserPackages
-                ->where('status', 'active')
-                ->sum('remaining_minutes');
+            $totalRemainingMinutes = UserPackage::normalizeNumber($allUserPackages->sum('remaining_minutes'));
+            $totalOriginalMinutes = UserPackage::normalizeNumber(
+                $allUserPackages->sum(fn(UserPackage $up) => $up->resolveOriginalMinutes($setting))
+            );
+            $totalActiveRemainingMinutes = UserPackage::normalizeNumber(
+                $allUserPackages
+                    ->filter(fn(UserPackage $up) => $up->isCurrentlyActive($now))
+                    ->sum('remaining_minutes')
+            );
 
             $perPage = $request->query('per_page', 10);
             $paginatedPackages = $query->paginate($perPage);
 
-            $studentProfile = $user->studentProfile ?? clone $user->student; // Just to be safe
+            $studentProfile = $user->studentProfile ?? $user->student;
             $pricingService = app(PricingEngineService::class);
 
-            $paginatedPackages->getCollection()->transform(function ($userPackage) use ($country, $rate, $pricingService, $studentProfile) {
-                $package = $userPackage->package;
-
-                // Skip user packages whose linked package no longer exists
-                if (! $package) {
-                    return null;
-                }
-
-                $originalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile ?? new Student());
-                $discountPercent = $pricingService->getPackageDiscountPercent($package);
-                $finalPriceUsd = $pricingService->getFinalPackagePriceUsd($package, $studentProfile ?? new Student());
-
-                $localOriginalPrice = $originalPriceUsd * $rate;
-                $localFinalPrice = $finalPriceUsd * $rate;
-                $currencySymbol = $country?->currency_symbol ?? 'ج.م';
-
-                $purchaseDate = $userPackage->created_at ? \Carbon\Carbon::parse($userPackage->created_at) : null;
-
-                return [
-                    'id'                => $userPackage->id,
-                    'remaining_minutes' => $userPackage->remaining_minutes,
-                    'expires_at'        => $userPackage->expires_at,
-                    'status'            => $userPackage->status,
-
-                    'purchase_date'     => $purchaseDate ? $purchaseDate->format('Y-m-d') : null,
-                    'purchase_time'     => $purchaseDate ? $purchaseDate->format('h:i A') : null,
-                    'purchase_datetime' => $purchaseDate ? $purchaseDate->format('Y-m-d h:i A') : null,
-
-                    'package' => [
-                        'id'            => $package->id,
-                        'name'          => $package->name,
-                        'base_minutes'  => $package->base_minutes,
-                        'bonus_minutes' => $package->bonus_minutes,
-                        'validity_days' => $package->validity_days,
-                        'description'   => $package->description,
-
-                        'discount_percent'     => $discountPercent,
-                        'has_discount'         => $discountPercent > 0,
-
-                        'local_original_price' => (int) round($localOriginalPrice),
-                        'local_final_price'    => (int) round($localFinalPrice),
-
-                        'original_price_usd'   => round($originalPriceUsd, 2),
-                        'final_price_usd'      => round($finalPriceUsd, 2),
-
-                        'currency'        => $country?->currency_code ?? 'EGP',
-                        'currency_symbol' => $currencySymbol,
-
-                        'display_original_price' => sprintf('%s %s', $currencySymbol, number_format($localOriginalPrice, 0)),
-                        'display_final_price'    => sprintf('%s %s', $currencySymbol, number_format($localFinalPrice, 0)),
-                    ]
-                ];
-            })->filter()->values();
+            $paginatedPackages->getCollection()->transform(
+                fn(UserPackage $userPackage) => $this->formatUserPackageItem(
+                    $userPackage,
+                    $country,
+                    $rate,
+                    $pricingService,
+                    $studentProfile,
+                    $setting
+                )
+            );
 
             return response()->json([
                 'status'  => true,
@@ -212,6 +175,63 @@ public function index(Request $request): JsonResponse
                 'message' => 'حدث خطأ أثناء جلب باقات المستخدم.'
             ], 500);
         }
+    }
+
+    private function formatUserPackageItem(
+        UserPackage $userPackage,
+        $country,
+        float|int $rate,
+        PricingEngineService $pricingService,
+        ?Student $studentProfile,
+        ?Setting $setting = null
+    ): array {
+        $package = $userPackage->package;
+        $currencyCode = $country?->currency_code ?? 'EGP';
+        $currencySymbol = $country?->currency_symbol ?? 'ج.م';
+        $purchaseDate = $userPackage->created_at ? Carbon::parse($userPackage->created_at) : null;
+
+        if ($package) {
+            $originalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile ?? new Student());
+            $discountPercent = $pricingService->getPackageDiscountPercent($package);
+            $finalPriceUsd = $pricingService->getFinalPackagePriceUsd($package, $studentProfile ?? new Student());
+        } else {
+            $originalPriceUsd = 0;
+            $discountPercent = 0;
+            $finalPriceUsd = 0;
+        }
+
+        $localOriginalPrice = $originalPriceUsd * $rate;
+        $localFinalPrice = $finalPriceUsd * $rate;
+
+        return [
+            'id'                => $userPackage->id,
+            'remaining_minutes' => UserPackage::normalizeNumber($userPackage->remaining_minutes),
+            'expires_at'        => $userPackage->expires_at,
+            'status'            => $userPackage->status,
+            'is_gift'           => (bool) $userPackage->is_gift,
+            'is_free'           => $userPackage->isFreeMinutes(),
+            'purchase_date'     => $purchaseDate ? $purchaseDate->format('Y-m-d') : null,
+            'purchase_time'     => $purchaseDate ? $purchaseDate->format('h:i A') : null,
+            'purchase_datetime' => $purchaseDate ? $purchaseDate->format('Y-m-d h:i A') : null,
+            'package'           => [
+                'id'                     => $package?->id,
+                'name'                   => $package ? $package->name : $userPackage->resolveDisplayName(),
+                'base_minutes'           => $package ? $package->base_minutes : $userPackage->resolveOriginalMinutes($setting),
+                'bonus_minutes'          => $package ? $package->bonus_minutes : 0,
+                'validity_days'          => $package ? $package->validity_days : (int) ($setting?->free_minutes_validity_days ?? 0),
+                'description'            => $package ? $package->description : 'رصيد دقائق مجانية ترحيبية',
+                'discount_percent'       => $discountPercent,
+                'has_discount'           => $discountPercent > 0,
+                'local_original_price'   => (int) round($localOriginalPrice),
+                'local_final_price'      => (int) round($localFinalPrice),
+                'original_price_usd'     => round($originalPriceUsd, 2),
+                'final_price_usd'        => round($finalPriceUsd, 2),
+                'currency'               => $currencyCode,
+                'currency_symbol'        => $currencySymbol,
+                'display_original_price' => sprintf('%s %s', $currencySymbol, number_format($localOriginalPrice, 0)),
+                'display_final_price'    => sprintf('%s %s', $currencySymbol, number_format($localFinalPrice, 0)),
+            ],
+        ];
     }
 
     public function getPrice(PackagePriceRequest $request, $id): JsonResponse
