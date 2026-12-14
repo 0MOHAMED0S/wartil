@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests\Student;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\OtpCode;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class CompleteRegistrationRequest extends FormRequest
@@ -13,12 +14,22 @@ class CompleteRegistrationRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => OtpCode::normalizeEmail($this->input('email')),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         return [
             // User Data
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'registration_token' => ['required', 'string', 'size:64'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
 
             // 🟢 الحقل الجديد للموافقة على سياسة الخصوصية
@@ -50,13 +61,15 @@ class CompleteRegistrationRequest extends FormRequest
             'email.email' => 'يرجى إدخال بريد إلكتروني صحيح.',
             'email.unique' => 'هذا البريد الإلكتروني مسجل بالفعل.',
 
+            'registration_token.required' => 'رمز استكمال التسجيل مطلوب.',
+            'registration_token.size' => 'رمز استكمال التسجيل غير صالح.',
+
             'password.required' => 'كلمة المرور مطلوبة.',
             'password.min' => 'يجب ألا تقل كلمة المرور عن 8 أحرف.',
             'password.confirmed' => 'تأكيد كلمة المرور غير مطابق.',
 
             'privacy_agree.required' => 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية.',
             'privacy_agree.accepted' => 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية.',
-
 
             'phone.required' => 'رقم الهاتف مطلوب.',
             'phone.min' => 'رقم الهاتف قصير جدًا.',
@@ -84,9 +97,9 @@ class CompleteRegistrationRequest extends FormRequest
     protected function failedValidation(Validator $validator)
     {
         $response = response()->json([
-            'status'  => false,
+            'status' => false,
             'message' => 'بيانات غير صحيحة.',
-            'errors'  => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422);
 
         throw new HttpResponseException($response);

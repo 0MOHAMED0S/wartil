@@ -9,6 +9,7 @@ use App\Http\Requests\Student\CompleteRegistrationRequest;
 use App\Http\Requests\Student\ForgotPasswordSendOtpRequest;
 use App\Http\Requests\Student\LoginRequest;
 use App\Http\Requests\Student\ResetPasswordRequest;
+use App\Http\Requests\Student\ResumeRegistrationRequest;
 use App\Http\Requests\Student\SendOtpRequest;
 use App\Http\Requests\Student\UpdateProfileRequest;
 use App\Mail\OtpMail;
@@ -16,239 +17,243 @@ use App\Mail\ResetOtpMail;
 use App\Models\OtpCode;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\OtpService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 class StudentAuthController extends Controller
 {
+    public function __construct(private readonly OtpService $otpService) {}
+
     public function sendOtp(SendOtpRequest $request)
     {
         try {
-            // Rate limiting to prevent spam and brute-force attacks (Max 5 attempts per hour)
-            $key = 'send_otp_' . $request->ip() . '_' . md5($request->email);
-            
-            if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($key, 5)) {
-                $seconds = \Illuminate\Support\Facades\RateLimiter::availableIn($key);
+            $email = OtpCode::normalizeEmail($request->email);
+
+            if (User::where('email', $email)->exists()) {
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'لقد تجاوزت الحد الأقصى للطلبات. يرجى المحاولة بعد ' . ceil($seconds / 60) . ' دقيقة.',
-                ], 429);
+                    'status' => false,
+                    'message' => 'هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.',
+                    'already_registered' => true,
+                    'action' => 'login',
+                    'errors' => [
+                        'email' => ['هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.'],
+                    ],
+                ], 422);
             }
 
-            // Prevent requesting a new OTP within 1 minute to avoid spam
-            $recentOtp = OtpCode::where('email', $request->email)
-                ->where('updated_at', '>=', Carbon::now()->subMinute())
-                ->first();
-
-            if ($recentOtp) {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'يرجى الانتظار لمدة دقيقة قبل طلب رمز جديد.',
-                ], 429);
-            }
-
-            $otp = random_int(1000, 9999);
-
-            // Use DB Transactions to ensure data consistency if email sending fails
-            DB::beginTransaction();
-
-            OtpCode::updateOrCreate(
-                ['email' => $request->email],
+            $result = $this->otpService->issueOtp(
+                $email,
+                OtpCode::PURPOSE_REGISTRATION,
+                (string) $request->ip(),
+                fn (string $otp) => new OtpMail($otp),
                 [
-                    'otp' => $otp,
-                    'expires_at' => Carbon::now()->addMinutes(10),
-                    'is_verified' => false,
+                    'registration_token' => $request->input('registration_token'),
+                    'force_resend' => $request->boolean('force_resend'),
                 ]
             );
 
-            // Send the OTP email
-            Mail::to($request->email)->send(new OtpMail($otp));
-
-            DB::commit();
-
-            // Record the attempt in RateLimiter
-            \Illuminate\Support\Facades\RateLimiter::hit($key, 3600);
-
-            return response()->json([
-                'status'  => true,
-                'message' => 'تم إرسال رمز التحقق بنجاح.',
-            ], 200);
-
+            return $this->mapOtpIssueResponse($result);
         } catch (\Throwable $e) {
-            DB::rollBack();
-
             Log::error('Send OTP Error', [
-                'email' => $request->email,
-                'ip'    => $request->ip(),
-                'error' => $e->getMessage()
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'فشل في إرسال رمز التحقق. حاول مرة أخرى لاحقاً.',
             ], 500);
         }
     }
+
     public function checkOtp(CheckOtpRequest $request)
     {
+        return $this->handleVerifyOtp($request, OtpCode::PURPOSE_REGISTRATION, includeSessionToken: true);
+    }
+
+    public function forgotPasswordCheckOtp(CheckOtpRequest $request)
+    {
+        return $this->handleVerifyOtp($request, OtpCode::PURPOSE_PASSWORD_RESET, includeSessionToken: false);
+    }
+
+    public function resumeRegistration(ResumeRegistrationRequest $request)
+    {
         try {
-            // Brute-force protection using IP and email
-            $key = 'check_otp_' . $request->ip() . '_' . md5($request->email);
+            $result = $this->otpService->resumeRegistration(
+                $request->email,
+                (string) $request->registration_token,
+                (string) $request->ip()
+            );
 
-            // Allow a maximum of 5 attempts
-            if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($key, 5)) {
-                $seconds = \Illuminate\Support\Facades\RateLimiter::availableIn($key);
+            if ($result['outcome'] === 'resumable') {
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'محاولات خاطئة كثيرة. يرجى المحاولة بعد ' . ceil($seconds / 60) . ' دقيقة.',
-                ], 429);
+                    'status' => true,
+                    'message' => $result['message'],
+                    'data' => [
+                        'email' => $result['email'],
+                        'can_resume' => true,
+                        'already_verified' => true,
+                        'registration_expires_at' => $result['registration_expires_at'],
+                        'remaining_seconds' => $result['remaining_seconds'],
+                    ],
+                ], 200);
             }
 
-            $otpRecord = OtpCode::where('email', $request->email)
-                ->where('otp', $request->otp)
-                ->where('expires_at', '>', Carbon::now())
-                ->first();
+            $payload = [
+                'status' => false,
+                'message' => $result['message'],
+            ];
 
-            if (!$otpRecord) {
-                // Record failed attempt (expires after 10 minutes)
-                \Illuminate\Support\Facades\RateLimiter::hit($key, 600);
-
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'رمز التحقق غير صحيح أو منتهي الصلاحية.',
-                ], 400);
+            foreach (['remaining_seconds', 'already_registered', 'action', 'requires_otp'] as $key) {
+                if (array_key_exists($key, $result)) {
+                    $payload[$key] = $result[$key];
+                }
             }
 
-            // Clear failed attempts upon successful verification
-            \Illuminate\Support\Facades\RateLimiter::clear($key);
-
-            $otpRecord->update([
-                'is_verified' => true,
-                'otp' => null, // Delete the OTP to prevent reuse
-            ]);
-
-            return response()->json([
-                'status'  => true,
-                'message' => 'تم التحقق من رمز التأكيد بنجاح.',
-            ], 200);
+            return response()->json($payload, $result['http_status']);
         } catch (\Throwable $e) {
-
-            Log::error('Check OTP Error', [
-                'email' => $request->email,
-                'ip'    => $request->ip(),
-                'error' => $e->getMessage()
+            Log::error('Resume Registration Error', [
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
-                'status'  => false,
-                'message' => 'حدث خطأ أثناء التحقق من الرمز. حاول مرة أخرى لاحقاً.',
+                'status' => false,
+                'message' => 'حدث خطأ أثناء استئناف التسجيل. حاول مرة أخرى لاحقاً.',
             ], 500);
         }
     }
+
     public function completeRegistration(CompleteRegistrationRequest $request)
     {
-        DB::beginTransaction();
+        $photoPath = null;
+        $email = OtpCode::normalizeEmail($request->email);
+        $ip = (string) $request->ip();
+        $lock = Cache::lock('otp_complete_lock:'.sha1($email), (int) config('otp.lock_seconds', 15));
+
+        if (! $lock->get()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'طلب إنشاء الحساب قيد التنفيذ حالياً. يرجى الانتظار لحظة.',
+            ], 409);
+        }
 
         try {
-            $otpRecord = OtpCode::where('email', $request->email)
-                ->where('is_verified', true)
-                ->first();
+            // Resolve country outside any database transaction to avoid holding locks during HTTP calls
+            $countryId = $request->country_id ?: $this->resolveCountryIdFromIp($ip);
 
-            if (!$otpRecord) {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'لم يتم تأكيد البريد الإلكتروني. يرجى إدخال رمز التحقق أولاً.',
-                ], 403);
-            }
+            $txOutcome = DB::transaction(function () use ($request, $email, $ip, $countryId, &$photoPath) {
+                if (User::where('email', $email)->exists()) {
+                    return [
+                        'error_response' => response()->json([
+                            'status' => false,
+                            'message' => 'هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.',
+                            'already_registered' => true,
+                            'action' => 'login',
+                        ], 409),
+                    ];
+                }
 
-            $photoPath = null;
-            if ($request->hasFile('profile_photo_path')) {
-                // Validation is already handled by the Request class
-                $photoPath = $request->file('profile_photo_path')->store('profiles', 'public');
-            }
+                $session = $this->otpService->consumeRegistrationSession(
+                    $email,
+                    (string) $request->registration_token,
+                    $ip,
+                    OtpCode::PURPOSE_REGISTRATION
+                );
 
-            $user = User::create([
-                'name'     => $request->name,
-                'email'    => $request->email,
-                'password' => Hash::make($request->password),
-                'role'     => 'student',
-            ]);
-
-            $user->markEmailAsVerified();
-
-            $countryId = $request->country_id;
-            
-            if (!$countryId) {
-                try {
-                    $ip = $request->ip();
-                    // In local development, ip-api might not recognize 127.0.0.1, it will fallback
-                    $response = \Illuminate\Support\Facades\Http::timeout(3)->get("http://ip-api.com/json/{$ip}");
-                    if ($response->successful() && $response->json('status') === 'success') {
-                        $countryCode = $response->json('countryCode');
-                        $country = \App\Models\Country::where('code', $countryCode)->first();
-                        if ($country) {
-                            $countryId = $country->id;
+                if (! $session['ok']) {
+                    $payload = [
+                        'status' => false,
+                        'message' => $session['message'],
+                    ];
+                    foreach (['requires_otp', 'remaining_seconds'] as $key) {
+                        if (array_key_exists($key, $session)) {
+                            $payload[$key] = $session[$key];
                         }
                     }
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::warning('IP Geolocation failed: ' . $e->getMessage());
+
+                    return [
+                        'error_response' => response()->json($payload, $session['http_status']),
+                    ];
                 }
-                
-                // Fallback if detection fails
-                if (!$countryId) {
-                    $countryId = \App\Models\Country::first()->id ?? 1;
+
+                if ($request->hasFile('profile_photo_path')) {
+                    $photoPath = $request->file('profile_photo_path')->store('profiles', 'public');
                 }
-            }
 
-            $student = Student::create([
-                'user_id'             => $user->id,
-                'country_id'          => $countryId,
-                'phone'               => $request->phone,
-                'address'             => $request->address,
-                'qualification'       => $request->qualification,
-                'professional_status' => $request->professional_status,
-                'gender'              => $request->gender,
-                'birth_date'          => $request->birth_date,
-                'profile_photo_path'  => $photoPath,
-            ]);
-
-            $student->profile_photo_url = $photoPath ? asset('storage/' . $photoPath) : null;
-
-            // Assign free minutes if enabled
-            $setting = \App\Models\Setting::first();
-            if ($setting && $setting->free_minutes_enabled && $setting->free_minutes_amount > 0) {
-                $expiresAt = $setting->free_minutes_validity_days > 0 
-                    ? now()->addDays($setting->free_minutes_validity_days) 
-                    : null;
-
-                \App\Models\UserPackage::create([
-                    'user_id'           => $user->id,
-                    'package_id'        => null,
-                    'remaining_minutes' => $setting->free_minutes_amount,
-                    'expires_at'        => $expiresAt,
-                    'status'            => 'active',
-                    'is_gift'           => true,
+                $user = User::create([
+                    'name' => $request->name,
+                    'email' => $email,
+                    'password' => Hash::make($request->password),
+                    'role' => 'student',
+                    'privacy_agree' => true,
                 ]);
+
+                $user->markEmailAsVerified();
+
+                $student = Student::create([
+                    'user_id' => $user->id,
+                    'country_id' => $countryId,
+                    'phone' => $request->phone,
+                    'address' => $request->address,
+                    'qualification' => $request->qualification,
+                    'professional_status' => $request->professional_status,
+                    'gender' => $request->gender,
+                    'birth_date' => $request->birth_date,
+                    'profile_photo_path' => $photoPath,
+                ]);
+
+                $student->profile_photo_url = $photoPath ? asset('storage/'.$photoPath) : null;
+
+                // Assign free minutes if enabled
+                $setting = \App\Models\Setting::first();
+                if ($setting && $setting->free_minutes_enabled && $setting->free_minutes_amount > 0) {
+                    $expiresAt = $setting->free_minutes_validity_days > 0
+                        ? now()->addDays($setting->free_minutes_validity_days)
+                        : null;
+
+                    \App\Models\UserPackage::create([
+                        'user_id' => $user->id,
+                        'package_id' => null,
+                        'remaining_minutes' => $setting->free_minutes_amount,
+                        'expires_at' => $expiresAt,
+                        'status' => 'active',
+                        'is_gift' => true,
+                    ]);
+                }
+
+                $token = $user->createToken('auth_token')->plainTextToken;
+
+                return [
+                    'user' => $user,
+                    'student' => $student,
+                    'token' => $token,
+                ];
+            });
+
+            if (isset($txOutcome['error_response'])) {
+                return $txOutcome['error_response'];
             }
 
-            // Delete the OTP record to prevent reuse
-            $otpRecord->delete();
-
-            $token = $user->createToken('auth_token')->plainTextToken;
-
-            DB::commit();
+            $user = $txOutcome['user'];
+            $student = $txOutcome['student'];
+            $token = $txOutcome['token'];
 
             try {
                 $admins = User::where('role', 'admin')->get();
 
                 if ($admins->count() > 0) {
                     $notificationData = [
-                        'student_id'   => $user->id,
+                        'student_id' => $user->id,
                         'student_name' => $user->name,
                         'student_email' => $user->email,
                     ];
@@ -266,56 +271,189 @@ class StudentAuthController extends Controller
                 }
             } catch (\Exception $e) {
                 Log::error('Admin Registration Notification Error', [
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ]);
             }
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم إنشاء الحساب بنجاح.',
                 'data' => [
-                    'user'    => $user,
+                    'user' => $user,
                     'profile' => $student,
-                    'token'   => $token,
-                ]
+                    'token' => $token,
+                ],
             ], 201);
-        } catch (\Throwable $e) {
-            DB::rollBack();
+        } catch (UniqueConstraintViolationException $e) {
+            if ($photoPath) {
+                Storage::disk('public')->delete($photoPath);
+            }
 
-            // Delete the uploaded photo if the database transaction fails to prevent orphaned files
-            if (isset($photoPath) && $photoPath) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($photoPath);
+            return response()->json([
+                'status' => false,
+                'message' => 'هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.',
+                'already_registered' => true,
+                'action' => 'login',
+            ], 409);
+        } catch (\Throwable $e) {
+            if ($photoPath) {
+                Storage::disk('public')->delete($photoPath);
             }
 
             Log::error('Complete Registration Error', [
-                'email' => $request->email,
-                'ip'    => $request->ip(),
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'ip' => $request->ip(),
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ أثناء إنشاء الحساب. حاول مرة أخرى.',
-                'error'   => config('app.debug') ? $e->getMessage() : null
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function handleVerifyOtp(CheckOtpRequest $request, string $purpose, bool $includeSessionToken)
+    {
+        try {
+            $result = $this->otpService->verifyOtp(
+                $request->email,
+                (string) $request->otp,
+                $purpose,
+                (string) $request->ip()
+            );
+
+            if ($result['outcome'] === 'verified') {
+                $response = [
+                    'status' => true,
+                    'message' => $result['message'],
+                ];
+
+                if ($includeSessionToken) {
+                    $response['data'] = [
+                        'email' => $result['email'],
+                        'is_verified' => true,
+                        'can_resume' => true,
+                        'registration_token' => $result['registration_token'],
+                        'registration_expires_at' => $result['registration_expires_at'],
+                        'registration_expires_in_seconds' => $result['registration_expires_in_seconds'],
+                    ];
+                }
+
+                return response()->json($response, 200);
+            }
+
+            $payload = [
+                'status' => false,
+                'message' => $result['message'],
+            ];
+
+            if (array_key_exists('remaining_seconds', $result)) {
+                $payload['remaining_seconds'] = $result['remaining_seconds'];
+            }
+
+            return response()->json($payload, $result['http_status']);
+        } catch (\Throwable $e) {
+            Log::error('Check OTP Error', [
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'purpose' => $purpose,
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'حدث خطأ أثناء التحقق من الرمز. حاول مرة أخرى لاحقاً.',
             ], 500);
         }
     }
+
+    private function mapOtpIssueResponse(array $result)
+    {
+        if ($result['outcome'] === 'sent') {
+            return response()->json([
+                'status' => true,
+                'message' => $result['message'],
+                'data' => [
+                    'otp_sent' => true,
+                    'already_verified' => false,
+                    'expires_at' => $result['expires_at'],
+                    'cooldown_seconds' => $result['cooldown_seconds'],
+                    'expiry_minutes' => $result['expiry_minutes'],
+                ],
+            ], 200);
+        }
+
+        if ($result['outcome'] === 'already_verified') {
+            return response()->json([
+                'status' => true,
+                'message' => $result['message'],
+                'data' => [
+                    'otp_sent' => false,
+                    'already_verified' => true,
+                    'can_resume' => true,
+                    'requires_registration_token' => $result['requires_registration_token'],
+                    'registration_expires_at' => $result['registration_expires_at'],
+                    'remaining_seconds' => $result['remaining_seconds'],
+                ],
+            ], 200);
+        }
+
+        $payload = [
+            'status' => false,
+            'message' => $result['message'],
+        ];
+
+        if (array_key_exists('remaining_seconds', $result)) {
+            $payload['remaining_seconds'] = $result['remaining_seconds'];
+            $payload['data'] = [
+                'remaining_seconds' => $result['remaining_seconds'],
+            ];
+        }
+
+        if (array_key_exists('requires_otp', $result)) {
+            $payload['requires_otp'] = $result['requires_otp'];
+        }
+
+        return response()->json($payload, $result['http_status']);
+    }
+
+    private function resolveCountryIdFromIp(string $ip): int
+    {
+        try {
+            $response = \Illuminate\Support\Facades\Http::timeout(3)->get("http://ip-api.com/json/{$ip}");
+            if ($response->successful() && $response->json('status') === 'success') {
+                $country = \App\Models\Country::where('code', $response->json('countryCode'))->first();
+                if ($country) {
+                    return $country->id;
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning('IP Geolocation failed: '.$e->getMessage());
+        }
+
+        return \App\Models\Country::first()->id ?? 1;
+    }
+
     public function login(LoginRequest $request)
     {
         try {
             $user = User::where('email', $request->email)->first();
 
-            if (!$user || !Hash::check($request->password, $user->password)) {
+            if (! $user || ! Hash::check($request->password, $user->password)) {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'بيانات تسجيل الدخول غير صحيحة.',
                 ], 401);
             }
 
             if ($user->role !== 'student') {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'غير مصرح لك بتسجيل الدخول من هنا.',
                 ], 403);
             }
@@ -323,7 +461,7 @@ class StudentAuthController extends Controller
             // Check if the email address is verified
             if (is_null($user->email_verified_at)) {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'يرجى تأكيد البريد الإلكتروني الخاص بك أولاً.',
                 ], 403);
             }
@@ -333,47 +471,48 @@ class StudentAuthController extends Controller
 
             $token = $user->createToken('auth_token')->plainTextToken;
             $profile = $user->studentProfile;
-            
+
             if ($profile) {
                 $profile->profile_photo_url = $profile->profile_photo_path
-                    ? asset('storage/' . $profile->profile_photo_path)
+                    ? asset('storage/'.$profile->profile_photo_path)
                     : null;
             }
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم تسجيل الدخول بنجاح.',
                 'data' => [
-                    'user'    => $user,
+                    'user' => $user,
                     'profile' => $profile,
-                    'token'   => $token,
-                    'is_dependent' => !is_null($user->parent_id),
+                    'token' => $token,
+                    'is_dependent' => ! is_null($user->parent_id),
                     'parent_id' => $user->parent_id,
-                ]
+                ],
             ], 200);
         } catch (\Throwable $e) {
 
             Log::error('Login Error', [
                 'email' => $request->email,
-                'ip'    => $request->ip(),
+                'ip' => $request->ip(),
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ أثناء تسجيل الدخول. حاول مرة أخرى.',
             ], 500);
         }
     }
+
     public function updateProfile(UpdateProfileRequest $request)
     {
         $user = $request->user();
         $student = $user->student;
 
-        if (!$student) {
+        if (! $student) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'لم يتم العثور على الملف الشخصي.',
             ], 404);
         }
@@ -403,7 +542,7 @@ class StudentAuthController extends Controller
 
                 'plan_name',
                 'reading_type',
-                'teacher_response_speed'
+                'teacher_response_speed',
             ]);
 
             if ($request->hasFile('profile_photo_path')) {
@@ -425,15 +564,15 @@ class StudentAuthController extends Controller
             }
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم تحديث الملف الشخصي بنجاح.',
                 'data' => [
-                    'user'      => $user->fresh(),
-                    'profile'   => $student->fresh(),
+                    'user' => $user->fresh(),
+                    'profile' => $student->fresh(),
                     'photo_url' => $student->profile_photo_path
-                        ? asset('storage/' . $student->profile_photo_path)
+                        ? asset('storage/'.$student->profile_photo_path)
                         : null,
-                ]
+                ],
             ], 200);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -445,17 +584,18 @@ class StudentAuthController extends Controller
 
             Log::error('Update Profile Error', [
                 'user_id' => $user->id,
-                'ip'      => $request->ip(),
-                'error'   => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'فشل في تحديث الملف الشخصي. حاول مرة أخرى.',
             ], 500);
         }
     }
+
     public function getProfile(Request $request)
     {
         try {
@@ -464,7 +604,7 @@ class StudentAuthController extends Controller
 
             if ($user->student) {
                 $user->student->profile_photo_url = $user->student->profile_photo_path
-                    ? asset('storage/' . $user->student->profile_photo_path)
+                    ? asset('storage/'.$user->student->profile_photo_path)
                     : null;
             }
 
@@ -494,7 +634,7 @@ class StudentAuthController extends Controller
                 // Log the error instead of failing silently for easier debugging
                 Log::warning('Get Student Profile - Sessions Count Error', [
                     'user_id' => $userId,
-                    'error'   => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ]);
                 $sessionsCount = 0;
             }
@@ -515,33 +655,34 @@ class StudentAuthController extends Controller
             }
 
             $user->statistics = [
-                'calls_count'    => $callsCount,
-                'slots_count'    => $slotsCount,
+                'calls_count' => $callsCount,
+                'slots_count' => $slotsCount,
                 'sessions_count' => $sessionsCount,
                 'available_minutes' => $availableMinutes,
                 'learning_stats' => [
                     'total_minutes' => $totalMinutes,
-                    'hours'         => $learningHours,
-                    'minutes'       => $remainingMinutes,
-                    'formatted'     => "{$learningHours} ساعة و {$remainingMinutes} دقيقة"
-                ]
+                    'hours' => $learningHours,
+                    'minutes' => $remainingMinutes,
+                    'formatted' => "{$learningHours} ساعة و {$remainingMinutes} دقيقة",
+                ],
             ];
 
-            $user->is_dependent = !is_null($user->parent_id);
-            
+            $user->is_dependent = ! is_null($user->parent_id);
+
             return response()->json([
                 'status' => true,
-                'data'   => $user
+                'data' => $user,
             ], 200);
         } catch (\Throwable $e) {
             Log::error('Get Student Profile Error', [
                 'user_id' => optional($request->user())->id,
-                'ip'      => $request->ip(),
-                'error'   => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ أثناء جلب البيانات.',
             ], 500);
         }
@@ -552,9 +693,9 @@ class StudentAuthController extends Controller
         try {
             $user = $request->user();
 
-            if (!$user || !$user->currentAccessToken()) {
+            if (! $user || ! $user->currentAccessToken()) {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'المستخدم غير مسجل الدخول.',
                 ], 401);
             }
@@ -562,52 +703,53 @@ class StudentAuthController extends Controller
             $user->currentAccessToken()->delete();
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم تسجيل الخروج بنجاح.',
             ], 200);
         } catch (\Throwable $e) {
 
             Log::error('Logout Error', [
                 'user_id' => optional($request->user())->id,
-                'ip'      => $request->ip(),
-                'error'   => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ أثناء تسجيل الخروج. حاول مرة أخرى.',
             ], 500);
         }
     }
+
     public function changePassword(ChangePasswordRequest $request)
     {
         try {
             $user = $request->user();
 
-            if (!Hash::check($request->current_password, $user->password)) {
+            if (! Hash::check($request->current_password, $user->password)) {
                 // Log failed attempt to detect suspicious activity
                 Log::warning('Failed Password Change Attempt', [
                     'user_id' => $user->id,
-                    'ip'      => $request->ip()
+                    'ip' => $request->ip(),
                 ]);
 
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'كلمة المرور الحالية غير صحيحة.'
+                    'status' => false,
+                    'message' => 'كلمة المرور الحالية غير صحيحة.',
                 ], 401);
             }
 
             // Ensure the new password is different from the current one
             if (Hash::check($request->new_password, $user->password)) {
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'كلمة المرور الجديدة يجب أن تكون مختلفة عن كلمة المرور الحالية.'
+                    'status' => false,
+                    'message' => 'كلمة المرور الجديدة يجب أن تكون مختلفة عن كلمة المرور الحالية.',
                 ], 400);
             }
 
             $user->update([
-                'password' => Hash::make($request->new_password)
+                'password' => Hash::make($request->new_password),
             ]);
 
             // Best Practice: Revoke all other active sessions after password change
@@ -616,148 +758,131 @@ class StudentAuthController extends Controller
             }
 
             return response()->json([
-                'status'  => true,
-                'message' => 'تم تغيير كلمة المرور بنجاح.'
+                'status' => true,
+                'message' => 'تم تغيير كلمة المرور بنجاح.',
             ], 200);
         } catch (\Throwable $e) {
 
             Log::error('Change Password Error', [
                 'user_id' => optional($request->user())->id,
-                'ip'      => $request->ip(),
-                'error'   => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'ip' => $request->ip(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
-                'message' => 'حدث خطأ أثناء تغيير كلمة المرور. حاول مرة أخرى.'
+                'status' => false,
+                'message' => 'حدث خطأ أثناء تغيير كلمة المرور. حاول مرة أخرى.',
             ], 500);
         }
     }
+
     public function forgotPasswordSendOtp(ForgotPasswordSendOtpRequest $request)
     {
         try {
-            // Ensure the account belongs to a student to prevent unauthorized resets
-            $user = User::where('email', $request->email)->first();
+            $email = OtpCode::normalizeEmail($request->email);
+            $user = User::where('email', $email)->first();
+
             if ($user && $user->role !== 'student') {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'غير مصرح لك باستعادة كلمة المرور من هنا.',
                 ], 403);
             }
 
-            // Prevent requesting a new OTP within 1 minute to avoid spam
-            $recentOtp = OtpCode::where('email', $request->email)
-                ->where('updated_at', '>=', now()->subMinute())
-                ->first();
-
-            if ($recentOtp) {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'يرجى الانتظار لمدة دقيقة قبل طلب رمز جديد.',
-                ], 429);
-            }
-
-            $otp = random_int(1000, 9999);
-
-            // Use DB Transactions to ensure data consistency if email sending fails
-            DB::beginTransaction();
-
-            OtpCode::updateOrCreate(
-                ['email' => $request->email],
-                [
-                    'otp'         => $otp,
-                    'expires_at'  => now()->addMinutes(10),
-                    'is_verified' => false,
-                ]
+            $result = $this->otpService->issueOtp(
+                $email,
+                OtpCode::PURPOSE_PASSWORD_RESET,
+                (string) $request->ip(),
+                fn (string $otp) => new ResetOtpMail($otp)
             );
 
-            Mail::to($request->email)->send(new ResetOtpMail($otp));
-
-            DB::commit();
-
-            return response()->json([
-                'status'  => true,
-                'message' => 'تم إرسال رمز التحقق لإعادة تعيين كلمة المرور.',
-            ], 200);
+            return $this->mapOtpIssueResponse($result);
         } catch (\Throwable $e) {
-            DB::rollBack();
-
             Log::error('Forgot Password OTP Error', [
-                'email' => $request->email,
-                'ip'    => $request->ip(),
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'ip' => $request->ip(),
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'فشل في إرسال رمز التحقق. حاول مرة أخرى.',
             ], 500);
         }
     }
+
     public function resetPassword(ResetPasswordRequest $request)
     {
-        DB::beginTransaction();
-
         try {
-            $otpRecord = OtpCode::where('email', $request->email)
-                ->where('is_verified', true)
-                ->first();
+            $email = OtpCode::normalizeEmail($request->email);
 
-            if (!$otpRecord) {
+            return DB::transaction(function () use ($request, $email) {
+                $now = Carbon::now();
+                $otpRecord = OtpCode::where('email', $email)
+                    ->where('purpose', OtpCode::PURPOSE_PASSWORD_RESET)
+                    ->lockForUpdate()
+                    ->first();
+
+                $hasValidVerification = $otpRecord
+                    && $otpRecord->is_verified
+                    && $otpRecord->registration_completed_at === null
+                    && ($otpRecord->registration_expires_at === null || $otpRecord->registration_expires_at->greaterThan($now));
+
+                if (! $hasValidVerification) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'لم يتم التحقق من البريد الإلكتروني. يرجى تأكيد رمز التحقق أولاً.',
+                    ], 403);
+                }
+
+                $user = User::where('email', $email)->lockForUpdate()->first();
+
+                if (! $user || $user->role !== 'student') {
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'غير مصرح لك بتغيير كلمة المرور لهذا الحساب من هنا.',
+                    ], 403);
+                }
+
+                if (Hash::check($request->password, $user->password)) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'كلمة المرور الجديدة يجب أن تكون مختلفة عن الكلمة السابقة.',
+                    ], 400);
+                }
+
+                $user->update([
+                    'password' => Hash::make($request->password),
+                ]);
+
+                // Revoke all active sessions for security
+                $user->tokens()->delete();
+
+                // Consume the reset OTP session so it cannot be reused
+                $otpRecord->update([
+                    'otp' => null,
+                    'otp_hash' => null,
+                    'registration_token_hash' => null,
+                    'registration_completed_at' => $now,
+                ]);
+
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'لم يتم التحقق من البريد الإلكتروني. يرجى تأكيد رمز التحقق أولاً.',
-                ], 403);
-            }
-
-            $user = User::where('email', $request->email)->first();
-
-            // Ensure the account belongs to a student
-            if ($user && $user->role !== 'student') {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'غير مصرح لك بتغيير كلمة المرور لهذا الحساب من هنا.',
-                ], 403);
-            }
-
-            // Ensure the new password is different from the previous one
-            if (Hash::check($request->password, $user->password)) {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'كلمة المرور الجديدة يجب أن تكون مختلفة عن الكلمة السابقة.'
-                ], 400);
-            }
-
-            $user->update([
-                'password' => Hash::make($request->password)
-            ]);
-
-            // Revoke all active sessions for security
-            $user->tokens()->delete();
-
-            // Delete the OTP record to prevent reuse
-            $otpRecord->delete();
-
-            DB::commit();
-
-            return response()->json([
-                'status'  => true,
-                'message' => 'تم إعادة تعيين كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.',
-            ], 200);
+                    'status' => true,
+                    'message' => 'تم إعادة تعيين كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.',
+                ], 200);
+            });
         } catch (\Throwable $e) {
-            DB::rollBack();
-
             Log::error('Reset Password Error', [
-                'email' => $request->email,
-                'ip'    => $request->ip(),
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'ip' => $request->ip(),
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ أثناء إعادة تعيين كلمة المرور. حاول مرة أخرى.',
             ], 500);
         }

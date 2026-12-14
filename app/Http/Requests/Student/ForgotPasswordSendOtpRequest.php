@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests\Student;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\OtpCode;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class ForgotPasswordSendOtpRequest extends FormRequest
@@ -11,6 +12,15 @@ class ForgotPasswordSendOtpRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => OtpCode::normalizeEmail($this->input('email')),
+            ]);
+        }
     }
 
     public function rules(): array
@@ -25,8 +35,8 @@ class ForgotPasswordSendOtpRequest extends FormRequest
     {
         return [
             'email.required' => 'البريد الإلكتروني مطلوب.',
-            'email.email'    => 'يرجى إدخال بريد إلكتروني صحيح.',
-            'email.exists'   => 'لا يوجد حساب مرتبط بهذا البريد الإلكتروني.',
+            'email.email' => 'يرجى إدخال بريد إلكتروني صحيح.',
+            'email.exists' => 'لا يوجد حساب مرتبط بهذا البريد الإلكتروني.',
         ];
     }
 
@@ -36,9 +46,9 @@ class ForgotPasswordSendOtpRequest extends FormRequest
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
-            'status'  => false,
+            'status' => false,
             'message' => 'بيانات غير صحيحة.',
-            'errors'  => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 }

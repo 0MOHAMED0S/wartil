@@ -112,11 +112,12 @@ Route::prefix('student')->middleware('throttle:60,1')->group(function () {
     // Registration
     Route::post('/register/send-otp', [StudentAuthController::class, 'sendOtp']);
     Route::post('/register/check-otp', [StudentAuthController::class, 'checkOtp']);
+    Route::post('/register/resume', [StudentAuthController::class, 'resumeRegistration']);
     Route::post('/register/complete', [StudentAuthController::class, 'completeRegistration']);
 
     // Forgot Password
     Route::post('/forgot-password/send-otp', [StudentAuthController::class, 'forgotPasswordSendOtp']);
-    Route::post('/forgot-password/check-otp', [StudentAuthController::class, 'checkOtp']);
+    Route::post('/forgot-password/check-otp', [StudentAuthController::class, 'forgotPasswordCheckOtp']);
 
     // Reset Password
     Route::post('/forgot-password/reset', [StudentAuthController::class, 'resetPassword']);

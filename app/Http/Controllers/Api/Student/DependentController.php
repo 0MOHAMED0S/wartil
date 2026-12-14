@@ -3,53 +3,67 @@
 namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
-use App\Models\Student;
 use App\Models\CallSession;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
+use App\Models\OtpCode;
+use App\Models\Student;
+use App\Models\User;
+use App\Services\OtpService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class DependentController extends Controller
 {
+    public function __construct(private readonly OtpService $otpService) {}
+
     /**
      * Send OTP to parent's email for adding a dependent.
      */
     public function sendOtp(Request $request)
     {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => OtpCode::normalizeEmail($request->input('email'))]);
+        }
+
         $request->validate([
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
         ], [
             'email.unique' => 'البريد الإلكتروني هذا مستخدم بالفعل.',
         ]);
 
-        $email = $request->email;
-
         try {
-            // Generate 4-digit OTP
-            $otp = rand(1000, 9999);
-
-            \App\Models\OtpCode::updateOrCreate(
-                ['email' => $email],
-                [
-                    'otp' => (string) $otp,
-                    'expires_at' => Carbon::now()->addMinutes(10),
-                    'is_verified' => false,
-                ]
+            $result = $this->otpService->issueOtp(
+                $request->email,
+                OtpCode::PURPOSE_DEPENDENT_REGISTRATION,
+                (string) $request->ip(),
+                fn (string $otp) => new \App\Mail\OtpMail($otp)
             );
 
-            \Illuminate\Support\Facades\Mail::to($email)->send(new \App\Mail\OtpMail($otp));
+            if ($result['outcome'] === 'sent') {
+                return response()->json([
+                    'status' => true,
+                    'message' => 'تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح.',
+                    'data' => [
+                        'expires_at' => $result['expires_at'],
+                        'cooldown_seconds' => $result['cooldown_seconds'],
+                    ],
+                ], 200);
+            }
 
-            return response()->json([
-                'status' => true,
-                'message' => 'تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح.',
-            ], 200);
+            $payload = [
+                'status' => false,
+                'message' => $result['message'],
+            ];
+            if (array_key_exists('remaining_seconds', $result)) {
+                $payload['remaining_seconds'] = $result['remaining_seconds'];
+            }
 
+            return response()->json($payload, $result['http_status']);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Dependent Send OTP Error', [
-                'email' => $email,
-                'error' => $e->getMessage()
+                'email' => OtpCode::normalizeEmail((string) $request->email),
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
@@ -64,32 +78,42 @@ class DependentController extends Controller
      */
     public function checkOtp(Request $request)
     {
-        $request->validate([
-            'email' => 'required|email',
-            'otp' => 'required|string',
-        ]);
-
-        $otpRecord = \App\Models\OtpCode::where('email', $request->email)
-            ->where('otp', $request->otp)
-            ->where('expires_at', '>', Carbon::now())
-            ->first();
-
-        if (!$otpRecord) {
-            return response()->json([
-                'status'  => false,
-                'message' => 'رمز التحقق غير صحيح أو منتهي الصلاحية.',
-            ], 400);
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => OtpCode::normalizeEmail($request->input('email'))]);
         }
 
-        $otpRecord->update([
-            'is_verified' => true,
-            'otp' => null, // Delete the OTP to prevent reuse
+        $request->validate([
+            'email' => 'required|email',
+            'otp' => 'required|digits:4',
         ]);
 
-        return response()->json([
-            'status'  => true,
-            'message' => 'تم التحقق من رمز التأكيد بنجاح.',
-        ], 200);
+        $result = $this->otpService->verifyOtp(
+            $request->email,
+            (string) $request->otp,
+            OtpCode::PURPOSE_DEPENDENT_REGISTRATION,
+            (string) $request->ip()
+        );
+
+        if ($result['outcome'] === 'verified') {
+            return response()->json([
+                'status' => true,
+                'message' => $result['message'],
+                'data' => [
+                    'registration_token' => $result['registration_token'],
+                    'registration_expires_at' => $result['registration_expires_at'],
+                ],
+            ], 200);
+        }
+
+        $payload = [
+            'status' => false,
+            'message' => $result['message'],
+        ];
+        if (array_key_exists('remaining_seconds', $result)) {
+            $payload['remaining_seconds'] = $result['remaining_seconds'];
+        }
+
+        return response()->json($payload, $result['http_status']);
     }
 
     /**
@@ -105,7 +129,7 @@ class DependentController extends Controller
 
         $data = $dependents->map(function ($dependent) {
             $student = $dependent->student;
-            
+
             // Calculate sessions this month
             $sessionsThisMonth = CallSession::where('student_id', $dependent->id)
                 ->where('status', 'ended')
@@ -125,10 +149,10 @@ class DependentController extends Controller
                 $sessionDate = Carbon::parse($nextSession->started_at);
                 $isToday = $sessionDate->isToday();
                 $isTomorrow = $sessionDate->isTomorrow();
-                
+
                 $dateStr = $isToday ? 'اليوم' : ($isTomorrow ? 'الغد' : $sessionDate->format('Y-m-d'));
                 $timeStr = $sessionDate->format('h:i A');
-                
+
                 $nextSessionStr = "الجلسة: {$dateStr}، {$timeStr}";
             }
 
@@ -158,7 +182,7 @@ class DependentController extends Controller
                 'next_session' => $nextSessionStr,
                 'dependent_available_minutes' => $dependentAvailableMinutes,
                 'has_reports' => $hasReports,
-                'profile_photo_path' => $student && $student->profile_photo_path ? asset('storage/' . $student->profile_photo_path) : null,
+                'profile_photo_path' => $student && $student->profile_photo_path ? asset('storage/'.$student->profile_photo_path) : null,
                 'phone' => $student ? $student->phone : null,
                 'address' => $student ? $student->address : null,
                 'qualification' => $student ? $student->qualification : null,
@@ -197,8 +221,8 @@ class DependentController extends Controller
                     'total_sessions_this_month' => $totalSessionsThisMonth,
                     'overall_progress' => $overallProgress,
                     'parent_available_minutes' => $parentAvailableMinutes,
-                ]
-            ]
+                ],
+            ],
         ], 200);
     }
 
@@ -207,9 +231,14 @@ class DependentController extends Controller
      */
     public function store(Request $request)
     {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => OtpCode::normalizeEmail($request->input('email'))]);
+        }
+
         $request->validate([
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'registration_token' => ['nullable', 'string', 'size:64'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'privacy_agree' => ['required', 'accepted'],
             'phone' => ['required', 'string', 'min:6', 'max:20'],
@@ -224,65 +253,65 @@ class DependentController extends Controller
 
         $parent = $request->user();
 
-        // Check if dependent's email has been verified via OTP
-        $otpRecord = \App\Models\OtpCode::where('email', $request->email)
-            ->where('is_verified', true)
-            ->first();
+        return DB::transaction(function () use ($request, $parent) {
+            $session = $this->otpService->consumeRegistrationSession(
+                $request->email,
+                $request->input('registration_token'),
+                (string) $request->ip(),
+                OtpCode::PURPOSE_DEPENDENT_REGISTRATION
+            );
 
-        if (!$otpRecord) {
+            if (! $session['ok']) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $session['message'],
+                ], $session['http_status']);
+            }
+
+            $dependentUser = User::create([
+                'name' => $request->name,
+                'email' => $request->email,
+                'password' => Hash::make($request->password),
+                'role' => 'student',
+                'parent_id' => $parent->id,
+                'privacy_agree' => true,
+            ]);
+
+            $dependentUser->markEmailAsVerified();
+
+            $countryId = $request->country_id;
+            if (! $countryId) {
+                $countryId = $parent->student->country_id ?? (\App\Models\Country::first()->id ?? 1);
+            }
+
+            $photoPath = null;
+            if ($request->hasFile('profile_photo_path')) {
+                $photoPath = $request->file('profile_photo_path')->store('profile-photos', 'public');
+            }
+
+            Student::create([
+                'user_id' => $dependentUser->id,
+                'country_id' => $countryId,
+                'phone' => $request->phone,
+                'address' => $request->address,
+                'qualification' => $request->qualification,
+                'professional_status' => $request->professional_status,
+                'birth_date' => $request->birth_date,
+                'gender' => $request->gender,
+                'profile_photo_path' => $photoPath,
+            ]);
+
+            $dependentUser->load('student');
+
             return response()->json([
-                'status'  => false,
-                'message' => 'لم يتم تأكيد البريد الإلكتروني. يرجى إدخال رمز التحقق أولاً.',
-            ], 403);
-        }
-
-        // Delete the OTP record after successful registration
-        $otpRecord->delete();
-
-        $dependentUser = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'role' => 'student',
-            'parent_id' => $parent->id,
-            'privacy_agree' => true,
-        ]);
-
-        $dependentUser->markEmailAsVerified();
-
-        $countryId = $request->country_id;
-        if (!$countryId) {
-            // Default to parent's country or 1
-            $countryId = $parent->student->country_id ?? (\App\Models\Country::first()->id ?? 1);
-        }
-
-        $photoPath = null;
-        if ($request->hasFile('profile_photo_path')) {
-            $photoPath = $request->file('profile_photo_path')->store('profile-photos', 'public');
-        }
-
-        $student = Student::create([
-            'user_id' => $dependentUser->id,
-            'country_id' => $countryId,
-            'phone' => $request->phone,
-            'address' => $request->address,
-            'qualification' => $request->qualification,
-            'professional_status' => $request->professional_status,
-            'birth_date' => $request->birth_date,
-            'gender' => $request->gender,
-            'profile_photo_path' => $photoPath,
-        ]);
-
-        $dependentUser->load('student');
-
-        return response()->json([
-            'status' => true,
-            'message' => 'تم إضافة التابع بنجاح',
-            'data' => [
-                'user' => $dependentUser,
-                'student_profile' => clone $dependentUser->student,
-            ]
-        ], 201);
+                'status' => true,
+                'message' => 'تم إضافة التابع بنجاح',
+                'data' => [
+                    'user' => $dependentUser,
+                    'student_profile' => clone $dependentUser->student,
+                ],
+            ], 201);
+        });
     }
 
     /**
@@ -296,7 +325,7 @@ class DependentController extends Controller
             ->with(['student.country'])
             ->first();
 
-        if (!$dependent) {
+        if (! $dependent) {
             return response()->json(['status' => false, 'message' => 'التابع غير موجود'], 404);
         }
 
@@ -308,7 +337,7 @@ class DependentController extends Controller
                 'id' => $dependent->id,
                 'name' => $dependent->name,
                 'progress_details' => 'قيد التطوير',
-            ]
+            ],
         ], 200);
     }
 
@@ -318,25 +347,25 @@ class DependentController extends Controller
     public function detach($id)
     {
         $user = auth()->user();
-        
+
         $dependent = User::where('id', $id)
             ->where('parent_id', $user->id)
             ->first();
 
-        if (!$dependent) {
+        if (! $dependent) {
             return response()->json([
                 'status' => false,
-                'message' => 'التابع غير موجود أو غير مرتبط بحسابك'
+                'message' => 'التابع غير موجود أو غير مرتبط بحسابك',
             ], 404);
         }
 
         $dependent->update([
-            'parent_id' => null
+            'parent_id' => null,
         ]);
 
         return response()->json([
             'status' => true,
-            'message' => 'تم فصل التابع بنجاح، وأصبح حساباً مستقلاً'
+            'message' => 'تم فصل التابع بنجاح، وأصبح حساباً مستقلاً',
         ], 200);
     }
 
@@ -346,23 +375,23 @@ class DependentController extends Controller
     public function update(\App\Http\Requests\Student\UpdateProfileRequest $request, $id)
     {
         $parent = $request->user();
-        
+
         $dependent = User::where('id', $id)
             ->where('parent_id', $parent->id)
             ->first();
 
-        if (!$dependent) {
+        if (! $dependent) {
             return response()->json([
                 'status' => false,
-                'message' => 'التابع غير موجود أو غير مرتبط بحسابك'
+                'message' => 'التابع غير موجود أو غير مرتبط بحسابك',
             ], 404);
         }
 
         $student = $dependent->student;
-        if (!$student) {
+        if (! $student) {
             return response()->json([
                 'status' => false,
-                'message' => 'الملف الشخصي للتابع غير موجود'
+                'message' => 'الملف الشخصي للتابع غير موجود',
             ], 404);
         }
 
@@ -390,7 +419,7 @@ class DependentController extends Controller
                 'memorized_amount',
                 'plan_name',
                 'reading_type',
-                'teacher_response_speed'
+                'teacher_response_speed',
             ]);
 
             if ($request->hasFile('profile_photo_path')) {
@@ -414,9 +443,9 @@ class DependentController extends Controller
                     'user' => $dependent->fresh(),
                     'profile' => $student->fresh(),
                     'photo_url' => $student->profile_photo_path
-                        ? asset('storage/' . $student->profile_photo_path)
+                        ? asset('storage/'.$student->profile_photo_path)
                         : null,
-                ]
+                ],
             ], 200);
 
         } catch (\Throwable $e) {
@@ -429,12 +458,12 @@ class DependentController extends Controller
             \Illuminate\Support\Facades\Log::error('Update Dependent Profile Error', [
                 'dependent_id' => $dependent->id,
                 'parent_id' => $parent->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
                 'status' => false,
-                'message' => 'فشل في تحديث الملف الشخصي للتابع. حاول مرة أخرى.'
+                'message' => 'فشل في تحديث الملف الشخصي للتابع. حاول مرة أخرى.',
             ], 500);
         }
     }

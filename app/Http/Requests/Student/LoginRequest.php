@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests\Student;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\OtpCode;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class LoginRequest extends FormRequest
@@ -11,6 +12,15 @@ class LoginRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => OtpCode::normalizeEmail($this->input('email')),
+            ]);
+        }
     }
 
     public function rules(): array
@@ -25,12 +35,12 @@ class LoginRequest extends FormRequest
     {
         return [
             'email.required' => 'البريد الإلكتروني مطلوب.',
-            'email.email'    => 'البريد الإلكتروني غير صالح.',
-            'email.min'      => 'البريد الإلكتروني قصير جدًا.',
-            'email.max'      => 'البريد الإلكتروني طويل جدًا.',
+            'email.email' => 'البريد الإلكتروني غير صالح.',
+            'email.min' => 'البريد الإلكتروني قصير جدًا.',
+            'email.max' => 'البريد الإلكتروني طويل جدًا.',
 
             'password.required' => 'كلمة المرور مطلوبة.',
-            'password.min'      => 'كلمة المرور يجب ألا تقل عن 8 أحرف.',
+            'password.min' => 'كلمة المرور يجب ألا تقل عن 8 أحرف.',
         ];
     }
 
@@ -40,9 +50,9 @@ class LoginRequest extends FormRequest
     protected function failedValidation(Validator $validator)
     {
         $response = response()->json([
-            'status'  => false,
+            'status' => false,
             'message' => 'بيانات غير صحيحة.',
-            'errors'  => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422);
 
         throw new HttpResponseException($response);
