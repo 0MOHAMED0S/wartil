@@ -2,18 +2,21 @@
 
 namespace App\Services;
 
-use Peterujah\Agora\Agora;
-use Peterujah\Agora\User;
-use Peterujah\Agora\Roles;
-use Peterujah\Agora\Builders\RtcToken;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Peterujah\Agora\Agora;
+use Peterujah\Agora\Builders\RtcToken;
+use Peterujah\Agora\Roles;
+use Peterujah\Agora\User;
 
 class AgoraService
 {
-protected $appId;
+    protected $appId;
+
     protected $customerId;
+
     protected $customerSecret;
+
     protected $baseUrl;
 
     public function __construct()
@@ -25,16 +28,22 @@ protected $appId;
         $this->baseUrl = "https://api.agora.io/v1/apps/{$this->appId}/cloud_recording";
     }
 
-    public function generateToken(string $channelName, $userId, string $role)
+    public const DEFAULT_TOKEN_EXPIRE_SECONDS = 3600;
+
+    public const MAX_TOKEN_EXPIRE_SECONDS = 86400;
+
+    public function generateToken(string $channelName, $userId, string $role, ?int $expireSeconds = null)
     {
         $appId = config('services.agora.app_id');
         $appCertificate = config('services.agora.app_certificate');
 
-        $expirationInSeconds = 3600;
-        $privilegeExpireTs = now()->timestamp + $expirationInSeconds;
+        $expirationInSeconds = ($expireSeconds !== null && $expireSeconds > 0)
+            ? min($expireSeconds, self::MAX_TOKEN_EXPIRE_SECONDS)
+            : self::DEFAULT_TOKEN_EXPIRE_SECONDS;
 
+        // AccessToken2 (v007) expects relative TTL in seconds from issueTs (max 24h)
         $client = new Agora($appId, $appCertificate);
-        $client->setExpiration($privilegeExpireTs);
+        $client->setExpiration($expirationInSeconds);
 
         $user = (new User($userId))
             ->setChannel($channelName)
@@ -43,7 +52,7 @@ protected $appId;
                     ? Roles::RTC_PUBLISHER
                     : Roles::RTC_SUBSCRIBER
             )
-            ->setPrivilegeExpire($privilegeExpireTs);
+            ->setPrivilegeExpire($expirationInSeconds);
 
         return RtcToken::buildTokenWithUid($client, $user);
     }
@@ -56,14 +65,15 @@ protected $appId;
                 'uid' => (string) $recorderUid,
                 'clientRequest' => [
                     'resourceExpiredHour' => 24,
-                ]
+                ],
             ]);
 
         if ($response->successful()) {
             return $response->json('resourceId');
         }
 
-        Log::error('Agora Acquire Error: ' . $response->body());
+        Log::error('Agora Acquire Error: '.$response->body());
+
         return null;
     }
 
@@ -76,13 +86,13 @@ protected $appId;
             'bucket' => env('AGORA_STORAGE_BUCKET'),
             'accessKey' => env('AGORA_STORAGE_ACCESS_KEY'),
             'secretKey' => env('AGORA_STORAGE_SECRET_KEY'),
-            'fileNamePrefix' => ['records', 'sessions']
+            'fileNamePrefix' => ['records', 'sessions'],
         ];
 
         // 🌟 السر هنا: حقن رابط Cloudflare المخصص لكي تتعرف عليه أجورا
         if (env('AGORA_STORAGE_ENDPOINT')) {
             $storageConfig['extensionParams'] = [
-                'endpoint' => env('AGORA_STORAGE_ENDPOINT')
+                'endpoint' => env('AGORA_STORAGE_ENDPOINT'),
             ];
         }
 
@@ -102,39 +112,42 @@ protected $appId;
                             'bitrate' => 500,
                             'fps' => 15,
                             'mixedVideoLayout' => 1,
-                            'backgroundColor' => "#000000"
-                        ]
+                            'backgroundColor' => '#000000',
+                        ],
                     ],
-                    'storageConfig' => $storageConfig
-                ]
+                    'storageConfig' => $storageConfig,
+                ],
             ]);
 
         if ($response->successful()) {
             return $response->json('sid');
         }
 
-        Log::error('Agora Start Recording Error: ' . $response->body());
+        Log::error('Agora Start Recording Error: '.$response->body());
+
         return null;
     }
 
-public function stop($resourceId, $sid, $channelName, $recorderUid)
+    public function stop($resourceId, $sid, $channelName, $recorderUid)
     {
         $response = \Illuminate\Support\Facades\Http::withBasicAuth($this->customerId, $this->customerSecret)
             ->post("{$this->baseUrl}/resourceid/{$resourceId}/sid/{$sid}/mode/mix/stop", [
                 'cname' => $channelName,
-                'uid'   => (string) $recorderUid,
+                'uid' => (string) $recorderUid,
                 // 🌟 الحل السحري هنا: إجبار لارافيل على إرسال كائن (Object) فارغ بدلاً من مصفوفة (Array)
-                'clientRequest' => new \stdClass()
+                'clientRequest' => new \stdClass,
             ]);
 
         if ($response->successful()) {
             $data = $response->json();
             // الـ API يرجع لنا اسم الملف الذي تم رفعه لمساحة التخزين الخاصة بك
             $fileName = $data['serverResponse']['fileList'] ?? 'unknown.mp4';
+
             return $fileName;
         }
 
-        \Illuminate\Support\Facades\Log::error('Agora Stop Recording Error: ' . $response->body());
+        \Illuminate\Support\Facades\Log::error('Agora Stop Recording Error: '.$response->body());
+
         return null;
     }
 

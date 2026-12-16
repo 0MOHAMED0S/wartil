@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\AutoEndCallOnMinuteLimit;
 use App\Jobs\ExpireUnansweredCall;
 use App\Models\CallSession;
 use App\Models\RecitationSession;
@@ -84,7 +85,10 @@ class PrivateCallController extends Controller
             'status' => 'initiated',
             'started_at' => null,
         ]);
-        $token = $this->agoraService->generateToken($channelName, $user->id, 'publisher');
+        $tokenExpireSeconds = ((int) $totalAvailableMinutes * 60)
+            + PrivateCallLifecycleService::RINGING_TIMEOUT_SECONDS
+            + 30;
+        $token = $this->agoraService->generateToken($channelName, $user->id, 'publisher', $tokenExpireSeconds);
         $callUuid = $this->lifecycleService->generateCallUuid($call->id);
         $callData = [
             'call_id' => $call->id,
@@ -149,7 +153,22 @@ class PrivateCallController extends Controller
             $lockedCall = CallSession::whereKey($call->id)->lockForUpdate()->firstOrFail();
 
             if ($this->lifecycleService->isTerminalStatus($lockedCall->status)) {
-                return ['call' => null, 'did_transition' => false];
+                return [
+                    'call' => null,
+                    'did_transition' => false,
+                    'insufficient_balance' => false,
+                    'max_minutes' => 0,
+                ];
+            }
+
+            $maxMinutes = $this->calculateTotalMinutes($lockedCall->student_id);
+            if ($maxMinutes <= 0) {
+                return [
+                    'call' => $lockedCall,
+                    'did_transition' => false,
+                    'insufficient_balance' => true,
+                    'max_minutes' => 0,
+                ];
             }
 
             $didTransition = false;
@@ -161,7 +180,12 @@ class PrivateCallController extends Controller
                 $didTransition = true;
             }
 
-            return ['call' => $lockedCall, 'did_transition' => $didTransition];
+            return [
+                'call' => $lockedCall,
+                'did_transition' => $didTransition,
+                'insufficient_balance' => false,
+                'max_minutes' => $maxMinutes,
+            ];
         });
 
         $joinedCall = $joinOutcome['call'];
@@ -169,13 +193,55 @@ class PrivateCallController extends Controller
             return response()->json(['status' => false, 'message' => 'المكالمة منتهية أو فائتة.'], 400);
         }
 
-        $token = $this->agoraService->generateToken($joinedCall->channel_name, $teacherUserId, 'publisher');
+        if ($joinOutcome['insufficient_balance']) {
+            $this->lifecycleService->terminateCall(
+                $joinedCall,
+                (int) $joinedCall->student_id,
+                null,
+                false,
+                'balance_exhausted',
+                true
+            );
+
+            return response()->json(['status' => false, 'message' => 'المكالمة منتهية أو فائتة.'], 400);
+        }
+
+        $maxMinutes = (int) $joinOutcome['max_minutes'];
+        $elapsedSeconds = ($joinedCall->started_at && ! $joinOutcome['did_transition'])
+            ? max(0, (int) floor($joinedCall->started_at->diffInSeconds(now(), false)))
+            : 0;
+        $remainingSeconds = max(0, ($maxMinutes * 60) - $elapsedSeconds);
+
+        if ($remainingSeconds <= 0) {
+            $this->lifecycleService->terminateCall(
+                $joinedCall,
+                (int) $joinedCall->student_id,
+                null,
+                false,
+                'balance_exhausted',
+                true
+            );
+
+            return response()->json(['status' => false, 'message' => 'المكالمة منتهية أو فائتة.'], 400);
+        }
+
+        $tokenExpireSeconds = $remainingSeconds + 30;
+        $token = $this->agoraService->generateToken($joinedCall->channel_name, $teacherUserId, 'publisher', $tokenExpireSeconds);
 
         if ($joinOutcome['did_transition']) {
             $lifecycleService = $this->lifecycleService;
             $this->lifecycleService->runAfterResponse(function () use ($lifecycleService, $joinedCall) {
                 $lifecycleService->broadcastCallOngoing($joinedCall);
             });
+
+            if (config('queue.default') !== 'sync') {
+                try {
+                    AutoEndCallOnMinuteLimit::dispatch($joinedCall->id)
+                        ->delay(now()->addSeconds($maxMinutes * 60));
+                } catch (\Throwable $e) {
+                    Log::warning("Could not schedule AutoEndCallOnMinuteLimit job for call {$joinedCall->id}: ".$e->getMessage());
+                }
+            }
         }
 
         return response()->json([
