@@ -28,6 +28,6 @@ class Coupon extends Model
     {
         return $this->status === 'active' &&
             $this->used < $this->limit &&
-            $this->expiry_date->isFuture();
+            (! $this->expiry_date || ! $this->expiry_date->copy()->endOfDay()->isPast());
     }
 }

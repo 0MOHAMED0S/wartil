@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Student;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class PackagePriceRequest extends FormRequest
@@ -13,10 +13,20 @@ class PackagePriceRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('coupon'))) {
+            $trimmed = trim($this->input('coupon'));
+            $this->merge([
+                'coupon' => $trimmed === '' ? null : $trimmed,
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         return [
-            'coupon' => ['required', 'string', 'exists:coupons,code'],
+            'coupon' => ['nullable', 'string', 'exists:coupons,code'],
         ];
     }
 
@@ -24,8 +34,8 @@ class PackagePriceRequest extends FormRequest
     {
         return [
             'coupon.required' => 'كود الخصم مطلوب.',
-            'coupon.string'   => 'كود الخصم يجب أن يكون نصًا.',
-            'coupon.exists'   => 'كود الخصم غير صحيح.',
+            'coupon.string' => 'كود الخصم يجب أن يكون نصًا.',
+            'coupon.exists' => 'كود الخصم غير صحيح.',
         ];
     }
 
@@ -33,9 +43,9 @@ class PackagePriceRequest extends FormRequest
     {
         throw new HttpResponseException(
             response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'بيانات غير صحيحة.',
-                'errors'  => $validator->errors(),
+                'errors' => $validator->errors(),
             ], 422)
         );
     }

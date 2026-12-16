@@ -9,29 +9,29 @@ use App\Models\Package;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\UserPackage;
+use App\Services\PricingEngineService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Http\JsonResponse;
-use App\Services\PricingEngineService;
 
 class StudentPackageController extends Controller
 {
-public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         try {
             $user = $request->user();
             $studentProfile = $user->studentProfile;
 
-            if (!$studentProfile || !$studentProfile->country) {
+            if (! $studentProfile || ! $studentProfile->country) {
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'ملف الطالب أو بيانات الدولة غير موجودة.'
+                    'status' => false,
+                    'message' => 'ملف الطالب أو بيانات الدولة غير موجودة.',
                 ], 404);
             }
 
             $country = $studentProfile->country;
-            $rate = $country->rate_to_usd ?? 1;
+            $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
             $bestSellerPackageId = \Illuminate\Support\Facades\DB::table('orders')
                 ->where('status', 'paid')
                 ->select('package_id', \Illuminate\Support\Facades\DB::raw('count(*) as total'))
@@ -44,7 +44,7 @@ public function index(Request $request): JsonResponse
             $region = $pricingService->getStudentRegion($studentProfile);
 
             $packages = Package::where('status', 'active')
-                ->where('show_in_' . $region, true)
+                ->where('show_in_'.$region, true)
                 ->paginate($perPage);
 
             $packages->getCollection()->transform(function ($package) use ($country, $rate, $bestSellerPackageId, $pricingService, $studentProfile) {
@@ -57,52 +57,52 @@ public function index(Request $request): JsonResponse
                 $localFinalPrice = $finalPriceUsd * $rate;
 
                 return [
-                    'id'                   => $package->id,
-                    'name'                 => $package->name,
-                    'description'          => $package->description,
+                    'id' => $package->id,
+                    'name' => $package->name,
+                    'description' => $package->description,
 
-                    'base_minutes'         => $package->base_minutes,
-                    'bonus_minutes'        => $package->bonus_minutes,
-                    'validity_days'        => $package->validity_days,
+                    'base_minutes' => $package->base_minutes,
+                    'bonus_minutes' => $package->bonus_minutes,
+                    'validity_days' => $package->validity_days,
 
-                    'is_best_seller'       => $package->id === $bestSellerPackageId,
+                    'is_best_seller' => $package->id === $bestSellerPackageId,
 
-                    'discount_percent'     => $discountPercent,
-                    'has_discount'         => $discountPercent > 0,
+                    'discount_percent' => $discountPercent,
+                    'has_discount' => $discountPercent > 0,
 
                     'local_original_price' => (int) round($localOriginalPrice),
-                    'local_final_price'    => (int) round($localFinalPrice),
+                    'local_final_price' => (int) round($localFinalPrice),
 
-                    'original_price_usd'   => round($originalPriceUsd, 2),
-                    'final_price_usd'      => round($finalPriceUsd, 2),
+                    'original_price_usd' => round($originalPriceUsd, 2),
+                    'final_price_usd' => round($finalPriceUsd, 2),
 
-                    'currency_code'        => $country->currency_code,
-                    'currency_symbol'      => $country->currency_symbol,
+                    'currency_code' => $country->currency_code,
+                    'currency_symbol' => $country->currency_symbol,
 
                     'display_original_price' => sprintf('%s %s', $country->currency_symbol, number_format($localOriginalPrice, 0)),
-                    'display_final_price'    => sprintf('%s %s', $country->currency_symbol, number_format($localFinalPrice, 0)),
+                    'display_final_price' => sprintf('%s %s', $country->currency_symbol, number_format($localFinalPrice, 0)),
                 ];
             })->filter()->values();
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم استرجاع الباقات بنجاح.',
                 'user_country' => [
-                    'name'        => $country->name,
-                    'currency'    => $country->currency_code,
+                    'name' => $country->name,
+                    'currency' => $country->currency_code,
                     'rate_to_usd' => $rate,
                 ],
-                'packages' => $packages
+                'packages' => $packages,
             ], 200);
         } catch (\Throwable $e) {
             Log::error('Get Packages Pagination Error', [
                 'user_id' => optional($request->user())->id,
-                'error'   => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
-                'status'  => false,
-                'message' => 'فشل في تحميل الباقات.'
+                'status' => false,
+                'message' => 'فشل في تحميل الباقات.',
             ], 500);
         }
     }
@@ -113,7 +113,7 @@ public function index(Request $request): JsonResponse
             $user = $request->user();
             $user->load('country');
             $country = $user->country;
-            $rate = $country?->rate_to_usd ?? 1;
+            $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
             $setting = UserPackage::resolveSetting();
             $now = Carbon::now();
 
@@ -128,11 +128,11 @@ public function index(Request $request): JsonResponse
 
             $totalRemainingMinutes = UserPackage::normalizeNumber($allUserPackages->sum('remaining_minutes'));
             $totalOriginalMinutes = UserPackage::normalizeNumber(
-                $allUserPackages->sum(fn(UserPackage $up) => $up->resolveOriginalMinutes($setting))
+                $allUserPackages->sum(fn (UserPackage $up) => $up->resolveOriginalMinutes($setting))
             );
             $totalActiveRemainingMinutes = UserPackage::normalizeNumber(
                 $allUserPackages
-                    ->filter(fn(UserPackage $up) => $up->isCurrentlyActive($now))
+                    ->filter(fn (UserPackage $up) => $up->isCurrentlyActive($now))
                     ->sum('remaining_minutes')
             );
 
@@ -143,7 +143,7 @@ public function index(Request $request): JsonResponse
             $pricingService = app(PricingEngineService::class);
 
             $paginatedPackages->getCollection()->transform(
-                fn(UserPackage $userPackage) => $this->formatUserPackageItem(
+                fn (UserPackage $userPackage) => $this->formatUserPackageItem(
                     $userPackage,
                     $country,
                     $rate,
@@ -154,15 +154,15 @@ public function index(Request $request): JsonResponse
             );
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم استرجاع باقات المستخدم بنجاح.',
                 'country' => $country?->name ?? 'Default (EGP)',
                 'summary' => [
-                    'total_original_minutes'         => $totalOriginalMinutes,
-                    'total_remaining_minutes'        => $totalRemainingMinutes,
+                    'total_original_minutes' => $totalOriginalMinutes,
+                    'total_remaining_minutes' => $totalRemainingMinutes,
                     'total_active_remaining_minutes' => $totalActiveRemainingMinutes,
                 ],
-                'packages' => $paginatedPackages
+                'packages' => $paginatedPackages,
             ], 200);
         } catch (\Throwable $e) {
             Log::error('User Packages Pagination Error', [
@@ -171,8 +171,8 @@ public function index(Request $request): JsonResponse
             ]);
 
             return response()->json([
-                'status'  => false,
-                'message' => 'حدث خطأ أثناء جلب باقات المستخدم.'
+                'status' => false,
+                'message' => 'حدث خطأ أثناء جلب باقات المستخدم.',
             ], 500);
         }
     }
@@ -191,9 +191,9 @@ public function index(Request $request): JsonResponse
         $purchaseDate = $userPackage->created_at ? Carbon::parse($userPackage->created_at) : null;
 
         if ($package) {
-            $originalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile ?? new Student());
+            $originalPriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile ?? new Student);
             $discountPercent = $pricingService->getPackageDiscountPercent($package);
-            $finalPriceUsd = $pricingService->getFinalPackagePriceUsd($package, $studentProfile ?? new Student());
+            $finalPriceUsd = $pricingService->getFinalPackagePriceUsd($package, $studentProfile ?? new Student);
         } else {
             $originalPriceUsd = 0;
             $discountPercent = 0;
@@ -204,32 +204,32 @@ public function index(Request $request): JsonResponse
         $localFinalPrice = $finalPriceUsd * $rate;
 
         return [
-            'id'                => $userPackage->id,
+            'id' => $userPackage->id,
             'remaining_minutes' => UserPackage::normalizeNumber($userPackage->remaining_minutes),
-            'expires_at'        => $userPackage->expires_at,
-            'status'            => $userPackage->status,
-            'is_gift'           => (bool) $userPackage->is_gift,
-            'is_free'           => $userPackage->isFreeMinutes(),
-            'purchase_date'     => $purchaseDate ? $purchaseDate->format('Y-m-d') : null,
-            'purchase_time'     => $purchaseDate ? $purchaseDate->format('h:i A') : null,
+            'expires_at' => $userPackage->expires_at,
+            'status' => $userPackage->status,
+            'is_gift' => (bool) $userPackage->is_gift,
+            'is_free' => $userPackage->isFreeMinutes(),
+            'purchase_date' => $purchaseDate ? $purchaseDate->format('Y-m-d') : null,
+            'purchase_time' => $purchaseDate ? $purchaseDate->format('h:i A') : null,
             'purchase_datetime' => $purchaseDate ? $purchaseDate->format('Y-m-d h:i A') : null,
-            'package'           => [
-                'id'                     => $package?->id,
-                'name'                   => $package ? $package->name : $userPackage->resolveDisplayName(),
-                'base_minutes'           => $package ? $package->base_minutes : $userPackage->resolveOriginalMinutes($setting),
-                'bonus_minutes'          => $package ? $package->bonus_minutes : 0,
-                'validity_days'          => $package ? $package->validity_days : (int) ($setting?->free_minutes_validity_days ?? 0),
-                'description'            => $package ? $package->description : 'رصيد دقائق مجانية ترحيبية',
-                'discount_percent'       => $discountPercent,
-                'has_discount'           => $discountPercent > 0,
-                'local_original_price'   => (int) round($localOriginalPrice),
-                'local_final_price'      => (int) round($localFinalPrice),
-                'original_price_usd'     => round($originalPriceUsd, 2),
-                'final_price_usd'        => round($finalPriceUsd, 2),
-                'currency'               => $currencyCode,
-                'currency_symbol'        => $currencySymbol,
+            'package' => [
+                'id' => $package?->id,
+                'name' => $package ? $package->name : $userPackage->resolveDisplayName(),
+                'base_minutes' => $package ? $package->base_minutes : $userPackage->resolveOriginalMinutes($setting),
+                'bonus_minutes' => $package ? $package->bonus_minutes : 0,
+                'validity_days' => $package ? $package->validity_days : (int) ($setting?->free_minutes_validity_days ?? 0),
+                'description' => $package ? $package->description : 'رصيد دقائق مجانية ترحيبية',
+                'discount_percent' => $discountPercent,
+                'has_discount' => $discountPercent > 0,
+                'local_original_price' => (int) round($localOriginalPrice),
+                'local_final_price' => (int) round($localFinalPrice),
+                'original_price_usd' => round($originalPriceUsd, 2),
+                'final_price_usd' => round($finalPriceUsd, 2),
+                'currency' => $currencyCode,
+                'currency_symbol' => $currencySymbol,
                 'display_original_price' => sprintf('%s %s', $currencySymbol, number_format($localOriginalPrice, 0)),
-                'display_final_price'    => sprintf('%s %s', $currencySymbol, number_format($localFinalPrice, 0)),
+                'display_final_price' => sprintf('%s %s', $currencySymbol, number_format($localFinalPrice, 0)),
             ],
         ];
     }
@@ -240,25 +240,30 @@ public function index(Request $request): JsonResponse
             $user = $request->user();
 
             $package = Package::find($id);
-            if (!$package) {
+            if (! $package) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'الباقة غير موجودة.'
+                    'message' => 'الباقة غير موجودة.',
                 ], 404);
             }
-            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student;
             $packageFinalPriceUsd = app(PricingEngineService::class)->getFinalPackagePriceUsd($package, $studentProfile);
-            $rate = $user->country?->rate_to_usd ?? 1;
+            $country = $user->country;
+            $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
             $convertedPrice = $packageFinalPriceUsd * $rate;
 
             $discountAmount = 0;
             $discountPercentage = 0;
-            $couponCode = $request->input('coupon');
+            $rawCoupon = $request->input('coupon');
+            $couponCode = is_string($rawCoupon) ? trim($rawCoupon) : null;
+            if ($couponCode === '') {
+                $couponCode = null;
+            }
 
             if ($couponCode) {
-                $coupon = Coupon::where('code', $couponCode)->first();
+                $coupon = Coupon::whereRaw('UPPER(code) = ?', [strtoupper($couponCode)])->first();
 
-                if (!$coupon || $coupon->status !== 'active') {
+                if (! $coupon || $coupon->status !== 'active') {
                     return response()->json(['status' => false, 'message' => 'كود الخصم غير صحيح أو غير مفعل.'], 422);
                 }
 
@@ -266,30 +271,30 @@ public function index(Request $request): JsonResponse
                     return response()->json(['status' => false, 'message' => 'تم تجاوز الحد الأقصى لاستخدام هذا الكود.'], 422);
                 }
 
-                if ($coupon->expiry_date && $coupon->expiry_date->isPast()) {
+                if ($coupon->expiry_date && $coupon->expiry_date->copy()->endOfDay()->isPast()) {
                     return response()->json(['status' => false, 'message' => 'كود الخصم منتهي الصلاحية.'], 422);
                 }
 
-                $discountPercentage = $coupon->percent;
+                $discountPercentage = max(0, min(100, (int) ($coupon->percent ?? 0)));
                 $discountAmount = ($convertedPrice * $discountPercentage) / 100;
             }
 
             $finalPriceAfterCoupon = max($convertedPrice - $discountAmount, 0);
 
             return response()->json([
-                'status'   => true,
-                'message'  => 'تم احتساب السعر بنجاح.',
-                'data'     => [
-                    'package_id'       => $package->id,
-                    'package_name'     => $package->name,
-                    'original_price'   => round($packageFinalPriceUsd, 2),
+                'status' => true,
+                'message' => 'تم احتساب السعر بنجاح.',
+                'data' => [
+                    'package_id' => $package->id,
+                    'package_name' => $package->name,
+                    'original_price' => round($packageFinalPriceUsd, 2),
                     'country_currency' => $user->country?->currency_code ?? 'EGP',
-                    'converted_price'  => round($convertedPrice, 2),
+                    'converted_price' => round($convertedPrice, 2),
                     'discount_percent' => $discountPercentage,
-                    'discount_amount'  => round($discountAmount, 2),
-                    'final_price'      => round($finalPriceAfterCoupon, 2),
-                    'coupon_used'      => $couponCode,
-                ]
+                    'discount_amount' => round($discountAmount, 2),
+                    'final_price' => round($finalPriceAfterCoupon, 2),
+                    'coupon_used' => $couponCode,
+                ],
             ], 200);
         } catch (\Throwable $e) {
             Log::error('Package Price Error', [
@@ -299,9 +304,9 @@ public function index(Request $request): JsonResponse
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ ما، يرجى المحاولة لاحقاً.',
-                'error'   => config('app.debug') ? $e->getMessage() : null
+                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
