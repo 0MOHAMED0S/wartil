@@ -14,6 +14,7 @@ use App\Http\Requests\Student\SendOtpRequest;
 use App\Http\Requests\Student\UpdateProfileRequest;
 use App\Mail\OtpMail;
 use App\Mail\ResetOtpMail;
+use App\Models\Country;
 use App\Models\OtpCode;
 use App\Models\Student;
 use App\Models\User;
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -148,8 +150,20 @@ class StudentAuthController extends Controller
         }
 
         try {
+            // Fast pre-check before any external geolocation HTTP call (authoritative check remains inside DB::transaction)
+            if (User::where('email', $email)->exists()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.',
+                    'already_registered' => true,
+                    'action' => 'login',
+                ], 409);
+            }
+
             // Resolve country outside any database transaction to avoid holding locks during HTTP calls
-            $countryId = $request->country_id ?: $this->resolveCountryIdFromIp($ip);
+            $countryId = $request->filled('country_id')
+                ? (int) $request->country_id
+                : $this->resolveCountryIdFromIp($ip);
 
             $txOutcome = DB::transaction(function () use ($request, $email, $ip, $countryId, &$photoPath) {
                 if (User::where('email', $email)->exists()) {
@@ -269,7 +283,7 @@ class StudentAuthController extends Controller
                         broadcast(new \App\Events\NewStudentRegistered($admin->id, $notificationData));
                     }
                 }
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 Log::error('Admin Registration Notification Error', [
                     'error' => $e->getMessage(),
                 ]);
@@ -424,19 +438,58 @@ class StudentAuthController extends Controller
 
     private function resolveCountryIdFromIp(string $ip): int
     {
+        $ip = trim($ip);
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return $this->fallbackCountryId();
+        }
+
+        $cacheKey = 'geoip_country_code:'.sha1($ip);
+        $countryCode = Cache::get($cacheKey);
+
+        if (! is_string($countryCode) || $countryCode === '') {
+            $countryCode = $this->fetchCountryCodeFromIpApi($ip);
+
+            if ($countryCode !== null) {
+                Cache::put($cacheKey, $countryCode, now()->addHours(24));
+            }
+        }
+
+        if ($countryCode !== null) {
+            $countryId = Country::whereRaw('UPPER(code) = ?', [$countryCode])->value('id');
+
+            if ($countryId !== null) {
+                return (int) $countryId;
+            }
+        }
+
+        return $this->fallbackCountryId();
+    }
+
+    private function fetchCountryCodeFromIpApi(string $ip): ?string
+    {
         try {
-            $response = \Illuminate\Support\Facades\Http::timeout(3)->get("http://ip-api.com/json/{$ip}");
+            $response = Http::timeout(3)->get(
+                'http://ip-api.com/json/'.rawurlencode($ip).'?fields=status,countryCode'
+            );
+
             if ($response->successful() && $response->json('status') === 'success') {
-                $country = \App\Models\Country::where('code', $response->json('countryCode'))->first();
-                if ($country) {
-                    return $country->id;
+                $countryCode = strtoupper(trim((string) $response->json('countryCode', '')));
+
+                if (preg_match('/^[A-Z]{2}$/', $countryCode) === 1) {
+                    return $countryCode;
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('IP Geolocation failed: '.$e->getMessage());
         }
 
-        return \App\Models\Country::first()->id ?? 1;
+        return null;
+    }
+
+    private function fallbackCountryId(): int
+    {
+        return (int) (Country::query()->orderBy('id')->value('id') ?? 1);
     }
 
     public function login(LoginRequest $request)

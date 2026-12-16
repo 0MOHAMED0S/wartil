@@ -389,18 +389,19 @@ class StudentAuthTest extends TestCase
             'ip-api.com/*' => Http::response(['status' => 'success', 'countryCode' => 'EG'], 200),
         ]);
 
-        $response = $this->postJson('/api/student/register/complete', [
-            'name' => 'Geo Student',
-            'email' => $email,
-            'registration_token' => $plainToken,
-            'password' => 'Secret1234',
-            'password_confirmation' => 'Secret1234',
-            'privacy_agree' => true,
-            'phone' => '01099998888',
-            'address' => 'Cairo Governorate',
-            'gender' => 'female',
-            'birth_date' => '2001-05-20',
-        ]);
+        $response = $this->withServerVariables(['REMOTE_ADDR' => '41.44.10.10'])
+            ->postJson('/api/student/register/complete', [
+                'name' => 'Geo Student',
+                'email' => $email,
+                'registration_token' => $plainToken,
+                'password' => 'Secret1234',
+                'password_confirmation' => 'Secret1234',
+                'privacy_agree' => true,
+                'phone' => '01099998888',
+                'address' => 'Cairo Governorate',
+                'gender' => 'female',
+                'birth_date' => '2001-05-20',
+            ]);
 
         $response->assertStatus(201)
             ->assertJsonPath('data.profile.country_id', $country->id);
