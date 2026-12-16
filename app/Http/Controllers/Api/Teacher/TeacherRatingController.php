@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api\Teacher;
 
 use App\Http\Controllers\Controller;
-use App\Models\Rating;
 use App\Models\CallSession;
-use App\Models\SlotBooking;
+use App\Models\Rating;
 use App\Models\Session_student;
+use App\Models\SlotBooking;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -16,14 +16,14 @@ class TeacherRatingController extends Controller
     {
         $teacher = auth()->user()->teacher;
 
-        if (!$teacher) {
+        if (! $teacher) {
             return response()->json(['status' => false, 'message' => 'Teacher profile not found.'], 404);
         }
 
         // 1. Map frontend types to Model Classes
         $typeMap = [
-            'call'    => CallSession::class,
-            'slot'    => SlotBooking::class,
+            'call' => CallSession::class,
+            'slot' => SlotBooking::class,
             'session' => Session_student::class,
         ];
 
@@ -53,34 +53,34 @@ class TeacherRatingController extends Controller
         // 6. Transform Data
         $ratings->getCollection()->transform(function ($rating) {
             return [
-                'id'          => $rating->id,
-                'rating'      => (int) $rating->rating,
-                'comment'     => $rating->comment,
-                'date'        => $rating->created_at->format('Y-m-d H:i'),
-                'student'     => [
-                    'id'   => $rating->user->id ?? null,
+                'id' => $rating->id,
+                'rating' => (int) $rating->rating,
+                'comment' => $rating->comment,
+                'date' => $rating->created_at->format('Y-m-d H:i'),
+                'student' => [
+                    'id' => $rating->user->id ?? null,
                     'name' => $rating->user->name ?? 'Student',
                 ],
                 'source_type' => strtolower(class_basename($rating->rateable_type)),
-                'source_id'   => $rating->rateable_id,
+                'source_id' => $rating->rateable_id,
             ];
         });
 
         return response()->json([
             'status' => true,
-            'data'   => [
+            'data' => [
                 'summary' => [
-                    'average_rating' => round($stats->avg_rating, 2) ?? 0,
-                    'total_reviews'  => (int) $stats->total_reviews,
+                    'average_rating' => ($stats && $stats->avg_rating !== null) ? round((float) $stats->avg_rating, 2) : 0,
+                    'total_reviews' => (int) ($stats->total_reviews ?? 0),
                     'breakdown' => [
-                        'calls'    => (int) $stats->calls_count,
-                        'slots'    => (int) $stats->slots_count,
-                        'sessions' => (int) $stats->sessions_count,
-                    ]
+                        'calls' => (int) ($stats->calls_count ?? 0),
+                        'slots' => (int) ($stats->slots_count ?? 0),
+                        'sessions' => (int) ($stats->sessions_count ?? 0),
+                    ],
                 ],
                 'filter_applied' => $request->get('type', 'all'),
-                'reviews'        => $ratings
-            ]
+                'reviews' => $ratings,
+            ],
         ]);
     }
 }

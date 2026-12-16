@@ -2,32 +2,56 @@
 
 namespace App\Services;
 
+use App\Models\Package;
 use App\Models\Student;
 use App\Models\Teacher;
-use App\Models\Package;
 
 class PricingEngineService
 {
+    private const ARAB_COUNTRY_CODES = [
+        'SA', 'AE', 'KW', 'QA', 'BH', 'OM',
+        'JO', 'LB', 'SY', 'IQ', 'YE', 'SD',
+        'LY', 'TN', 'DZ', 'MA', 'MR', 'SO',
+        'DJ', 'KM', 'PS',
+    ];
+
+    private const ARAB_CURRENCIES = [
+        'SAR', 'AED', 'QAR', 'KWD', 'JOD', 'OMR', 'BHD',
+        'LYD', 'DZD', 'MAD', 'TND', 'SDG', 'IQD', 'SYP',
+        'YER', 'LBP', 'MRU', 'SOS', 'DJF', 'KMF',
+    ];
+
     /**
      * Get the student's region (egypt, arab, foreign).
      */
     public function getStudentRegion(Student $student): string
     {
-        if (!$student->country) {
+        $country = $student->country;
+        if (! $country) {
             return 'foreign'; // Default fallback
         }
-        
-        $code = strtoupper(trim((string) $student->country->currency_code));
-        if ($code === 'EGP') return 'egypt';
-        
-        $arabCurrencies = ['SAR', 'AED', 'QAR', 'KWD', 'JOD', 'OMR', 'BHD', 'LYD', 'DZD', 'MAD', 'TND', 'SDG', 'IQD', 'SYP', 'YER'];
-        if (in_array($code, $arabCurrencies)) return 'arab';
-        
-        $region = trim((string) $student->country->region);
-        if (!empty($region) && in_array(strtolower($region), ['egypt', 'arab', 'foreign'])) {
-            return strtolower($region);
+
+        $countryCode = strtoupper(trim((string) $country->code));
+        if ($countryCode === 'EG') {
+            return 'egypt';
         }
-        
+        if ($countryCode !== '' && in_array($countryCode, self::ARAB_COUNTRY_CODES, true)) {
+            return 'arab';
+        }
+
+        $currencyCode = strtoupper(trim((string) $country->currency_code));
+        if ($currencyCode === 'EGP') {
+            return 'egypt';
+        }
+        if ($currencyCode !== '' && in_array($currencyCode, self::ARAB_CURRENCIES, true)) {
+            return 'arab';
+        }
+
+        $region = strtolower(trim((string) $country->region));
+        if ($region !== '' && in_array($region, ['egypt', 'arab', 'foreign'], true)) {
+            return $region;
+        }
+
         return 'foreign';
     }
 
@@ -37,7 +61,7 @@ class PricingEngineService
     public function getPackagePriceUsd(Package $package, Student $student): float
     {
         $region = $this->getStudentRegion($student);
-        
+
         switch ($region) {
             case 'egypt':
                 return (float) $package->egypt_price;
@@ -74,10 +98,10 @@ class PricingEngineService
     public function getTeacherHourlyRate(Teacher $teacher, Student $student): float
     {
         $region = $this->getStudentRegion($student);
-        
+
         $category = $teacher->category;
-        
-        if (!$category) {
+
+        if (! $category) {
             // Fallback to the old `salary` column if they don't have a category yet
             return (float) $teacher->salary;
         }
@@ -98,21 +122,22 @@ class PricingEngineService
      */
     public function processSessionEarnings(Teacher $teacher, Student $student, int $durationMinutes): array
     {
+        $region = $this->getStudentRegion($student);
+
         if ($durationMinutes <= 0) {
-            return ['earnings' => 0.0, 'region' => 'foreign'];
+            return ['earnings' => 0.0, 'region' => $region];
         }
 
-        $region = $this->getStudentRegion($student);
         $hourlyRate = $this->getTeacherHourlyRate($teacher, $student);
-        $earnings = ($hourlyRate / 60) * $durationMinutes;
-        
-        // Add earnings to teacher's balance
-        $teacher->balance += $earnings;
-        $teacher->save();
+        $earnings = round(($hourlyRate / 60) * $durationMinutes, 2);
+
+        if ($earnings > 0) {
+            $teacher->increment('balance', $earnings);
+        }
 
         return [
             'earnings' => $earnings,
-            'region'   => $region
+            'region' => $region,
         ];
     }
 }

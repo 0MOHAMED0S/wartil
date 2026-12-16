@@ -19,12 +19,12 @@ class TeacherWalletController extends Controller
         try {
             $teacher = Teacher::where('user_id', auth()->id())->first();
 
-            if (!$teacher) {
+            if (! $teacher) {
                 return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
             }
 
-            $totalMinutes   = $teacher->minutes ?? 0;
-            $hourlyRate     = $teacher->category ? $teacher->category->egypt_rate : ($teacher->salary ?? 0);
+            $totalMinutes = $teacher->minutes ?? 0;
+            $hourlyRate = $teacher->category ? $teacher->category->egypt_rate : ($teacher->salary ?? 0);
             $currentBalance = $teacher->balance ?? 0;
 
             // جلب آخر 5 طلبات للعرض السريع في المحفظة
@@ -34,31 +34,32 @@ class TeacherWalletController extends Controller
                 ->get()
                 ->map(function ($req) {
                     return [
-                        'id'             => $req->id,
-                        'amount'         => (float) $req->amount,
+                        'id' => $req->id,
+                        'amount' => (float) $req->amount,
                         'account_number' => $req->account_number,
-                        'status'         => $req->status,
-                        'date'           => $req->created_at->format('Y-m-d H:i'),
+                        'status' => $req->status,
+                        'date' => $req->created_at->format('Y-m-d H:i'),
                     ];
                 });
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم استرجاع بيانات المحفظة بنجاح.',
-                'data'    => [
+                'data' => [
                     'wallet' => [
-                        'total_minutes'   => (int) $totalMinutes,
-                        'hourly_rate'     => (float) $hourlyRate,
+                        'total_minutes' => (int) $totalMinutes,
+                        'hourly_rate' => (float) $hourlyRate,
                         'current_balance' => round($currentBalance, 2),
-                        'currency'        => 'EGP',
+                        'currency' => 'EGP',
                     ],
-                    'recent_withdrawals'  => $recentWithdrawals
-                ]
+                    'recent_withdrawals' => $recentWithdrawals,
+                ],
             ], 200);
 
         } catch (\Throwable $e) {
-            Log::error('Get Teacher Wallet Error: ' . $e->getMessage());
-            return response()->json(['status' => false, 'message' => 'حدث خطأ تقني: ' . $e->getMessage()], 500);
+            Log::error('Get Teacher Wallet Error: '.$e->getMessage());
+
+            return response()->json(['status' => false, 'message' => 'حدث خطأ تقني: '.$e->getMessage()], 500);
         }
     }
 
@@ -70,7 +71,7 @@ class TeacherWalletController extends Controller
         try {
             $teacher = Teacher::where('user_id', auth()->id())->first();
 
-            if (!$teacher) {
+            if (! $teacher) {
                 return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
             }
 
@@ -84,23 +85,24 @@ class TeacherWalletController extends Controller
             // تنسيق البيانات
             $requests->getCollection()->transform(function ($req) {
                 return [
-                    'id'             => $req->id,
-                    'amount'         => (float) $req->amount,
+                    'id' => $req->id,
+                    'amount' => (float) $req->amount,
                     'account_number' => $req->account_number,
-                    'notes'          => $req->notes,
-                    'status'         => $req->status,
-                    'created_at'     => $req->created_at->format('Y-m-d H:i A'),
+                    'notes' => $req->notes,
+                    'status' => $req->status,
+                    'created_at' => $req->created_at->format('Y-m-d H:i A'),
                 ];
             });
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم جلب سجل السحوبات بنجاح.',
-                'data'    => $requests
+                'data' => $requests,
             ], 200);
 
         } catch (\Throwable $e) {
-            Log::error('Get All Withdrawals Error: ' . $e->getMessage());
+            Log::error('Get All Withdrawals Error: '.$e->getMessage());
+
             return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء جلب السجل.'], 500);
         }
     }
@@ -108,36 +110,36 @@ class TeacherWalletController extends Controller
     /**
      * 3. طلب سحب رصيد مالي
      */
-public function requestWithdrawal(Request $request)
+    public function requestWithdrawal(Request $request)
     {
         $validated = $request->validate([
-            'amount'         => 'required|numeric|min:1',
+            'amount' => 'required|numeric|min:1',
             'account_number' => 'required|string|min:5|max:50',
-            'notes'          => 'nullable|string|max:500',
+            'notes' => 'nullable|string|max:500',
         ], [
-            'amount.required'         => 'يرجى إدخال المبلغ المراد سحبه بالجنيه المصري.',
-            'amount.numeric'          => 'المبلغ يجب أن يكون رقماً.',
-            'amount.min'              => 'المبلغ يجب أن يكون أكبر من الصفر.',
+            'amount.required' => 'يرجى إدخال المبلغ المراد سحبه بالجنيه المصري.',
+            'amount.numeric' => 'المبلغ يجب أن يكون رقماً.',
+            'amount.min' => 'المبلغ يجب أن يكون أكبر من الصفر.',
             'account_number.required' => 'يرجى إدخال رقم الكاش أو الحساب البنكي.',
-            'account_number.min'      => 'رقم الحساب قصير جداً.',
+            'account_number.min' => 'رقم الحساب قصير جداً.',
         ]);
 
         $teacherUser = auth()->user();
         $teacher = \App\Models\Teacher::where('user_id', $teacherUser->id)->first();
 
-        if (!$teacher) {
+        if (! $teacher) {
             return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
         }
 
-        $totalMinutes   = $teacher->minutes ?? 0;
-        $hourlyRate     = $teacher->category ? $teacher->category->egypt_rate : ($teacher->salary ?? 0);
+        $totalMinutes = $teacher->minutes ?? 0;
+        $hourlyRate = $teacher->category ? $teacher->category->egypt_rate : ($teacher->salary ?? 0);
         $currentBalance = $teacher->balance ?? 0;
 
         if (round($currentBalance, 2) < $validated['amount']) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'رصيدك الحالي لا يكفي لإتمام عملية السحب.',
-                'current_balance' => round($currentBalance, 2)
+                'current_balance' => round($currentBalance, 2),
             ], 400);
         }
 
@@ -162,11 +164,11 @@ public function requestWithdrawal(Request $request)
 
             // 3. إنشاء سجل طلب السحب
             $withdrawal = \App\Models\WithdrawalRequest::create([
-                'teacher_id'     => $teacher->id,
-                'amount'         => $validated['amount'],
+                'teacher_id' => $teacher->id,
+                'amount' => $validated['amount'],
                 'account_number' => $validated['account_number'],
-                'notes'          => $validated['notes'] ?? null,
-                'status'         => 'pending',
+                'notes' => $validated['notes'] ?? null,
+                'status' => 'pending',
             ]);
 
             \Illuminate\Support\Facades\DB::commit();
@@ -179,9 +181,9 @@ public function requestWithdrawal(Request $request)
                 if ($admins->count() > 0) {
                     $notificationData = [
                         'withdrawal_id' => $withdrawal->id,
-                        'teacher_name'  => $teacherUser->name,
-                        'amount'        => $withdrawal->amount,
-                        'account'       => $withdrawal->account_number
+                        'teacher_name' => $teacherUser->name,
+                        'amount' => $withdrawal->amount,
+                        'account' => $withdrawal->account_number,
                     ];
 
                     // 1. الداتابيز
@@ -198,27 +200,28 @@ public function requestWithdrawal(Request $request)
                     }
                 }
             } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('Admin Withdrawal Notification Error: ' . $e->getMessage());
+                \Illuminate\Support\Facades\Log::error('Admin Withdrawal Notification Error: '.$e->getMessage());
             }
             // ==========================================
 
             $remainingBalance = $teacher->fresh()->balance ?? 0;
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم إرسال طلب السحب بنجاح وجاري مراجعته.',
-                'data'    => [
-                    'request_id'        => $withdrawal->id,
-                    'withdrawn_amount'  => $withdrawal->amount,
+                'data' => [
+                    'request_id' => $withdrawal->id,
+                    'withdrawn_amount' => $withdrawal->amount,
                     'remaining_balance' => round($remainingBalance, 2),
-                    'currency'          => 'EGP'
-                ]
+                    'currency' => 'EGP',
+                ],
             ], 201);
 
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error('Withdrawal Request Error: ' . $e->getMessage());
-            return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء معالجة الطلب: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Withdrawal Request Error: '.$e->getMessage());
+
+            return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء معالجة الطلب: '.$e->getMessage()], 500);
         }
     }
 
@@ -227,7 +230,7 @@ public function requestWithdrawal(Request $request)
         $teacherUser = auth()->user();
         $teacher = \App\Models\Teacher::where('user_id', $teacherUser->id)->first();
 
-        if (!$teacher) {
+        if (! $teacher) {
             return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
         }
 
@@ -235,12 +238,12 @@ public function requestWithdrawal(Request $request)
             ->where('teacher_id', $teacher->id)
             ->first();
 
-        if (!$withdrawal) {
+        if (! $withdrawal) {
             return response()->json(['status' => false, 'message' => 'الطلب غير موجود أو لا تملك صلاحية الوصول إليه.'], 404);
         }
 
         if ($withdrawal->status !== 'pending') {
-            return response()->json(['status' => false, 'message' => 'لا يمكن إلغاء الطلب لأن حالته الحالية: ' . $withdrawal->status], 400);
+            return response()->json(['status' => false, 'message' => 'لا يمكن إلغاء الطلب لأن حالته الحالية: '.$withdrawal->status], 400);
         }
 
         \Illuminate\Support\Facades\DB::beginTransaction();
@@ -260,8 +263,8 @@ public function requestWithdrawal(Request $request)
                 if ($admins->count() > 0) {
                     $notificationData = [
                         'withdrawal_id' => $id,
-                        'teacher_name'  => $teacherUser->name,
-                        'amount'        => $withdrawnAmount,
+                        'teacher_name' => $teacherUser->name,
+                        'amount' => $withdrawnAmount,
                     ];
 
                     // 1. الداتابيز
@@ -278,24 +281,25 @@ public function requestWithdrawal(Request $request)
                     }
                 }
             } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('Admin Withdrawal Cancel Notification Error: ' . $e->getMessage());
+                \Illuminate\Support\Facades\Log::error('Admin Withdrawal Cancel Notification Error: '.$e->getMessage());
             }
             // ==========================================
 
             $newBalance = $teacher->fresh()->balance ?? 0;
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم إلغاء الطلب وإرجاع الرصيد إلى محفظتك بنجاح.',
-                'data'    => [
+                'data' => [
                     'current_balance' => round($newBalance, 2),
-                    'currency'        => 'EGP'
-                ]
+                    'currency' => 'EGP',
+                ],
             ], 200);
 
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error('Cancel Withdrawal Error: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Cancel Withdrawal Error: '.$e->getMessage());
+
             return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء محاولة إلغاء الطلب.'], 500);
         }
     }
@@ -308,7 +312,7 @@ public function requestWithdrawal(Request $request)
         try {
             $teacher = Teacher::where('user_id', auth()->id())->first();
 
-            if (!$teacher) {
+            if (! $teacher) {
                 return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
             }
 
@@ -316,7 +320,7 @@ public function requestWithdrawal(Request $request)
             $callSessions = \App\Models\CallSession::where('teacher_id', $teacher->id)
                 ->where('status', 'ended')
                 ->select(
-                    DB::raw('COALESCE(student_region, "foreign") as region'),
+                    DB::raw("COALESCE(student_region, 'foreign') as region"),
                     DB::raw('SUM(duration_minutes) as total_minutes'),
                     DB::raw('SUM(teacher_earnings) as total_earnings')
                 )
@@ -330,7 +334,7 @@ public function requestWithdrawal(Request $request)
                 ->where('teacher_slots.teacher_id', $teacher->id)
                 ->where('slot_bookings.status', 'completed')
                 ->select(
-                    DB::raw('COALESCE(slot_bookings.student_region, "foreign") as region'),
+                    DB::raw("COALESCE(slot_bookings.student_region, 'foreign') as region"),
                     DB::raw('SUM(slot_bookings.actual_duration) as total_minutes'),
                     DB::raw('SUM(slot_bookings.teacher_earnings) as total_earnings')
                 )
@@ -346,16 +350,20 @@ public function requestWithdrawal(Request $request)
 
             foreach ($callSessions as $session) {
                 $region = $session->region;
-                if (!isset($report[$region])) $region = 'foreign';
+                if (! isset($report[$region])) {
+                    $region = 'foreign';
+                }
                 $report[$region]['total_minutes'] += (int) $session->total_minutes;
-                $report[$region]['total_earnings'] += (float) $session->total_earnings;
+                $report[$region]['total_earnings'] = round($report[$region]['total_earnings'] + (float) $session->total_earnings, 2);
             }
 
             foreach ($slotBookings as $booking) {
                 $region = $booking->region;
-                if (!isset($report[$region])) $region = 'foreign';
+                if (! isset($report[$region])) {
+                    $region = 'foreign';
+                }
                 $report[$region]['total_minutes'] += (int) $booking->total_minutes;
-                $report[$region]['total_earnings'] += (float) $booking->total_earnings;
+                $report[$region]['total_earnings'] = round($report[$region]['total_earnings'] + (float) $booking->total_earnings, 2);
             }
 
             return response()->json([
@@ -364,14 +372,15 @@ public function requestWithdrawal(Request $request)
                 'data' => [
                     'report' => $report,
                     'grand_total_minutes' => array_sum(array_column($report, 'total_minutes')),
-                    'grand_total_earnings' => array_sum(array_column($report, 'total_earnings')),
-                ]
+                    'grand_total_earnings' => round(array_sum(array_column($report, 'total_earnings')), 2),
+                ],
             ]);
         } catch (\Exception $e) {
-            Log::error('Teacher Earnings Report Error: ' . $e->getMessage());
+            Log::error('Teacher Earnings Report Error: '.$e->getMessage());
+
             return response()->json([
                 'status' => false,
-                'message' => 'حدث خطأ غير متوقع أثناء تحميل التقرير.'
+                'message' => 'حدث خطأ غير متوقع أثناء تحميل التقرير.',
             ], 500);
         }
     }

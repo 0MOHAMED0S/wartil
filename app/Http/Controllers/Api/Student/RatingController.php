@@ -17,19 +17,19 @@ class RatingController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'teacher_id'   => 'required|exists:teachers,id',
-            'rating'       => 'required|integer|min:1|max:5',
-            'comment'      => 'nullable|string|max:500',
-            'target_id'    => 'required|integer',
-            'target_type'  => 'required|in:call,slot,session',
+            'teacher_id' => 'required|exists:teachers,id',
+            'rating' => 'required|integer|min:1|max:5',
+            'comment' => 'nullable|string|max:500',
+            'target_id' => 'required|integer',
+            'target_type' => 'required|in:call,slot,session',
         ]);
 
         $user = auth()->user();
         $userId = $user->id;
 
         $map = [
-            'call'    => CallSession::class,
-            'slot'    => SlotBooking::class,
+            'call' => CallSession::class,
+            'slot' => SlotBooking::class,
             'session' => Session_student::class,
         ];
 
@@ -37,17 +37,27 @@ class RatingController extends Controller
         $target = $modelClass::findOrFail($request->target_id);
 
         $isAuthorized = false;
-        if ($request->target_type === 'call' && $target->student_id == $userId) $isAuthorized = true;
-        if ($request->target_type === 'slot' && $target->user_id == $userId) $isAuthorized = true;
-        if ($request->target_type === 'session' && $target->user_id == $userId) $isAuthorized = true;
+        $targetTeacherId = null;
+        if ($request->target_type === 'call' && $target->student_id == $userId) {
+            $isAuthorized = true;
+            $targetTeacherId = $target->teacher_id;
+        }
+        if ($request->target_type === 'slot' && $target->user_id == $userId) {
+            $isAuthorized = true;
+            $targetTeacherId = $target->slot?->teacher_id;
+        }
+        if ($request->target_type === 'session' && $target->user_id == $userId) {
+            $isAuthorized = true;
+            $targetTeacherId = $target->session?->teacher_id;
+        }
 
-        if (!$isAuthorized) {
+        if (! $isAuthorized || ($targetTeacherId !== null && (int) $targetTeacherId !== (int) $request->teacher_id)) {
             return response()->json(['message' => 'غير مسموح لك بتقييم هذا النشاط.'], 403);
         }
 
         $exists = Rating::where([
-            'user_id'       => $userId,
-            'rateable_id'   => $request->target_id,
+            'user_id' => $userId,
+            'rateable_id' => $request->target_id,
             'rateable_type' => $modelClass,
         ])->exists();
 
@@ -56,21 +66,21 @@ class RatingController extends Controller
         }
 
         $rating = Rating::create([
-            'user_id'       => $userId,
-            'teacher_id'    => $request->teacher_id,
-            'rating'        => $request->rating,
-            'comment'       => $request->comment,
-            'rateable_id'   => $request->target_id,
+            'user_id' => $userId,
+            'teacher_id' => $request->teacher_id,
+            'rating' => $request->rating,
+            'comment' => $request->comment,
+            'rateable_id' => $request->target_id,
             'rateable_type' => $modelClass,
         ]);
         $teacher = Teacher::with('user')->find($request->teacher_id);
         if ($teacher && $teacher->user) {
             $notificationData = [
-                'rating_id'    => $rating->id,
-                'stars'        => $rating->rating,
+                'rating_id' => $rating->id,
+                'stars' => $rating->rating,
                 'student_name' => $user->name,
-                'target_type'  => $request->target_type,
-                'comment'      => $rating->comment
+                'target_type' => $request->target_type,
+                'comment' => $rating->comment,
             ];
 
             try {
@@ -82,13 +92,14 @@ class RatingController extends Controller
                     $notificationData
                 ));
             } catch (\Exception $e) {
-                Log::error('Rating Notification/Broadcast Error: ' . $e->getMessage());
+                Log::error('Rating Notification/Broadcast Error: '.$e->getMessage());
             }
         }
+
         return response()->json([
-            'status'  => true,
+            'status' => true,
             'message' => 'شكراً لك! تم إرسال تقييمك بنجاح.',
-            'data'    => $rating
+            'data' => $rating,
         ]);
     }
 }

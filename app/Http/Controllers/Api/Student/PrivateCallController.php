@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Api\Student;
 use App\Http\Controllers\Controller;
 use App\Jobs\ExpireUnansweredCall;
 use App\Models\CallSession;
+use App\Models\RecitationSession;
 use App\Models\Teacher;
 use App\Services\AgoraService;
 use App\Services\PrivateCallLifecycleService;
-use App\Models\RecitationSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Log;
 class PrivateCallController extends Controller
 {
     protected $agoraService;
+
     protected PrivateCallLifecycleService $lifecycleService;
 
     public function __construct(AgoraService $agoraService, PrivateCallLifecycleService $lifecycleService)
@@ -32,21 +33,21 @@ class PrivateCallController extends Controller
     public function startCall(Request $request)
     {
         $request->validate([
-            'teacher_id' => 'required|exists:teachers,id'
+            'teacher_id' => 'required|exists:teachers,id',
         ]);
         $user = auth()->user();
         $totalAvailableMinutes = $this->calculateTotalMinutes($user->id);
         if ($totalAvailableMinutes <= 0) {
             return response()->json([
-                'status'  => false,
-                'message' => 'ليس لديك رصيد دقائق كافٍ لإجراء المكالمة.'
+                'status' => false,
+                'message' => 'ليس لديك رصيد دقائق كافٍ لإجراء المكالمة.',
             ], 400);
         }
         $teacher = Teacher::with('user')->findOrFail($request->teacher_id);
-        if (!$teacher->is_online) {
+        if (! $teacher->is_online) {
             return response()->json([
-                'status'  => false,
-                'message' => 'عذراً، المعلم غير متصل حالياً ولا يمكنه استقبال المكالمات الفورية.'
+                'status' => false,
+                'message' => 'عذراً، المعلم غير متصل حالياً ولا يمكنه استقبال المكالمات الفورية.',
             ], 400);
         }
 
@@ -71,25 +72,25 @@ class PrivateCallController extends Controller
             ->exists();
         if ($isBusyInCall || $isBusyInLiveSession || $mustJoinSession) {
             return response()->json([
-                'status'  => false,
-                'message' => 'عذراً، المعلم مشغول حالياً (في حصة، مكالمة، أو لديه حصة ستبدأ فوراً). يرجى المحاولة لاحقاً.'
+                'status' => false,
+                'message' => 'عذراً، المعلم مشغول حالياً (في حصة، مكالمة، أو لديه حصة ستبدأ فوراً). يرجى المحاولة لاحقاً.',
             ], 400);
         }
-        $channelName = 'private_call_' . $user->id . '_' . $teacher->id . '_' . time();
+        $channelName = 'private_call_'.$user->id.'_'.$teacher->id.'_'.now()->timestamp.'_'.bin2hex(random_bytes(3));
         $call = CallSession::create([
-            'student_id'   => $user->id,
-            'teacher_id'   => $teacher->id,
+            'student_id' => $user->id,
+            'teacher_id' => $teacher->id,
             'channel_name' => $channelName,
-            'status'       => 'initiated',
-            'started_at'   => null,
+            'status' => 'initiated',
+            'started_at' => null,
         ]);
         $token = $this->agoraService->generateToken($channelName, $user->id, 'publisher');
         $callUuid = $this->lifecycleService->generateCallUuid($call->id);
         $callData = [
-            'call_id'      => $call->id,
-            'call_uuid'    => $callUuid,
+            'call_id' => $call->id,
+            'call_uuid' => $callUuid,
             'channel_name' => $channelName,
-            'student_id'   => $user->id,
+            'student_id' => $user->id,
             'student_name' => $user->name,
         ];
 
@@ -115,23 +116,24 @@ class PrivateCallController extends Controller
                 ExpireUnansweredCall::dispatch($call->id)
                     ->delay(now()->addSeconds(PrivateCallLifecycleService::RINGING_TIMEOUT_SECONDS));
             } catch (\Throwable $e) {
-                Log::warning("Could not schedule ExpireUnansweredCall job for call {$call->id}: " . $e->getMessage());
+                Log::warning("Could not schedule ExpireUnansweredCall job for call {$call->id}: ".$e->getMessage());
             }
         }
 
         return response()->json([
-            'status'  => true,
+            'status' => true,
             'message' => 'تم بدء الاتصال، في انتظار رد المعلم.',
-            'data'    => [
-                'call_id'             => $call->id,
-                'channel_name'        => $channelName,
-                'agora_token'         => $token,
-                'uid'                 => $user->id,
+            'data' => [
+                'call_id' => $call->id,
+                'channel_name' => $channelName,
+                'agora_token' => $token,
+                'uid' => $user->id,
                 'max_minutes_allowed' => (int) $totalAvailableMinutes,
-                'is_recording'        => !empty(config('services.agora.app_id')),
-            ]
+                'is_recording' => ! empty(config('services.agora.app_id')),
+            ],
         ]);
     }
+
     public function joinCall(Request $request, $callId)
     {
         $teacherUserId = auth()->id();
@@ -153,7 +155,7 @@ class PrivateCallController extends Controller
             $didTransition = false;
             if ($lockedCall->status === 'initiated') {
                 $lockedCall->update([
-                    'status'     => 'ongoing',
+                    'status' => 'ongoing',
                     'started_at' => now(),
                 ]);
                 $didTransition = true;
@@ -163,7 +165,7 @@ class PrivateCallController extends Controller
         });
 
         $joinedCall = $joinOutcome['call'];
-        if (!$joinedCall) {
+        if (! $joinedCall) {
             return response()->json(['status' => false, 'message' => 'المكالمة منتهية أو فائتة.'], 400);
         }
 
@@ -179,13 +181,14 @@ class PrivateCallController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'تم الانضمام للمكالمة بنجاح.',
-            'data'   => [
+            'data' => [
                 'channel_name' => $joinedCall->channel_name,
-                'agora_token'  => $token,
-                'uid'          => $teacherUserId,
-            ]
+                'agora_token' => $token,
+                'uid' => $teacherUserId,
+            ],
         ]);
     }
+
     public function endCall(Request $request, $callId)
     {
         $request->validate([
@@ -197,7 +200,7 @@ class PrivateCallController extends Controller
 
         $isStudent = (int) $actorUserId === (int) $call->student_id;
         $isTeacher = (int) $actorUserId === (int) optional($call->teacher)->user_id;
-        if (!$isStudent && !$isTeacher) {
+        if (! $isStudent && ! $isTeacher) {
             return response()->json(['status' => false, 'message' => 'غير مصرح لك بإنهاء هذه المكالمة.'], 403);
         }
 
@@ -214,21 +217,22 @@ class PrivateCallController extends Controller
             $studentRemainingMinutes = $this->calculateTotalMinutes($updatedCall->student_id);
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => $result['already_terminated'] ? 'المكالمة منتهية مسبقاً.' : 'تم إنهاء المكالمة بنجاح.',
-                'data'    => [
-                    'call_id'                   => $updatedCall->id,
-                    'status'                    => $updatedCall->status,
-                    'call_duration_minutes'     => (int) $result['duration_minutes'],
+                'data' => [
+                    'call_id' => $updatedCall->id,
+                    'status' => $updatedCall->status,
+                    'call_duration_minutes' => (int) $result['duration_minutes'],
                     'student_remaining_minutes' => (int) $studentRemainingMinutes,
-                    'recording_url'             => $updatedCall->recording_url,
-                ]
+                    'recording_url' => $updatedCall->recording_url,
+                ],
             ]);
         } catch (\Throwable $e) {
-            Log::error('End Call Error: ' . $e->getMessage());
+            Log::error('End Call Error: '.$e->getMessage());
+
             return response()->json([
-                'status'  => false,
-                'message' => 'حدث خطأ أثناء إنهاء المكالمة ومعالجة الرصيد.'
+                'status' => false,
+                'message' => 'حدث خطأ أثناء إنهاء المكالمة ومعالجة الرصيد.',
             ], 500);
         }
     }

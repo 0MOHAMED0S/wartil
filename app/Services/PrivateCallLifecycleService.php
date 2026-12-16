@@ -35,6 +35,7 @@ class PrivateCallLifecycleService
     ];
 
     protected AgoraService $agoraService;
+
     protected ApnsVoipService $apnsVoipService;
 
     public function __construct(AgoraService $agoraService, ?ApnsVoipService $apnsVoipService = null)
@@ -60,7 +61,7 @@ class PrivateCallLifecycleService
         $userIds = array_unique([$userId, $ownerId]);
 
         $query = UserPackage::whereIn('user_id', $userIds)
-            ->where('status', 'active')
+            ->whereIn('status', ['active', 'Active'])
             ->where('remaining_minutes', '>', 0)
             ->where(function ($q) {
                 $q->where('expires_at', '>', now())
@@ -112,23 +113,23 @@ class PrivateCallLifecycleService
             if ($teacherUser) {
                 $teacherUser->notify(new DynamicNotification(
                     'مكالمة واردة 📞',
-                    'الطالب ' . $studentName . ' يتصل بك الآن.',
+                    'الطالب '.$studentName.' يتصل بك الآن.',
                     'incoming_call',
                     $callData
                 ));
             }
         } catch (\Throwable $e) {
-            Log::error("Incoming call notification/broadcast error for call {$callId}: " . $e->getMessage());
+            Log::error("Incoming call notification/broadcast error for call {$callId}: ".$e->getMessage());
         }
 
         try {
             $this->apnsVoipService->sendIncomingCallPush($teacherId, $callData);
         } catch (\Throwable $e) {
-            Log::error("Incoming call APNs VoIP push error for call {$callId}: " . $e->getMessage());
+            Log::error("Incoming call APNs VoIP push error for call {$callId}: ".$e->getMessage());
         }
 
         $call = CallSession::find($callId);
-        if (!$call || $this->isTerminalStatus($call->status)) {
+        if (! $call || $this->isTerminalStatus($call->status)) {
             return;
         }
 
@@ -137,24 +138,25 @@ class PrivateCallLifecycleService
             $recorderToken = $this->agoraService->generateToken($channelName, $recorderUid, 'publisher');
             $resourceId = $this->agoraService->acquire($channelName, $recorderUid);
 
-            if (!$resourceId) {
+            if (! $resourceId) {
                 Log::error("Agora Recording Acquire Failed for Instant Call ID: {$callId}");
+
                 return;
             }
 
             $sid = $this->agoraService->start($resourceId, $channelName, $recorderToken, $recorderUid);
-            if (!$sid) {
+            if (! $sid) {
                 Log::error("Agora Recording Start Failed for Instant Call ID: {$callId}");
             }
 
             $latestCall = CallSession::find($callId);
-            if (!$latestCall) {
+            if (! $latestCall) {
                 return;
             }
 
             $latestCall->update([
                 'agora_resource_id' => $resourceId,
-                'agora_sid'         => $sid,
+                'agora_sid' => $sid,
             ]);
 
             // If the call ended while Agora recording was acquiring/starting, stop it immediately to avoid leaks
@@ -162,7 +164,7 @@ class PrivateCallLifecycleService
                 $this->stopRecordingSilently($latestCall);
             }
         } catch (\Throwable $e) {
-            Log::error("Async Agora recording start error for call {$callId}: " . $e->getMessage());
+            Log::error("Async Agora recording start error for call {$callId}: ".$e->getMessage());
         }
     }
 
@@ -175,13 +177,13 @@ class PrivateCallLifecycleService
             event(new CallStatusUpdated(
                 $call->student_id,
                 [
-                    'call_id'          => $call->id,
-                    'status'           => 'ongoing',
+                    'call_id' => $call->id,
+                    'status' => 'ongoing',
                     'duration_minutes' => 0,
                 ]
             ));
         } catch (\Throwable $e) {
-            Log::error("Broadcast CallStatusUpdated (ongoing) failed for call {$call->id}: " . $e->getMessage());
+            Log::error("Broadcast CallStatusUpdated (ongoing) failed for call {$call->id}: ".$e->getMessage());
         }
     }
 
@@ -202,8 +204,8 @@ class PrivateCallLifecycleService
         if ($this->isTerminalStatus($call->status) || ($onlyIfInitiated && $call->status !== 'initiated')) {
             return [
                 'already_terminated' => true,
-                'call'               => $call,
-                'duration_minutes'   => (int) $call->duration_minutes,
+                'call' => $call,
+                'duration_minutes' => (int) $call->duration_minutes,
             ];
         }
 
@@ -215,8 +217,8 @@ class PrivateCallLifecycleService
             if ($this->isTerminalStatus($lockedCall->status) || ($onlyIfInitiated && $lockedCall->status !== 'initiated')) {
                 return [
                     'already_terminated' => true,
-                    'call'               => $lockedCall,
-                    'duration_minutes'   => (int) $lockedCall->duration_minutes,
+                    'call' => $lockedCall,
+                    'duration_minutes' => (int) $lockedCall->duration_minutes,
                 ];
             }
 
@@ -253,19 +255,20 @@ class PrivateCallLifecycleService
                     $package->save();
                 }
 
-                $teacher = Teacher::find($lockedCall->teacher_id);
-                if ($teacher) {
+                $teacher = Teacher::lockForUpdate()->find($lockedCall->teacher_id);
+                if ($teacher && $actualDeduction > 0) {
                     $teacher->increment('minutes', $actualDeduction);
-                    $student = Student::where('user_id', $lockedCall->student_id)->first();
-                    if ($student) {
-                        $earningsData = app(PricingEngineService::class)->processSessionEarnings(
-                            $teacher,
-                            $student,
-                            $actualDeduction
-                        );
-                        $studentRegion = $earningsData['region'];
-                        $teacherEarnings = $earningsData['earnings'];
-                    }
+                    $student = Student::withTrashed()
+                        ->where('user_id', $lockedCall->student_id)
+                        ->first() ?? new Student;
+
+                    $earningsData = app(PricingEngineService::class)->processSessionEarnings(
+                        $teacher,
+                        $student,
+                        $actualDeduction
+                    );
+                    $studentRegion = $earningsData['region'];
+                    $teacherEarnings = $earningsData['earnings'];
                 }
             }
 
@@ -276,23 +279,23 @@ class PrivateCallLifecycleService
             $wasInitiated = $lockedCall->status === 'initiated';
 
             $lockedCall->update([
-                'ended_at'         => $now,
+                'ended_at' => $now,
                 'duration_minutes' => $actualDeduction,
-                'status'           => $newStatus,
-                'recording_url'    => $recordingUrl,
-                'student_region'   => $studentRegion,
+                'status' => $newStatus,
+                'recording_url' => $recordingUrl,
+                'student_region' => $studentRegion,
                 'teacher_earnings' => $teacherEarnings,
             ]);
 
             return [
                 'already_terminated' => false,
-                'was_initiated'      => $wasInitiated,
-                'call'               => $lockedCall->fresh(['teacher', 'student']),
-                'duration_minutes'   => $actualDeduction,
+                'was_initiated' => $wasInitiated,
+                'call' => $lockedCall->fresh(['teacher', 'student']),
+                'duration_minutes' => $actualDeduction,
             ];
         });
 
-        if (!$outcome['already_terminated']) {
+        if (! $outcome['already_terminated']) {
             $terminatedCall = $outcome['call'];
             $durationMinutes = $outcome['duration_minutes'];
             $wasInitiated = (bool) ($outcome['was_initiated'] ?? false);
@@ -328,7 +331,7 @@ class PrivateCallLifecycleService
             try {
                 $callback();
             } catch (\Throwable $e) {
-                Log::error('Deferred call lifecycle callback failed: ' . $e->getMessage());
+                Log::error('Deferred call lifecycle callback failed: '.$e->getMessage());
             }
         });
     }
@@ -338,7 +341,7 @@ class PrivateCallLifecycleService
      */
     public function expireIfTimedOut(CallSession $call): CallSession
     {
-        if ($call->status !== 'initiated' || !$call->created_at) {
+        if ($call->status !== 'initiated' || ! $call->created_at) {
             return $call;
         }
 
@@ -368,7 +371,7 @@ class PrivateCallLifecycleService
         $expiredCount = 0;
         foreach ($query->get() as $call) {
             $result = $this->terminateCall($call, null, 'missed', true);
-            if (!$result['already_terminated']) {
+            if (! $result['already_terminated']) {
                 $expiredCount++;
             }
         }
@@ -416,8 +419,8 @@ class PrivateCallLifecycleService
         $expectedFileName = "records/sessions/{$call->agora_sid}_{$call->channel_name}.m3u8";
         $publicUrl = env('CLOUDFLARE_R2_PUBLIC_URL');
 
-        if (!empty($publicUrl)) {
-            return rtrim($publicUrl, '/') . '/' . $expectedFileName;
+        if (! empty($publicUrl)) {
+            return rtrim($publicUrl, '/').'/'.$expectedFileName;
         }
 
         $endpoint = (string) env('AGORA_STORAGE_ENDPOINT');
@@ -445,7 +448,7 @@ class PrivateCallLifecycleService
                 999999
             );
         } catch (\Throwable $e) {
-            Log::warning("Agora stop failed for call {$call->id}: " . $e->getMessage());
+            Log::warning("Agora stop failed for call {$call->id}: ".$e->getMessage());
         }
     }
 
@@ -455,13 +458,13 @@ class PrivateCallLifecycleService
             event(new CallStatusUpdated(
                 $call->student_id,
                 [
-                    'call_id'          => $call->id,
-                    'status'           => $call->status,
+                    'call_id' => $call->id,
+                    'status' => $call->status,
                     'duration_minutes' => $durationMinutes,
                 ]
             ));
         } catch (\Throwable $e) {
-            Log::error("Broadcast CallStatusUpdated failed for call {$call->id}: " . $e->getMessage());
+            Log::error("Broadcast CallStatusUpdated failed for call {$call->id}: ".$e->getMessage());
         }
 
         if ($call->teacher_id) {
@@ -470,18 +473,18 @@ class PrivateCallLifecycleService
                     $call->teacher_id,
                     [
                         'call_id' => $call->id,
-                        'status'  => $call->status,
+                        'status' => $call->status,
                     ]
                 ));
             } catch (\Throwable $e) {
-                Log::error("Broadcast TeacherCallEnded failed for call {$call->id}: " . $e->getMessage());
+                Log::error("Broadcast TeacherCallEnded failed for call {$call->id}: ".$e->getMessage());
             }
 
             if ($wasInitiated && in_array($call->status, ['cancelled', 'missed'], true)) {
                 try {
                     $this->apnsVoipService->sendCallEndedPush($call);
                 } catch (\Throwable $e) {
-                    Log::error("APNs call-ended VoIP push failed for call {$call->id}: " . $e->getMessage());
+                    Log::error("APNs call-ended VoIP push failed for call {$call->id}: ".$e->getMessage());
                 }
             }
         }
