@@ -231,7 +231,7 @@ class StudentAuthController extends Controller
                     ]);
                 }
 
-                $token = $user->createToken('auth_token')->plainTextToken;
+                $token = $user->issueSingleDeviceToken('auth_token');
 
                 return [
                     'user' => $user,
@@ -466,10 +466,8 @@ class StudentAuthController extends Controller
                 ], 403);
             }
 
-            // Optional: Revoke all other active sessions for this user to enforce single-device login
-            // $user->tokens()->delete();
-
-            $token = $user->createToken('auth_token')->plainTextToken;
+            // Enforce single-device ("Last Login Wins") by revoking prior sessions & push tokens
+            $token = $user->issueSingleDeviceToken('auth_token');
             $profile = $user->studentProfile;
 
             if ($profile) {
@@ -701,7 +699,7 @@ class StudentAuthController extends Controller
                 ], 401);
             }
 
-            $user->currentAccessToken()->delete();
+            $user->revokeActiveSessionsAndPushTokens();
 
             return response()->json([
                 'status' => true,
@@ -858,8 +856,8 @@ class StudentAuthController extends Controller
                     'password' => Hash::make($request->password),
                 ]);
 
-                // Revoke all active sessions for security
-                $user->tokens()->delete();
+                // Revoke all active sessions & push tokens for security
+                $user->revokeActiveSessionsAndPushTokens();
 
                 // Consume the reset OTP session so it cannot be reused
                 $otpRecord->update([

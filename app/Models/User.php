@@ -4,10 +4,11 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 class User extends Authenticatable
 {
@@ -127,5 +128,29 @@ class User extends Authenticatable
     public function routeNotificationForOneSignal()
     {
         return ['include_external_user_ids' => [(string) $this->id]];
+    }
+
+    /**
+     * Revoke all Sanctum API tokens and clear any stored VoIP push tokens for this user.
+     */
+    public function revokeActiveSessionsAndPushTokens(): void
+    {
+        DB::transaction(function () {
+            $this->tokens()->delete();
+            TeacherVoipToken::clearForUser($this);
+        });
+    }
+
+    /**
+     * Enforce single-device ("Last Login Wins") authentication by revoking all prior
+     * API tokens and stored VoIP tokens before issuing a fresh Sanctum access token.
+     */
+    public function issueSingleDeviceToken(string $tokenName): string
+    {
+        return DB::transaction(function () use ($tokenName) {
+            $this->revokeActiveSessionsAndPushTokens();
+
+            return $this->createToken($tokenName)->plainTextToken;
+        });
     }
 }

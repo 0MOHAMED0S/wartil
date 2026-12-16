@@ -35,7 +35,7 @@ class TeacherAuthController extends Controller
                     'message' => 'غير مصرح لك بالدخول من هنا. هذا التطبيق للمعلمين فقط.'
                 ], 403);
             }
-            $token = $user->createToken('teacher_auth_token')->plainTextToken;
+            $token = $user->issueSingleDeviceToken('teacher_auth_token');
             return response()->json([
                 'status' => true,
                 'message' => 'تم تسجيل الدخول بنجاح',
@@ -63,16 +63,8 @@ class TeacherAuthController extends Controller
             $token = $user->currentAccessToken();
 
             if ($token) {
-                $rawVoipToken = $request->input('voip_token') ?? $request->input('token') ?? $request->input('device_token');
-                $teacher = $user->teacherProfile ?? $user->teacher;
-                if ($teacher && is_string($rawVoipToken) && trim($rawVoipToken) !== '') {
-                    $normalizedVoip = app(\App\Services\ApnsVoipService::class)->normalizeToken($rawVoipToken);
-                    \App\Models\TeacherVoipToken::where('teacher_id', $teacher->id)
-                        ->where('token', $normalizedVoip)
-                        ->delete();
-                }
+                $user->revokeActiveSessionsAndPushTokens();
 
-                $token->delete();
                 return response()->json([
                     'status' => true,
                     'message' => 'تم تسجيل الخروج بنجاح'

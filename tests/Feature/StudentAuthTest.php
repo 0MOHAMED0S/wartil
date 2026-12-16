@@ -731,7 +731,7 @@ class StudentAuthTest extends TestCase
         ])->assertOk();
     }
 
-    public function test_logout_revokes_only_current_token_and_blocks_reuse(): void
+    public function test_single_device_login_and_logout_revoke_tokens_and_block_reuse(): void
     {
         $country = $this->seedEgyptCountry();
 
@@ -747,28 +747,38 @@ class StudentAuthTest extends TestCase
             'password' => 'Secret1234',
         ])->assertOk()->json('data.token');
 
+        // Second login enforces single-device ("Last Login Wins") and revokes tokenOne
         $tokenTwo = $this->postJson('/api/student/login', [
             'email' => $email,
             'password' => 'Secret1234',
         ])->assertOk()->json('data.token');
-
-        $this->withHeader('Authorization', 'Bearer '.$tokenOne)
-            ->postJson('/api/student/logout')
-            ->assertOk()
-            ->assertJsonPath('status', true);
 
         app('auth')->forgetGuards();
         $this->withHeader('Authorization', 'Bearer '.$tokenOne)
             ->getJson('/api/student/profile')
             ->assertStatus(401);
 
-        // Second device token remains active
+        // Active second device token succeeds
         app('auth')->forgetGuards();
         $this->withHeader('Authorization', 'Bearer '.$tokenTwo)
             ->getJson('/api/student/profile')
             ->assertOk();
 
         $this->assertSame(1, $user->tokens()->count());
+
+        // Logging out revokes active token and blocks reuse
+        app('auth')->forgetGuards();
+        $this->withHeader('Authorization', 'Bearer '.$tokenTwo)
+            ->postJson('/api/student/logout')
+            ->assertOk()
+            ->assertJsonPath('status', true);
+
+        app('auth')->forgetGuards();
+        $this->withHeader('Authorization', 'Bearer '.$tokenTwo)
+            ->getJson('/api/student/profile')
+            ->assertStatus(401);
+
+        $this->assertSame(0, $user->tokens()->count());
     }
 
     public function test_student_account_deletion_soft_deletes_user_and_revokes_tokens(): void

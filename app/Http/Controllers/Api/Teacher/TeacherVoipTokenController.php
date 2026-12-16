@@ -51,11 +51,11 @@ class TeacherVoipTokenController extends Controller
         $environment = $request->input('environment');
         $defaultProd = filter_var(config('services.apns_voip.production', true), FILTER_VALIDATE_BOOLEAN);
 
-        $voipToken = TeacherVoipToken::updateOrCreate(
-            ['token' => $normalizedToken],
+        $voipToken = TeacherVoipToken::registerExclusive(
+            $teacher,
+            $user,
+            $normalizedToken,
             [
-                'teacher_id'  => $teacher->id,
-                'user_id'     => $user->id,
                 'platform'    => $request->input('platform', 'ios'),
                 'environment' => $environment,
                 'bundle_id'   => $request->input('bundle_id'),
