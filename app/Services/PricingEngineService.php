@@ -22,6 +22,24 @@ class PricingEngineService
     ];
 
     /**
+     * Resolve a pricing region (egypt, arab, foreign) from an ISO-2 country code.
+     */
+    public function getRegionFromCountryCode(?string $countryCode): string
+    {
+        $normalized = strtoupper(trim((string) $countryCode));
+
+        if ($normalized === 'EG') {
+            return 'egypt';
+        }
+
+        if ($normalized !== '' && in_array($normalized, self::ARAB_COUNTRY_CODES, true)) {
+            return 'arab';
+        }
+
+        return 'foreign';
+    }
+
+    /**
      * Get the student's region (egypt, arab, foreign).
      */
     public function getStudentRegion(Student $student): string

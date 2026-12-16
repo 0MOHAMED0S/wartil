@@ -2,18 +2,20 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
+use App\Events\TeacherStatusChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Teacher\LoginRequest;
+use App\Http\Requests\Teacher\UpdateTeacherProfileRequest;
+use App\Models\CallSession;
+use App\Models\Country;
+use App\Models\Student;
 use App\Models\User;
+use App\Services\GeoIPService;
+use App\Services\PricingEngineService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
-use App\Events\TeacherStatusChanged;
-use App\Http\Requests\Teacher\UpdateTeacherProfileRequest;
-use App\Services\GeoIPService;
-
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class TeacherAuthController extends Controller
@@ -23,25 +25,26 @@ class TeacherAuthController extends Controller
         try {
             $validated = $request->validated();
             $user = User::where('email', $validated['email'])->first();
-            if (!$user || !Hash::check($validated['password'], $user->password)) {
+            if (! $user || ! Hash::check($validated['password'], $user->password)) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'بيانات الاعتماد غير صحيحة'
+                    'message' => 'بيانات الاعتماد غير صحيحة',
                 ], 401);
             }
             if ($user->role !== 'teacher') {
                 return response()->json([
                     'status' => false,
-                    'message' => 'غير مصرح لك بالدخول من هنا. هذا التطبيق للمعلمين فقط.'
+                    'message' => 'غير مصرح لك بالدخول من هنا. هذا التطبيق للمعلمين فقط.',
                 ], 403);
             }
             $token = $user->issueSingleDeviceToken('teacher_auth_token');
+
             return response()->json([
                 'status' => true,
                 'message' => 'تم تسجيل الدخول بنجاح',
                 'user' => $user,
                 'profile' => $user->teacherProfile,
-                'token' => $token
+                'token' => $token,
             ], 200);
         } catch (\Throwable $e) {
             Log::error('Teacher Login Error', [
@@ -52,10 +55,11 @@ class TeacherAuthController extends Controller
 
             return response()->json([
                 'status' => false,
-                'message' => 'فشل تسجيل الدخول. حاول مرة أخرى.'
+                'message' => 'فشل تسجيل الدخول. حاول مرة أخرى.',
             ], 500);
         }
     }
+
     public function logout(Request $request)
     {
         try {
@@ -67,13 +71,13 @@ class TeacherAuthController extends Controller
 
                 return response()->json([
                     'status' => true,
-                    'message' => 'تم تسجيل الخروج بنجاح'
+                    'message' => 'تم تسجيل الخروج بنجاح',
                 ], 200);
             }
 
             return response()->json([
                 'status' => false,
-                'message' => 'المستخدم غير مسجل الدخول'
+                'message' => 'المستخدم غير مسجل الدخول',
             ], 401);
         } catch (\Throwable $e) {
             Log::error('Teacher Logout Error', [
@@ -84,145 +88,144 @@ class TeacherAuthController extends Controller
 
             return response()->json([
                 'status' => false,
-                'message' => 'فشل تسجيل الخروج. حاول مرة أخرى.'
+                'message' => 'فشل تسجيل الخروج. حاول مرة أخرى.',
             ], 500);
         }
     }
-public function profile(Request $request)
-{
-    try {
-        $user = $request->user();
-        $user->load([
-            'teacherProfile.application.tracks',
-            'teacherProfile.category',
-        ]);
 
-        if (!$user->isTeacher() || !$user->teacherProfile) {
-            return response()->json([
-                'status' => false,
-                'message' => 'الملف الشخصي غير مكتمل.'
-            ], 403);
-        }
+    public function profile(Request $request)
+    {
+        try {
+            $user = $request->user();
+            $user->load([
+                'teacherProfile.application.tracks',
+                'teacherProfile.category',
+            ]);
 
-        // 1. جلب كود الدولة دائماً (حتى لو لم يكن هناك category)
-        $ip = $request->ip();
-        $ipCountryCode = \App\Services\GeoIPService::getCountryCode($ip);
-        $clientCountryCode = $ipCountryCode ? trim(strtoupper($ipCountryCode)) : 'EG';
+            if (! $user->isTeacher() || ! $user->teacherProfile) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'الملف الشخصي غير مكتمل.',
+                ], 403);
+            }
 
-        // 2. تحديد المنطقة (Region)
-        $region = 'egypt';
-        if ($clientCountryCode) {
-            $country = \App\Models\Country::where('code', $clientCountryCode)->first();
-            if ($country && $country->region) {
-                $region = strtolower(trim($country->region));
-            } else {
-                $arabCountries = ['SA','AE','KW','QA','BH','OM','JO','LB','SY','IQ','YE','PS','SD','LY','TN','DZ','MA','MR'];
-                if ($clientCountryCode === 'EG') {
-                    $region = 'egypt';
-                } elseif (in_array($clientCountryCode, $arabCountries)) {
-                    $region = 'arab';
+            // 1. جلب كود الدولة دائماً (حتى لو لم يكن هناك category)
+            $ip = $request->ip();
+            $ipCountryCode = GeoIPService::getCountryCode($ip);
+            $clientCountryCode = $ipCountryCode ? trim(strtoupper($ipCountryCode)) : 'EG';
+
+            // 2. تحديد المنطقة (Region)
+            $region = 'egypt';
+            if ($clientCountryCode) {
+                $country = Country::whereRaw('UPPER(code) = ?', [$clientCountryCode])->first();
+                $countryRegion = $country ? strtolower(trim((string) $country->region)) : '';
+
+                if (in_array($countryRegion, ['egypt', 'arab', 'foreign'], true)) {
+                    $region = $countryRegion;
                 } else {
-                    $region = 'foreign';
+                    $region = app(PricingEngineService::class)->getRegionFromCountryCode($clientCountryCode);
                 }
             }
-        }
 
-        // 3. تجهيز بيانات الـ Category وسعر المعلم حسب المنطقة
-        $category = $user->teacherProfile->category;
-        $categoryData = $category ? $category->toArray() : null;
+            // 3. تجهيز بيانات الـ Category وسعر المعلم حسب المنطقة
+            $category = $user->teacherProfile->category;
+            $categoryData = $category ? $category->toArray() : null;
 
-        if ($categoryData) {
-            $teacherRate = $category->egypt_rate; // Default fallback
+            if ($categoryData) {
+                $teacherRate = $category->egypt_rate; // Default fallback
 
-            if ($region === 'egypt') {
-                $teacherRate = $category->egypt_rate;
-            } elseif ($region === 'arab') {
-                $teacherRate = $category->arab_rate;
-            } elseif ($region === 'foreign') {
-                $teacherRate = $category->foreign_rate ?? $category->arab_rate;
-            }
+                if ($region === 'egypt') {
+                    $teacherRate = $category->egypt_rate;
+                } elseif ($region === 'arab') {
+                    $teacherRate = $category->arab_rate;
+                } elseif ($region === 'foreign') {
+                    $teacherRate = $category->foreign_rate ?? $category->arab_rate;
+                }
 
-            $categoryData['teacher_rate'] = $teacherRate;
-        } // 4. Calculate hours spent per region
-        $regionMinutes = $this->calculateRegionMinutes($user);
-        $hoursSpent = [
-            'egyptian_minutes' => $regionMinutes['egypt'],
-            'arab_minutes' => $regionMinutes['arab'],
-            'foreign_minutes' => $regionMinutes['foreign'],
-        ];
+                $categoryData['teacher_rate'] = $teacherRate;
+            } // 4. Calculate hours spent per region
+            $regionMinutes = $this->calculateRegionMinutes($user);
+            $hoursSpent = [
+                'egyptian_minutes' => $regionMinutes['egypt'],
+                'arab_minutes' => $regionMinutes['arab'],
+                'foreign_minutes' => $regionMinutes['foreign'],
+            ];
 
-        return response()->json([
-            'status' => true,
-            'message' => 'تم جلب البيانات بنجاح',
-            'data' => [
-                'user' => [
-                    'id'    => $user->id,
-                    'name'  => $user->name,
-                    'email' => $user->email,
+            return response()->json([
+                'status' => true,
+                'message' => 'تم جلب البيانات بنجاح',
+                'data' => [
+                    'user' => [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                    ],
+                    'profile' => $user->teacherProfile->makeHidden(['application', 'category']),
+                    'category' => $categoryData,
+                    'tracks' => $user->teacherProfile->application?->tracks ?? [],
+                    'country_code' => $clientCountryCode,
+                    'minutes_spent' => $hoursSpent,
                 ],
-                'profile' => $user->teacherProfile->makeHidden(['application', 'category']),
-                'category' => $categoryData,
-                'tracks' => $user->teacherProfile->application?->tracks ?? [],
-                'country_code' => $clientCountryCode,
-                'minutes_spent' => $hoursSpent,
-            ]
-        ], 200);
-    } catch (\Throwable $e) {
-        return response()->json([
-            'status'  => false,
-            'message' => 'حدث خطأ أثناء جلب البيانات.',
-            'error'   => config('app.debug') ? $e->getMessage() : null
-        ], 500);
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'حدث خطأ أثناء جلب البيانات.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
     }
-}
+
     public function toggleOnlineStatus(Request $request)
     {
         try {
             $user = $request->user();
             $profile = $user->teacherProfile;
-            if (!$profile) {
+            if (! $profile) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'الملف الشخصي غير موجود.'
+                    'message' => 'الملف الشخصي غير موجود.',
                 ], 404);
             }
-            $newStatus = !$profile->is_online;
+            $newStatus = ! $profile->is_online;
             $profile->update([
-                'is_online' => $newStatus
+                'is_online' => $newStatus,
             ]);
             try {
                 broadcast(new TeacherStatusChanged($profile->id, (bool) $newStatus));
             } catch (\Exception $e) {
-                Log::error('Pusher Broadcast Error in Status Toggle: ' . $e->getMessage());
+                Log::error('Pusher Broadcast Error in Status Toggle: '.$e->getMessage());
             }
+
             return response()->json([
                 'status' => true,
                 'message' => $newStatus ? 'أنت الآن متصل ومتاح لاستقبال الطلاب' : 'أنت الآن غير متصل',
                 'data' => [
-                    'is_online' => $profile->is_online
-                ]
+                    'is_online' => $profile->is_online,
+                ],
             ], 200);
         } catch (\Throwable $e) {
             Log::error('Teacher Toggle Online Status Error', [
                 'user_id' => optional($request->user())->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
                 'status' => false,
-                'message' => 'حدث خطأ أثناء تحديث حالة الاتصال.'
+                'message' => 'حدث خطأ أثناء تحديث حالة الاتصال.',
             ], 500);
         }
     }
+
     public function updateProfile(UpdateTeacherProfileRequest $request)
     {
         $user = $request->user();
         $teacher = $user->teacher;
 
-        if (!$teacher || !$teacher->application) {
+        if (! $teacher || ! $teacher->application) {
             return response()->json([
-                'status'  => false,
-                'message' => 'بيانات المعلم غير موجودة.'
+                'status' => false,
+                'message' => 'بيانات المعلم غير موجودة.',
             ], 404);
         }
 
@@ -259,7 +262,7 @@ public function profile(Request $request)
                 'online_experience',
                 'internet_quality',
                 'tech_skills',
-                'ijazas_text'
+                'ijazas_text',
             ]);
             if ($request->filled('name')) {
                 $applicationData['full_name'] = $request->name;
@@ -271,64 +274,136 @@ public function profile(Request $request)
             $applicationData['cv_pdf_path'] = $cvPath;
             $application->update($applicationData);
             DB::commit();
+
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم تحديث الملف الشخصي بنجاح.',
-                'data'    => [
-                    'user'    => $user->fresh(),
+                'data' => [
+                    'user' => $user->fresh(),
                     'teacher' => $teacher->fresh()->load('application'),
-                    'photo_url' => $photoPath ? asset('storage/' . $photoPath) : null,
-                ]
+                    'photo_url' => $photoPath ? asset('storage/'.$photoPath) : null,
+                ],
             ], 200);
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error('Teacher Profile Update Error: ' . $e->getMessage());
+            Log::error('Teacher Profile Update Error: '.$e->getMessage());
+
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'حدث خطأ أثناء تحديث البيانات.',
             ], 500);
         }
     }
-    // Helper method to calculate minutes per region based on students' IP addresses
-    protected function calculateRegionMinutes(User $teacher)
+
+    /**
+     * Aggregate completed/ended session minutes per student region (egypt, arab, foreign)
+     * across private call sessions and completed slot bookings.
+     */
+    protected function calculateRegionMinutes(User $teacher): array
     {
         $minutes = ['egypt' => 0, 'arab' => 0, 'foreign' => 0];
-        // Retrieve all call sessions for this teacher with associated student
-        $calls = \App\Models\CallSession::where('teacher_id', $teacher->id)
-            ->with('student')
+        $teacherProfile = $teacher->teacherProfile ?? $teacher->teacher;
+
+        if (! $teacherProfile) {
+            return $minutes;
+        }
+
+        $teacherId = $teacherProfile->id;
+        $validRegions = ['egypt', 'arab', 'foreign'];
+
+        // 1. Aggregate ended private calls with a valid stored student_region
+        $callKnown = CallSession::where('teacher_id', $teacherId)
+            ->where('status', 'ended')
+            ->where('duration_minutes', '>', 0)
+            ->whereNotNull('student_region')
+            ->whereRaw('LOWER(TRIM(student_region)) IN (?, ?, ?)', $validRegions)
+            ->selectRaw('LOWER(TRIM(student_region)) as normalized_region, SUM(duration_minutes) as total_minutes')
+            ->groupBy(DB::raw('LOWER(TRIM(student_region))'))
             ->get();
 
-        // List of Arab country codes (excluding Egypt)
-        $arabCountries = ['SA','AE','KW','QA','BH','OM','JO','LB','SY','IQ','YE','PS','SD','LY','TN','DZ','MA','MR'];
+        foreach ($callKnown as $row) {
+            $region = strtolower(trim((string) $row->normalized_region));
+            if (isset($minutes[$region])) {
+                $minutes[$region] += (int) $row->total_minutes;
+            }
+        }
 
-        foreach ($calls as $call) {
-            $student = $call->student;
-            // Determine country code via student's country relationship or fallback to GeoIP if available
-            $countryCode = null;
-            if (method_exists($student, 'country') && $student->country) {
-                $countryCode = $student->country->code ?? null;
+        // 2. Aggregate completed slot bookings with a valid stored student_region
+        $slotKnown = DB::table('slot_bookings')
+            ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
+            ->where('teacher_slots.teacher_id', $teacherId)
+            ->where('slot_bookings.status', 'completed')
+            ->where('slot_bookings.actual_duration', '>', 0)
+            ->whereNotNull('slot_bookings.student_region')
+            ->whereRaw('LOWER(TRIM(slot_bookings.student_region)) IN (?, ?, ?)', $validRegions)
+            ->selectRaw('LOWER(TRIM(slot_bookings.student_region)) as normalized_region, SUM(slot_bookings.actual_duration) as total_minutes')
+            ->groupBy(DB::raw('LOWER(TRIM(slot_bookings.student_region))'))
+            ->get();
+
+        foreach ($slotKnown as $row) {
+            $region = strtolower(trim((string) $row->normalized_region));
+            if (isset($minutes[$region])) {
+                $minutes[$region] += (int) $row->total_minutes;
             }
-            if (!$countryCode && property_exists($student, 'last_ip')) {
-                $countryCode = \App\Services\GeoIPService::getCountryCode($student->last_ip);
-            }
-            $region = 'foreign';
-            if ($countryCode) {
-                $code = strtoupper(trim($countryCode));
-                if ($code === 'EG') {
-                    $region = 'egypt';
-                } elseif (in_array($code, $arabCountries)) {
-                    $region = 'arab';
+        }
+
+        // 3. Fallback for legacy rows where student_region is null or unrecognized
+        $legacyCalls = CallSession::where('teacher_id', $teacherId)
+            ->where('status', 'ended')
+            ->where('duration_minutes', '>', 0)
+            ->where(function ($query) use ($validRegions) {
+                $query->whereNull('student_region')
+                    ->orWhereRaw('LOWER(TRIM(student_region)) NOT IN (?, ?, ?)', $validRegions);
+            })
+            ->select('student_id', DB::raw('SUM(duration_minutes) as total_minutes'))
+            ->groupBy('student_id')
+            ->get();
+
+        $legacySlots = DB::table('slot_bookings')
+            ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
+            ->where('teacher_slots.teacher_id', $teacherId)
+            ->where('slot_bookings.status', 'completed')
+            ->where('slot_bookings.actual_duration', '>', 0)
+            ->where(function ($query) use ($validRegions) {
+                $query->whereNull('slot_bookings.student_region')
+                    ->orWhereRaw('LOWER(TRIM(slot_bookings.student_region)) NOT IN (?, ?, ?)', $validRegions);
+            })
+            ->select('slot_bookings.user_id as student_id', DB::raw('SUM(slot_bookings.actual_duration) as total_minutes'))
+            ->groupBy('slot_bookings.user_id')
+            ->get();
+
+        $legacyMinutesByUserId = [];
+
+        foreach ($legacyCalls as $row) {
+            $uid = (int) $row->student_id;
+            $legacyMinutesByUserId[$uid] = ($legacyMinutesByUserId[$uid] ?? 0) + (int) $row->total_minutes;
+        }
+
+        foreach ($legacySlots as $row) {
+            $uid = (int) $row->student_id;
+            $legacyMinutesByUserId[$uid] = ($legacyMinutesByUserId[$uid] ?? 0) + (int) $row->total_minutes;
+        }
+
+        if ($legacyMinutesByUserId !== []) {
+            $pricingEngine = app(PricingEngineService::class);
+            $students = Student::withTrashed()
+                ->with('country')
+                ->whereIn('user_id', array_keys($legacyMinutesByUserId))
+                ->get()
+                ->keyBy('user_id');
+
+            foreach ($legacyMinutesByUserId as $studentUserId => $duration) {
+                $student = $students->get($studentUserId) ?? new Student;
+                $region = $pricingEngine->getStudentRegion($student);
+
+                if (! isset($minutes[$region])) {
+                    $region = 'foreign';
                 }
+
+                $minutes[$region] += $duration;
             }
-            $duration = $call->duration_minutes ?? 0;
-            $minutes[$region] += $duration;
         }
-        // Use total minutes from teacher profile and assign any remainder to foreign
-        $totalMinutes = $teacher->teacherProfile->minutes ?? 0;
-        $remaining = $totalMinutes - ($minutes['egypt'] + $minutes['arab']);
-        if ($remaining > 0) {
-            $minutes['foreign'] = $remaining;
-        }
+
         return $minutes;
     }
 }

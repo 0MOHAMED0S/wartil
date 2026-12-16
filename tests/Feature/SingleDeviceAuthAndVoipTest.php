@@ -164,6 +164,8 @@ class SingleDeviceAuthAndVoipTest extends TestCase
             $table->timestamp('started_at')->nullable();
             $table->timestamp('ended_at')->nullable();
             $table->integer('duration_minutes')->default(0);
+            $table->string('student_region')->nullable();
+            $table->decimal('teacher_earnings', 10, 2)->default(0);
             $table->string('status')->default('initiated');
             $table->string('agora_resource_id')->nullable();
             $table->string('agora_sid')->nullable();
@@ -185,6 +187,9 @@ class SingleDeviceAuthAndVoipTest extends TestCase
             $table->foreignId('user_id');
             $table->foreignId('teacher_slot_id');
             $table->string('status')->default('scheduled');
+            $table->integer('actual_duration')->default(0);
+            $table->string('student_region')->nullable();
+            $table->decimal('teacher_earnings', 10, 2)->default(0);
             $table->timestamps();
         });
 
@@ -622,4 +627,3 @@ class SingleDeviceAuthAndVoipTest extends TestCase
             ->assertStatus(401);
     }
 }
-
