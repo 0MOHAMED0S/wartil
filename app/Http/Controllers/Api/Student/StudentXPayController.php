@@ -269,8 +269,21 @@ class StudentXPayController extends Controller
         return true;
     }
 
-    public function handleCallback(Request $request)
+    public function handleCallback(Request $request, XPayService $xpayService)
     {
+        if (! $xpayService->verifyWebhookSignature($request)) {
+            Log::warning('XPay Webhook Invalid Signature', [
+                'ip' => $request->ip(),
+                'has_secret' => trim((string) config('xpay.webhook_secret', '')) !== '',
+                'has_signature_header' => (bool) ($request->header('XPay-Signature')
+                    ?? $request->header('X-XPay-Signature')
+                    ?? $request->header('X-Pay-Signature')
+                    ?? $request->header('X-Signature')),
+            ]);
+
+            return response('Invalid signature', 401);
+        }
+
         $payload = $request->all();
         Log::info('XPay Webhook Callback Payload:', $payload);
 
@@ -323,30 +336,24 @@ class StudentXPayController extends Controller
         return response('OK');
     }
 
-    public function handleResponse(Request $request)
+    public function handleResponse(Request $request, XPayService $xpayService)
     {
         $data = $request->all();
         $status = $data['transaction_status'] ?? $data['status'] ?? null;
         $orderId = $data['order_id'] ?? $request->query('order_id');
+        $sessionId = $data['session_id'] ?? $request->query('session_id');
         $transactionId = $data['transaction_uuid'] ?? null;
 
-        $normalizedStatus = is_scalar($status) ? trim((string) $status) : '';
-        $hasStatus = $normalizedStatus !== '';
-        $hasSessionFallback = ! $hasStatus
-            && isset($data['session_id'])
-            && is_scalar($data['session_id'])
-            && trim((string) $data['session_id']) !== ''
-            && $orderId;
+        $normalizedStatus = is_scalar($status) ? strtolower(trim((string) $status)) : '';
+        $explicitlyFailed = $normalizedStatus !== ''
+            && ! in_array($normalizedStatus, ['paid', 'successful'], true);
 
-        $isSuccessful = ($hasStatus && (strtoupper($normalizedStatus) === 'SUCCESSFUL' || strtolower($normalizedStatus) === 'paid'))
-            || $hasSessionFallback;
+        $order = (is_scalar($orderId) && trim((string) $orderId) !== '')
+            ? Order::find($orderId)
+            : null;
 
-        if ($isSuccessful) {
-            // Try to fulfill the order here if the webhook has not already processed it
-            if ($orderId) {
-                $this->fulfillOrder($orderId, $transactionId);
-            }
-
+        // Case A: Order was already verified and fulfilled by the signed webhook
+        if ($order && $order->status === 'paid' && ! $explicitlyFailed) {
             return response()->json([
                 'status' => 'true',
                 'message' => 'تمت عملية الدفع بنجاح',
@@ -357,10 +364,51 @@ class StudentXPayController extends Controller
             ], 200);
         }
 
-        Log::error('XPay Payment Response Error:', [
+        // Case B: Pending order with session_id -> verify server-to-server with XPay API
+        $cleanSessionId = is_scalar($sessionId) ? trim((string) $sessionId) : '';
+        if (
+            $order
+            && ! $explicitlyFailed
+            && $cleanSessionId !== ''
+            && ! str_contains($cleanSessionId, '{')
+            && ! str_contains($cleanSessionId, '}')
+        ) {
+            $session = $xpayService->retrieveCheckoutSession($cleanSessionId);
+            $sessionObject = is_array($session)
+                ? ($session['data']['object'] ?? $session['data'] ?? $session)
+                : null;
+
+            if (is_array($sessionObject) && $this->isVerifiedPaidSession($sessionObject, $order)) {
+                $verifiedTransactionId = $transactionId
+                    ?? $sessionObject['paymentIntentId']
+                    ?? $sessionObject['id']
+                    ?? $cleanSessionId;
+
+                $this->fulfillOrder($order->id, $verifiedTransactionId);
+
+                return response()->json([
+                    'status' => 'true',
+                    'message' => 'تمت عملية الدفع بنجاح',
+                    'data' => [
+                        'order_id' => $orderId,
+                        'transaction_id' => $transactionId,
+                    ],
+                ], 200);
+            }
+
+            Log::warning('XPay Redirect Session Verification Failed', [
+                'order_id' => $order->id,
+                'session_id' => $cleanSessionId,
+                'ip' => $request->ip(),
+            ]);
+        }
+
+        // Case C: Forged, unverified, failed, or cancelled redirect
+        Log::warning('XPay Payment Response Error:', [
             'received_data' => $data,
             'status_extracted' => $status,
             'order_id_extracted' => $orderId,
+            'ip' => $request->ip(),
         ]);
 
         return response()->json([
@@ -368,5 +416,39 @@ class StudentXPayController extends Controller
             'message' => 'فشلت عملية الدفع أو تم إلغاؤها',
             'received_status' => $status,
         ], 400);
+    }
+
+    private function isVerifiedPaidSession(array $sessionObject, Order $order): bool
+    {
+        $rawPaymentStatus = $sessionObject['paymentStatus'] ?? null;
+        $rawTransactionStatus = $sessionObject['transaction_status'] ?? null;
+
+        $paymentStatus = is_scalar($rawPaymentStatus) ? strtolower(trim((string) $rawPaymentStatus)) : '';
+        $transactionStatus = is_scalar($rawTransactionStatus) ? strtoupper(trim((string) $rawTransactionStatus)) : '';
+
+        if ($paymentStatus !== 'paid' && $transactionStatus !== 'SUCCESSFUL') {
+            return false;
+        }
+
+        $remoteOrderId = $sessionObject['metadata']['orderId']
+            ?? $sessionObject['metadata']['order_id']
+            ?? null;
+
+        if (! is_scalar($remoteOrderId) || (string) $remoteOrderId !== (string) $order->id) {
+            return false;
+        }
+
+        $expectedUnitAmount = (int) round((float) $order->amount * 100);
+        $remoteAmount = $sessionObject['amountTotal'] ?? $sessionObject['amount_total'] ?? null;
+        if ($remoteAmount !== null && (! is_numeric($remoteAmount) || (int) round((float) $remoteAmount) !== $expectedUnitAmount)) {
+            return false;
+        }
+
+        $remoteCurrency = $sessionObject['currency'] ?? null;
+        if ($remoteCurrency !== null && (! is_scalar($remoteCurrency) || strtoupper(trim((string) $remoteCurrency)) !== strtoupper((string) $order->currency))) {
+            return false;
+        }
+
+        return true;
     }
 }

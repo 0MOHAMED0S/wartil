@@ -725,10 +725,119 @@ class StudentPackagesAndXPayFlowTest extends TestCase
         $this->assertSame(0, UserPackage::count());
     }
 
+    private function postSignedWebhook(
+        array $payload,
+        string $secret = 'whsec_test_123',
+        string $mode = 'timestamped',
+        ?int $timestamp = null,
+        string $headerName = 'HTTP_XPAY_SIGNATURE'
+    ) {
+        $rawBody = json_encode($payload, JSON_THROW_ON_ERROR);
+        $ts = $timestamp ?? now()->timestamp;
+
+        $headerValue = match ($mode) {
+            'timestamped' => 't='.$ts.',v1='.hash_hmac('sha256', "{$ts}.{$rawBody}", $secret),
+            'raw_prefixed' => 'sha256='.hash_hmac('sha256', $rawBody, $secret),
+            'raw_hex' => hash_hmac('sha256', $rawBody, $secret),
+            default => $mode,
+        };
+
+        return $this->call(
+            'POST',
+            '/api/student/xpay/callback',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                $headerName => $headerValue,
+            ],
+            $rawBody
+        );
+    }
+
+    public function test_xpay_webhook_rejects_missing_invalid_expired_and_unconfigured_signatures(): void
+    {
+        Notification::fake();
+        Event::fake([NewOrderPaid::class]);
+
+        [$package] = $this->seedRegionalPackages();
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'ج.م', 1.0, 'egypt');
+        $student = $this->createStudentForCountry($egypt, 'forged.hook@example.com');
+
+        $coupon = Coupon::create([
+            'code' => 'SEC10',
+            'percent' => 10,
+            'limit' => 5,
+            'used' => 0,
+            'status' => 'active',
+            'expiry_date' => now()->addDays(10)->toDateString(),
+        ]);
+
+        $order = Order::create([
+            'user_id' => $student->id,
+            'package_id' => $package->id,
+            'country_id' => $egypt->id,
+            'coupon_id' => $coupon->id,
+            'amount' => 324.00,
+            'currency' => 'EGP',
+            'status' => 'pending',
+        ]);
+
+        $paidPayload = [
+            'data' => [
+                'object' => [
+                    'id' => 'cs_forged_1',
+                    'paymentStatus' => 'paid',
+                    'metadata' => ['orderId' => (string) $order->id],
+                ],
+            ],
+        ];
+
+        // 1. Missing signature header => rejected (401), no fulfillment
+        $this->postJson('/api/student/xpay/callback', $paidPayload)
+            ->assertStatus(401)
+            ->assertSee('Invalid signature');
+
+        // 2. Wrong signing secret => rejected (401), no fulfillment
+        $this->postSignedWebhook($paidPayload, 'whsec_wrong_secret', 'timestamped')
+            ->assertStatus(401)
+            ->assertSee('Invalid signature');
+
+        // 3. Tampered raw hex signature => rejected (401)
+        $this->postSignedWebhook($paidPayload, 'whsec_test_123', 'sha256='.str_repeat('a', 64))
+            ->assertStatus(401);
+
+        // 4. Stale timestamp (> 5 minutes old) => replay rejected (401)
+        $this->postSignedWebhook($paidPayload, 'whsec_test_123', 'timestamped', now()->subMinutes(10)->timestamp)
+            ->assertStatus(401);
+
+        // 5. Missing configured webhook_secret => fail-closed (401)
+        config(['xpay.webhook_secret' => '']);
+        $this->postSignedWebhook($paidPayload, 'whsec_test_123', 'timestamped')
+            ->assertStatus(401);
+        config(['xpay.webhook_secret' => 'whsec_test_123']);
+
+        $this->assertSame('pending', $order->fresh()->status);
+        $this->assertSame(0, UserPackage::count());
+        $this->assertSame(0, $coupon->fresh()->used);
+
+        // 6. Direct sha256=<hmac(rawBody)> header with valid secret fulfills order once
+        $this->postSignedWebhook($paidPayload, 'whsec_test_123', 'raw_prefixed', null, 'HTTP_X_XPAY_SIGNATURE')
+            ->assertStatus(200)
+            ->assertSee('OK');
+
+        $this->assertSame('paid', $order->fresh()->status);
+        $this->assertSame(1, UserPackage::count());
+        $this->assertSame(1, $coupon->fresh()->used);
+    }
+
     public function test_xpay_webhook_and_redirect_fulfill_order_idempotently_and_reject_failed_payments(): void
     {
         Notification::fake();
         Event::fake([NewOrderPaid::class]);
+        Http::fake();
 
         [$package] = $this->seedRegionalPackages();
         $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'ج.م', 1.0, 'egypt');
@@ -760,8 +869,8 @@ class StudentPackagesAndXPayFlowTest extends TestCase
             'status' => 'pending',
         ]);
 
-        // 1. Failed/cancelled webhook must NOT fulfill the order
-        $this->postJson('/api/student/xpay/callback', [
+        // 1. Signed failed/cancelled webhook returns 200 OK but must NOT fulfill the order
+        $this->postSignedWebhook([
             'data' => [
                 'object' => [
                     'id' => 'cs_failed_1',
@@ -775,7 +884,7 @@ class StudentPackagesAndXPayFlowTest extends TestCase
         $this->assertSame(0, UserPackage::count());
         $this->assertSame(0, $coupon->fresh()->used);
 
-        // 2. Failed/cancelled redirect WITH session_id & order_id must NOT fulfill the order
+        // 2. Failed/cancelled redirect WITH session_id & order_id must NOT fulfill the order or call XPay
         $this->getJson("/api/student/xpay/response?session_id=cs_cancel_1&order_id={$order->id}&status=cancelled")
             ->assertStatus(400)
             ->assertJsonPath('status', 'false')
@@ -784,9 +893,10 @@ class StudentPackagesAndXPayFlowTest extends TestCase
         $this->assertSame('pending', $order->fresh()->status);
         $this->assertSame(0, UserPackage::count());
         $this->assertSame(0, $coupon->fresh()->used);
+        Http::assertNothingSent();
 
-        // 3. Successful XPay webhook fulfills order once
-        $this->postJson('/api/student/xpay/callback', [
+        // 3. Valid signed XPay webhook fulfills order once
+        $paidPayload = [
             'data' => [
                 'object' => [
                     'id' => 'cs_paid_100',
@@ -794,7 +904,9 @@ class StudentPackagesAndXPayFlowTest extends TestCase
                     'metadata' => ['orderId' => (string) $order->id],
                 ],
             ],
-        ])->assertStatus(200)->assertSee('OK');
+        ];
+
+        $this->postSignedWebhook($paidPayload)->assertStatus(200)->assertSee('OK');
 
         $order->refresh();
         $this->assertSame('paid', $order->status);
@@ -810,18 +922,10 @@ class StudentPackagesAndXPayFlowTest extends TestCase
 
         Event::assertDispatchedTimes(NewOrderPaid::class, 1);
 
-        // 4. Duplicate webhook replay does NOT duplicate UserPackage or coupon usage
-        $this->postJson('/api/student/xpay/callback', [
-            'data' => [
-                'object' => [
-                    'id' => 'cs_paid_100',
-                    'paymentStatus' => 'paid',
-                    'metadata' => ['orderId' => (string) $order->id],
-                ],
-            ],
-        ])->assertStatus(200)->assertSee('OK');
+        // 4. Duplicate signed webhook replay does NOT duplicate UserPackage or coupon usage
+        $this->postSignedWebhook($paidPayload)->assertStatus(200)->assertSee('OK');
 
-        // 5. Subsequent redirect response returns 200 success contract and stays idempotent
+        // 5. Subsequent redirect for an already-paid order returns exact 200 contract with zero extra XPay calls
         $redirectResponse = $this->getJson("/api/student/xpay/response?session_id=cs_paid_100&order_id={$order->id}");
         $redirectResponse->assertStatus(200)
             ->assertExactJson([
@@ -833,13 +937,95 @@ class StudentPackagesAndXPayFlowTest extends TestCase
                 ],
             ]);
 
+        Http::assertNothingSent();
         $this->assertSame(1, UserPackage::count());
         $this->assertSame(1, $coupon->fresh()->used);
         $this->assertSame('cs_paid_100', $order->fresh()->transaction_id);
         Event::assertDispatchedTimes(NewOrderPaid::class, 1);
     }
 
-    public function test_xpay_redirect_fulfills_pending_order_when_webhook_arrives_later(): void
+    public function test_xpay_redirect_blocks_forged_unpaid_and_mismatched_sessions(): void
+    {
+        [$package] = $this->seedRegionalPackages();
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'ج.م', 1.0, 'egypt');
+        $student = $this->createStudentForCountry($egypt, 'forged.redirect@example.com');
+
+        $order = Order::create([
+            'user_id' => $student->id,
+            'package_id' => $package->id,
+            'country_id' => $egypt->id,
+            'amount' => 360.00,
+            'currency' => 'EGP',
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://api.xpay.app/checkout/sessions/cs_unpaid' => Http::response([
+                'id' => 'cs_unpaid',
+                'status' => 'complete',
+                'paymentStatus' => 'unpaid',
+                'amountTotal' => 36000,
+                'currency' => 'EGP',
+                'metadata' => ['orderId' => (string) $order->id],
+            ], 200),
+            'https://api.xpay.app/checkout/sessions/cs_other_order' => Http::response([
+                'id' => 'cs_other_order',
+                'paymentStatus' => 'paid',
+                'amountTotal' => 36000,
+                'currency' => 'EGP',
+                'metadata' => ['orderId' => (string) ($order->id + 999)],
+            ], 200),
+            'https://api.xpay.app/checkout/sessions/cs_wrong_amount' => Http::response([
+                'id' => 'cs_wrong_amount',
+                'paymentStatus' => 'paid',
+                'amountTotal' => 100, // 1.00 EGP instead of 360.00 EGP
+                'currency' => 'EGP',
+                'metadata' => ['orderId' => (string) $order->id],
+            ], 200),
+            'https://api.xpay.app/checkout/sessions/cs_wrong_currency' => Http::response([
+                'id' => 'cs_wrong_currency',
+                'paymentStatus' => 'paid',
+                'amountTotal' => 36000,
+                'currency' => 'USD',
+                'metadata' => ['orderId' => (string) $order->id],
+            ], 200),
+        ]);
+
+        // 1. Forged redirect with ?status=paid&order_id=X and NO session_id => rejected (400), zero HTTP
+        $this->getJson("/api/student/xpay/response?status=paid&order_id={$order->id}")
+            ->assertStatus(400)
+            ->assertExactJson([
+                'status' => 'false',
+                'message' => 'فشلت عملية الدفع أو تم إلغاؤها',
+                'received_status' => 'paid',
+            ]);
+        Http::assertNothingSent();
+
+        // 2. XPay returns paymentStatus: 'unpaid' => rejected (400)
+        $this->getJson("/api/student/xpay/response?session_id=cs_unpaid&order_id={$order->id}")
+            ->assertStatus(400)
+            ->assertJsonPath('status', 'false');
+
+        // 3. XPay returns paid session for a DIFFERENT orderId => rejected (400)
+        $this->getJson("/api/student/xpay/response?session_id=cs_other_order&order_id={$order->id}")
+            ->assertStatus(400)
+            ->assertJsonPath('status', 'false');
+
+        // 4. XPay returns paid session with mismatched amountTotal => rejected (400)
+        $this->getJson("/api/student/xpay/response?session_id=cs_wrong_amount&order_id={$order->id}")
+            ->assertStatus(400)
+            ->assertJsonPath('status', 'false');
+
+        // 5. XPay returns paid session with mismatched currency => rejected (400)
+        $this->getJson("/api/student/xpay/response?session_id=cs_wrong_currency&order_id={$order->id}")
+            ->assertStatus(400)
+            ->assertJsonPath('status', 'false');
+
+        $this->assertSame('pending', $order->fresh()->status);
+        $this->assertSame(0, UserPackage::count());
+    }
+
+    public function test_xpay_redirect_verifies_session_server_to_server_and_fulfills_when_webhook_arrives_later(): void
     {
         Notification::fake();
         Event::fake([NewOrderPaid::class]);
@@ -847,6 +1033,13 @@ class StudentPackagesAndXPayFlowTest extends TestCase
         [$package] = $this->seedRegionalPackages();
         $usa = $this->createCountry('United States', 'US', 'USD', '$', 0.02, 'foreign');
         $student = $this->createStudentForCountry($usa, 'us.redirect@example.com');
+
+        User::create([
+            'name' => 'Admin Redirect',
+            'email' => 'admin.redirect@example.com',
+            'password' => Hash::make('Secret1234'),
+            'role' => 'admin',
+        ]);
 
         $order = Order::create([
             'user_id' => $student->id,
@@ -857,17 +1050,42 @@ class StudentPackagesAndXPayFlowTest extends TestCase
             'status' => 'pending',
         ]);
 
-        // Redirect arrives first with session_id + order_id (no status param)
+        Http::fake([
+            'https://api.xpay.app/checkout/sessions/cs_redirect_first' => Http::response([
+                'id' => 'cs_redirect_first',
+                'object' => 'checkout.session',
+                'status' => 'complete',
+                'paymentStatus' => 'paid',
+                'amountTotal' => 2070,
+                'currency' => 'USD',
+                'paymentIntentId' => 'pi_verified_999',
+                'metadata' => ['orderId' => (string) $order->id],
+            ], 200),
+        ]);
+
+        // Redirect arrives first -> verified server-to-server against XPay GET /checkout/sessions/{id}
         $this->getJson("/api/student/xpay/response?session_id=cs_redirect_first&order_id={$order->id}")
             ->assertStatus(200)
-            ->assertJsonPath('status', 'true')
-            ->assertJsonPath('data.order_id', (string) $order->id);
+            ->assertExactJson([
+                'status' => 'true',
+                'message' => 'تمت عملية الدفع بنجاح',
+                'data' => [
+                    'order_id' => (string) $order->id,
+                    'transaction_id' => null,
+                ],
+            ]);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->method() === 'GET'
+            && $request->url() === 'https://api.xpay.app/checkout/sessions/cs_redirect_first'
+            && $request->hasHeader('Authorization', 'Bearer sk_test_secret_123'));
 
         $this->assertSame('paid', $order->fresh()->status);
+        $this->assertSame('pi_verified_999', $order->fresh()->transaction_id);
         $this->assertSame(1, UserPackage::count());
 
-        // Webhook arrives second -> idempotent, zero duplicate UserPackage
-        $this->postJson('/api/student/xpay/callback', [
+        // Signed webhook arrives second -> idempotent, zero duplicate UserPackage
+        $this->postSignedWebhook([
             'data' => [
                 'object' => [
                     'id' => 'cs_redirect_first',
@@ -878,5 +1096,6 @@ class StudentPackagesAndXPayFlowTest extends TestCase
         ])->assertStatus(200)->assertSee('OK');
 
         $this->assertSame(1, UserPackage::count());
+        Event::assertDispatchedTimes(NewOrderPaid::class, 1);
     }
 }
