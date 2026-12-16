@@ -155,6 +155,15 @@ class StudentAuthTest extends TestCase
             $table->integer('last_activity')->index();
         });
 
+        Schema::create('session_students', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('recitation_session_id');
+            $table->unsignedBigInteger('user_id');
+            $table->timestamp('joined_at')->nullable();
+            $table->timestamp('left_at')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('favorites', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('student_id');
@@ -336,7 +345,7 @@ class StudentAuthTest extends TestCase
             'is_gift' => true,
         ]);
 
-        // Row in Laravel `sessions` table is ignored because getProfile() queries non-existent `student_id` column
+        // Row in Laravel `sessions` table does not affect recitation `sessions_count`
         DB::table('sessions')->insert([
             'id' => 'sess_1',
             'user_id' => $user->id,
@@ -762,7 +771,7 @@ class StudentAuthTest extends TestCase
         $this->assertSame(1, $user->tokens()->count());
     }
 
-    public function test_observed_bug_account_deletion_fails_with_500_because_teacher_model_lacks_soft_deletes(): void
+    public function test_student_account_deletion_soft_deletes_user_and_revokes_tokens(): void
     {
         $country = $this->seedEgyptCountry();
 
@@ -778,20 +787,19 @@ class StudentAuthTest extends TestCase
             'password' => 'Secret1234',
         ])->assertOk()->json('data.token');
 
-        // AccountDeletionController calls Teacher::withTrashed() even for student accounts,
-        // but App\Models\Teacher does not use SoftDeletes -> returns HTTP 500 and rolls back deletion.
-        $res = $this->withHeader('Authorization', 'Bearer '.$activeToken)
+        $this->withHeader('Authorization', 'Bearer '.$activeToken)
             ->deleteJson('/api/account')
-            ->assertStatus(500)
-            ->assertJsonPath('status', false);
+            ->assertOk()
+            ->assertExactJson([
+                'status' => true,
+                'message' => 'Account deleted successfully.',
+            ]);
 
-        $this->assertStringContainsString(
-            'Call to undefined method App\\Models\\Teacher::withTrashed()',
-            (string) $res->json('error')
-        );
-
-        // Account and token remain undeleted after rollback
-        $this->assertNotNull(User::find($user->id));
+        $this->assertNull(User::find($user->id));
+        $trashedUser = User::withTrashed()->findOrFail($user->id);
+        $this->assertNotNull($trashedUser->deleted_at);
+        $this->assertStringStartsWith('deleted_'.$user->id.'_', $trashedUser->email);
+        $this->assertSame(0, $trashedUser->tokens()->count());
     }
 
     public function test_observed_bug_update_profile_invalid_gender_causes_500_instead_of_422(): void

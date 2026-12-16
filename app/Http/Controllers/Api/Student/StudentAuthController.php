@@ -627,9 +627,10 @@ class StudentAuthController extends Controller
 
             $sessionsCount = 0;
             try {
-                $sessionsCount = DB::table('sessions')
-                    ->where('student_id', $userId)
-                    ->count();
+                $sessionsCount = (int) DB::table('session_students')
+                    ->where('user_id', $userId)
+                    ->distinct()
+                    ->count('recitation_session_id');
             } catch (\Exception $e) {
                 // Log the error instead of failing silently for easier debugging
                 Log::warning('Get Student Profile - Sessions Count Error', [

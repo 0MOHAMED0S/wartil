@@ -70,6 +70,7 @@ class StudentTeachersListTest extends TestCase
             $table->unsignedInteger('minutes')->default(0);
             $table->boolean('is_online')->default(false);
             $table->timestamps();
+            $table->softDeletes();
         });
 
         Schema::create('tracks', function (Blueprint $table) {

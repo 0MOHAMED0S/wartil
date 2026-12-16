@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\Teacher_application;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -22,40 +23,35 @@ class AccountDeletionController extends Controller
     /**
      * Delete the authenticated user (student or teacher).
      */
-public function destroy(Request $request)
+    public function destroy(Request $request)
     {
         $user = $request->user();
 
         if (! $user) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Unauthenticated.',
             ], Response::HTTP_UNAUTHORIZED);
         }
 
         DB::beginTransaction();
         try {
-            $deletedEmail = 'deleted_' . $user->id . '_' . time() . '_' . $user->email;
+            $deletedEmail = 'deleted_'.$user->id.'_'.time().'_'.$user->email;
             $originalEmail = $user->email;
 
             // ---------- 1. Student cleanup ----------
-            $student = \App\Models\Student::withTrashed()->where('user_id', $user->id)->first();
+            $student = Student::withTrashed()->where('user_id', $user->id)->first();
             if ($student) {
-                // Nullify foreign keys that reference the student
-                DB::table('call_sessions')
-                    ->where('student_id', $student->id)
-                    ->update(['student_id' => null]);
-
                 // Remove student favorites
                 DB::table('favorites')
                     ->where('student_id', $student->id)
                     ->delete();
 
-                // Make student phone NULL and soft-delete
+                // Make student phone NULL and soft-delete (preserves historical call_sessions FK integrity)
                 DB::table('students')
                     ->where('id', $student->id)
                     ->update([
-                        'phone'      => null,
+                        'phone' => null,
                         'deleted_at' => now(),
                         'updated_at' => now(),
                     ]);
@@ -66,31 +62,46 @@ public function destroy(Request $request)
             DB::table('slot_bookings')->where('user_id', $user->id)->delete();
 
             // ---------- 2. Teacher & Teacher_application cleanup ----------
-            $teacher = \App\Models\Teacher::withTrashed()->where('user_id', $user->id)->first();
+            $teacher = Teacher::withTrashed()->where('user_id', $user->id)->first();
             $applicationId = null;
 
             if ($teacher) {
                 $applicationId = $teacher->teacher_application_id;
 
-                // Detach many-to-many relations
-                DB::table('favorites')
-                    ->where('teacher_id', $teacher->id)
-                    ->delete();
-                $teacher->tracks()->detach();
+                // Detach teacher favorites (favorites.teacher_id references teacher_applications.id) & tracks
+                if ($applicationId) {
+                    DB::table('favorites')
+                        ->where('teacher_id', $applicationId)
+                        ->delete();
 
-                // Nullify foreign keys that reference the teacher
-                $teacher->callSessions()->update(['teacher_id' => null]);
-                $teacher->ratings()->update(['teacher_id' => null]);
-
-                // If teachers table also has a phone column, set it to null
-                if (\Illuminate\Support\Facades\Schema::hasColumn('teachers', 'phone')) {
-                    DB::table('teachers')
-                        ->where('id', $teacher->id)
-                        ->update(['phone' => null]);
+                    if (Schema::hasTable('teacher_application_tracks')) {
+                        $teacher->tracks()->detach();
+                    }
                 }
 
-                // Soft-delete the teacher profile
-                $teacher->delete();
+                // Remove VoIP push tokens so the deleted teacher never receives incoming call pushes
+                if (Schema::hasTable('teacher_voip_tokens')) {
+                    DB::table('teacher_voip_tokens')
+                        ->where('teacher_id', $teacher->id)
+                        ->delete();
+                }
+
+                // Clear optional phone column and mark teacher offline before soft-deleting
+                $teacherUpdates = ['updated_at' => now()];
+                if (Schema::hasColumn('teachers', 'phone')) {
+                    $teacherUpdates['phone'] = null;
+                }
+                if (Schema::hasColumn('teachers', 'is_online')) {
+                    $teacherUpdates['is_online'] = false;
+                }
+                DB::table('teachers')
+                    ->where('id', $teacher->id)
+                    ->update($teacherUpdates);
+
+                // Soft-delete the teacher profile (preserves historical call_sessions & ratings FK integrity)
+                if (! $teacher->trashed()) {
+                    $teacher->delete();
+                }
             }
 
             // Find the Teacher_application by teacher_application_id OR by the user's email
@@ -103,8 +114,8 @@ public function destroy(Request $request)
 
             // Update email to deleted and phone to null in teacher_applications
             $applicationQuery->update([
-                'email'      => $deletedEmail,
-                'phone'      => null,
+                'email' => $deletedEmail,
+                'phone' => null,
                 'updated_at' => now(),
             ]);
 
@@ -112,7 +123,7 @@ public function destroy(Request $request)
             DB::table('users')
                 ->where('id', $user->id)
                 ->update([
-                    'email'      => $deletedEmail,
+                    'email' => $deletedEmail,
                     'deleted_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -125,19 +136,18 @@ public function destroy(Request $request)
             DB::commit();
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'Account deleted successfully.',
             ], Response::HTTP_OK);
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error('Account deletion error (user_id=' . $user->id . '): ' . $e->getMessage());
+            Log::error('Account deletion error (user_id='.$user->id.'): '.$e->getMessage());
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Failed to delete account.',
-                'error'   => $e->getMessage(),
+                'error' => $e->getMessage(),
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 }
-
