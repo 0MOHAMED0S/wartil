@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Events\IncomingPrivateCall;
+use App\Events\TeacherSessionTerminated;
 use App\Models\Country;
 use App\Models\Student;
 use App\Models\Teacher;
@@ -12,9 +13,14 @@ use App\Models\User;
 use App\Models\UserPackage;
 use App\Services\AgoraService;
 use App\Services\ApnsVoipService;
+use Illuminate\Broadcasting\Broadcasters\Broadcaster;
+use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
@@ -625,5 +631,121 @@ class SingleDeviceAuthAndVoipTest extends TestCase
         $this->withHeader('Authorization', 'Bearer '.$studentToken)
             ->getJson('/api/student/profile')
             ->assertStatus(401);
+    }
+
+    public function test_teacher_login_dispatches_instant_session_terminated_broadcast_event(): void
+    {
+        Event::fake([TeacherSessionTerminated::class]);
+
+        $email = 'teacher.broadcast.ok@example.com';
+        [$teacherUser, $teacher] = $this->createTeacher($email);
+
+        $response = $this->postJson('/api/teacher/login', [
+            'email' => $email,
+            'password' => 'Secret1234',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonStructure(['status', 'message', 'user', 'profile', 'token'])
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('message', 'تم تسجيل الدخول بنجاح')
+            ->assertJsonPath('profile.id', $teacher->id);
+
+        Event::assertDispatchedTimes(TeacherSessionTerminated::class, 1);
+        Event::assertDispatched(TeacherSessionTerminated::class, function (TeacherSessionTerminated $event) use ($teacher): bool {
+            $channels = $event->broadcastOn();
+            $payload = $event->broadcastWith();
+
+            return $event instanceof ShouldBroadcastNow
+                && $event->teacherId === (int) $teacher->id
+                && count($channels) === 1
+                && $channels[0] instanceof PrivateChannel
+                && $channels[0]->name === 'private-teacher.'.$teacher->id
+                && $event->broadcastAs() === 'session.terminated'
+                && ($payload['teacher_id'] ?? null) === (int) $teacher->id
+                && ($payload['reason'] ?? null) === 'new_device_login'
+                && ! empty($payload['terminated_at']);
+        });
+    }
+
+    public function test_failed_teacher_login_does_not_dispatch_session_terminated_event(): void
+    {
+        Event::fake([TeacherSessionTerminated::class]);
+
+        $email = 'teacher.broadcast.fail@example.com';
+        $this->createTeacher($email);
+
+        $this->postJson('/api/teacher/login', [
+            'email' => $email,
+            'password' => 'WrongPassword!',
+        ])
+            ->assertStatus(401)
+            ->assertJsonPath('status', false)
+            ->assertJsonPath('message', 'بيانات الاعتماد غير صحيحة');
+
+        Event::assertNotDispatched(TeacherSessionTerminated::class);
+    }
+
+    public function test_teacher_login_still_succeeds_and_logs_warning_when_broadcast_fails(): void
+    {
+        $email = 'teacher.broadcast.outage@example.com';
+        [$teacherUser, $teacher] = $this->createTeacher($email);
+
+        $captured = [];
+
+        Broadcast::extend('failing_test_pusher', function () use (&$captured) {
+            return new class($captured) extends Broadcaster
+            {
+                public function __construct(private array &$captured) {}
+
+                public function auth($request)
+                {
+                    return true;
+                }
+
+                public function validAuthenticationResponse($request, $result)
+                {
+                    return $result;
+                }
+
+                public function broadcast(array $channels, $event, array $payload = []): void
+                {
+                    $this->captured[] = [
+                        'channels' => array_map(fn ($ch) => (string) $ch, $channels),
+                        'event' => $event,
+                        'payload' => $payload,
+                    ];
+
+                    throw new \RuntimeException('Simulated Pusher timeout');
+                }
+            };
+        });
+
+        config()->set('broadcasting.connections.failing_test_pusher', ['driver' => 'failing_test_pusher']);
+        config()->set('broadcasting.default', 'failing_test_pusher');
+        Broadcast::forgetDrivers();
+
+        Log::spy();
+
+        $response = $this->postJson('/api/teacher/login', [
+            'email' => $email,
+            'password' => 'Secret1234',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonStructure(['status', 'message', 'user', 'profile', 'token'])
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('message', 'تم تسجيل الدخول بنجاح')
+            ->assertJsonPath('profile.id', $teacher->id);
+
+        $this->assertNotEmpty($response->json('token'));
+        $this->assertCount(1, $captured);
+        $this->assertSame(['private-teacher.'.$teacher->id], $captured[0]['channels']);
+        $this->assertSame('session.terminated', $captured[0]['event']);
+        $this->assertSame((int) $teacher->id, $captured[0]['payload']['teacher_id'] ?? null);
+
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->withArgs(fn (string $message): bool => str_contains($message, 'Teacher session.terminated broadcast failed: Simulated Pusher timeout'));
     }
 }

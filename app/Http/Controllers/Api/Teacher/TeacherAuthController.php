@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
+use App\Events\TeacherSessionTerminated;
 use App\Events\TeacherStatusChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Teacher\LoginRequest;
@@ -38,12 +39,24 @@ class TeacherAuthController extends Controller
                 ], 403);
             }
             $token = $user->issueSingleDeviceToken('teacher_auth_token');
+            $teacher = $user->teacherProfile;
+
+            if ($teacher) {
+                try {
+                    broadcast(new TeacherSessionTerminated((int) $teacher->id));
+                } catch (\Throwable $e) {
+                    Log::warning('Teacher session.terminated broadcast failed: '.$e->getMessage(), [
+                        'teacher_id' => $teacher->id,
+                        'user_id' => $user->id,
+                    ]);
+                }
+            }
 
             return response()->json([
                 'status' => true,
                 'message' => 'تم تسجيل الدخول بنجاح',
                 'user' => $user,
-                'profile' => $user->teacherProfile,
+                'profile' => $teacher,
                 'token' => $token,
             ], 200);
         } catch (\Throwable $e) {
