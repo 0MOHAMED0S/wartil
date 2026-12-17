@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Country;
 use App\Models\RecitationSession;
 use App\Models\Session_student;
 use App\Models\Student;
@@ -168,11 +169,30 @@ class RecitationSessionFullLifecycleTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('countries', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('code', 2);
+            $table->timestamps();
+        });
+
         Schema::create('students', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('country_id')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('address')->nullable();
+            $table->string('qualification')->nullable();
+            $table->string('professional_status')->nullable();
+            $table->string('gender')->nullable();
             $table->string('profile_photo_path')->nullable();
+            $table->date('birth_date')->nullable();
+            $table->string('reading_level')->nullable();
+            $table->string('preferred_teacher_language')->nullable();
+            $table->string('reading_track')->nullable();
+            $table->string('memorized_amount')->nullable();
+            $table->string('plan_name')->nullable();
+            $table->string('reading_type')->nullable();
             $table->softDeletes();
             $table->timestamps();
         });
@@ -1192,5 +1212,167 @@ class RecitationSessionFullLifecycleTest extends TestCase
             ->assertJsonPath('data.summary.breakdown.sessions', 1)
             ->assertJsonPath('data.reviews.data.0.source_type', 'session_student')
             ->assertJsonPath('data.reviews.data.0.source_id', $attendanceA->id);
+    }
+
+    public function test_scenario_6_attendance_and_start_session_return_additive_student_identity_photo_and_profile_details(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-20 19:00:00'));
+
+        $admin = $this->createUser('admin', 'Admin', 'admin6@wartil.test');
+        [$teacherUser, $teacher] = $this->createTeacherWithUser('الشيخ سلمان', 'salman@wartil.test');
+
+        $egypt = Country::create(['name' => 'مصر', 'code' => 'EG']);
+        $saudi = Country::create(['name' => 'السعودية', 'code' => 'SA']);
+
+        $activeUser = $this->createUser('student', 'عبدالله محمد', 'abdullah@wartil.test');
+        $activeProfile = Student::create([
+            'user_id' => $activeUser->id,
+            'country_id' => $egypt->id,
+            'phone' => '+201001234567',
+            'qualification' => 'بكالوريوس هندسة',
+            'professional_status' => 'مهندس',
+            'gender' => 'male',
+            'profile_photo_path' => 'students/photos/abdullah.jpg',
+            'birth_date' => '2000-05-10',
+            'reading_level' => 'متقدم',
+            'preferred_teacher_language' => 'arabic',
+            'reading_track' => 'مسار الحفظ',
+            'memorized_amount' => '10 أجزاء',
+            'plan_name' => 'خطة الحفظ السريع',
+            'reading_type' => 'حفص عن عاصم',
+        ]);
+
+        $leftUser = $this->createUser('student', 'فاطمة علي', 'fatima@wartil.test');
+        $leftProfile = Student::create([
+            'user_id' => $leftUser->id,
+            'country_id' => $saudi->id,
+            'phone' => '+966501112233',
+            'qualification' => 'جامعي',
+            'gender' => 'female',
+            'profile_photo_path' => 'https://cdn.wartil.test/avatars/fatima.png',
+            'birth_date' => '1998-01-15',
+            'reading_level' => 'متوسط',
+        ]);
+
+        $session = RecitationSession::create([
+            'title' => 'مقرأة التحقق من بيانات الطلاب',
+            'teacher_id' => $teacher->id,
+            'created_by' => $admin->id,
+            'channel_name' => 'recitation_identity_001',
+            'start_at' => now()->subMinutes(15),
+            'end_at' => now()->addMinutes(45),
+            'duration_minutes' => 60,
+            'max_participants' => 25,
+            'status' => 'live',
+            'is_recorded' => false,
+        ]);
+
+        $activeAttendance = Session_student::create([
+            'recitation_session_id' => $session->id,
+            'user_id' => $activeUser->id,
+            'joined_at' => now()->subMinutes(12),
+            'left_at' => null,
+        ]);
+
+        $leftAttendance = Session_student::create([
+            'recitation_session_id' => $session->id,
+            'user_id' => $leftUser->id,
+            'joined_at' => now()->subMinutes(14),
+            'left_at' => now()->subMinutes(4),
+        ]);
+
+        // Soft-delete both left student profile and user to verify soft-deleted student details still resolve cleanly
+        $leftProfile->delete();
+        $leftUser->delete();
+
+        Sanctum::actingAs($teacherUser);
+
+        // 1. GET /api/teacher/sessions/{id}/attendance: all existing keys + additive identity/photo/profile keys
+        $attendanceRes = $this->getJson("/api/teacher/sessions/{$session->id}/attendance");
+        $attendanceRes->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('message', 'تم جلب كشف الحضور بنجاح.')
+            ->assertJsonPath('session_title', 'مقرأة التحقق من بيانات الطلاب')
+            ->assertJsonPath('summary.total_students', 2)
+            ->assertJsonPath('summary.active_now', 1);
+
+        $rows = collect($attendanceRes->json('data'))->keyBy('id');
+
+        $activeRow = $rows[$activeAttendance->id];
+        // Existing contract keys preserved with exact types
+        $this->assertSame($activeAttendance->id, $activeRow['id']);
+        $this->assertSame('عبدالله محمد', $activeRow['student_name']);
+        $this->assertSame('abdullah@wartil.test', $activeRow['student_email']);
+        $this->assertSame('متصل حالياً', $activeRow['left_at']);
+        $this->assertEquals(12, $activeRow['duration_minutes']);
+        $this->assertTrue($activeRow['is_present']);
+        // Additive keys
+        $this->assertSame($activeUser->id, $activeRow['user_id']);
+        $this->assertSame($activeUser->id, $activeRow['uid']);
+        $this->assertStringContainsString('/storage/students/photos/abdullah.jpg', (string) $activeRow['student_photo']);
+        $this->assertSame($activeUser->id, $activeRow['student_info']['user_id']);
+        $this->assertSame($activeProfile->id, $activeRow['student_info']['student_id']);
+        $this->assertSame('عبدالله محمد', $activeRow['student_info']['name']);
+        $this->assertSame('abdullah@wartil.test', $activeRow['student_info']['email']);
+        $this->assertSame('+201001234567', $activeRow['student_info']['phone']);
+        $this->assertSame($activeRow['student_photo'], $activeRow['student_info']['photo']);
+        $this->assertSame('male', $activeRow['student_info']['gender']);
+        $this->assertSame(26, $activeRow['student_info']['age']);
+        $this->assertSame('مصر', $activeRow['student_info']['country']);
+        $this->assertSame('EG', $activeRow['student_info']['country_code']);
+        $this->assertSame('بكالوريوس هندسة', $activeRow['student_info']['qualification']);
+        $this->assertSame('مهندس', $activeRow['student_info']['professional_status']);
+        $this->assertSame('متقدم', $activeRow['student_info']['reading_level']);
+        $this->assertSame('مسار الحفظ', $activeRow['student_info']['reading_track']);
+        $this->assertSame('10 أجزاء', $activeRow['student_info']['memorized_amount']);
+        $this->assertSame('arabic', $activeRow['student_info']['preferred_teacher_language']);
+        $this->assertSame('خطة الحفظ السريع', $activeRow['student_info']['plan_name']);
+        $this->assertSame('حفص عن عاصم', $activeRow['student_info']['reading_type']);
+
+        // Soft-deleted student still resolves external HTTPS photo, country & details safely
+        $leftRow = $rows[$leftAttendance->id];
+        $this->assertSame($leftUser->id, $leftRow['user_id']);
+        $this->assertSame($leftUser->id, $leftRow['uid']);
+        $this->assertSame('فاطمة علي', $leftRow['student_name']);
+        $this->assertSame('https://cdn.wartil.test/avatars/fatima.png', $leftRow['student_photo']);
+        $this->assertSame('السعودية', $leftRow['student_info']['country']);
+        $this->assertSame('SA', $leftRow['student_info']['country_code']);
+        $this->assertFalse($leftRow['is_present']);
+
+        // Confirm zero sensitive fields leaked anywhere in attendance JSON
+        $rawAttendanceJson = $attendanceRes->getContent();
+        $this->assertStringNotContainsString('"password"', $rawAttendanceJson);
+        $this->assertStringNotContainsString('"remember_token"', $rawAttendanceJson);
+
+        // 2. POST /api/teacher/sessions/{id}/start (teacher rejoin): existing keys intact + additive active attendees only
+        $startRes = $this->postJson("/api/teacher/sessions/{$session->id}/start");
+        $startRes->assertStatus(200)
+            ->assertJsonStructure([
+                'status',
+                'message',
+                'data' => [
+                    'agora_token',
+                    'channel_name',
+                    'app_id',
+                    'uid',
+                    'role',
+                    'is_recording',
+                    'attendees',
+                ],
+            ])
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.channel_name', 'recitation_identity_001')
+            ->assertJsonPath('data.uid', $teacherUser->id)
+            ->assertJsonPath('data.role', 'host')
+            ->assertJsonPath('data.is_recording', false)
+            ->assertJsonCount(1, 'data.attendees')
+            ->assertJsonPath('data.attendees.0.uid', $activeUser->id)
+            ->assertJsonPath('data.attendees.0.user_id', $activeUser->id)
+            ->assertJsonPath('data.attendees.0.student_name', 'عبدالله محمد')
+            ->assertJsonPath('data.attendees.0.student_info.country_code', 'EG');
+
+        $rawStartJson = $startRes->getContent();
+        $this->assertStringNotContainsString('"password"', $rawStartJson);
+        $this->assertStringNotContainsString('"remember_token"', $rawStartJson);
     }
 }

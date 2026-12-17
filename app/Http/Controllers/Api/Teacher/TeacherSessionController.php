@@ -177,6 +177,7 @@ class TeacherSessionController extends Controller
             }
 
             $session->refresh();
+            $activeAttendees = $this->loadSessionAttendees((int) $session->id, true);
 
             return response()->json([
                 'status' => true,
@@ -188,6 +189,7 @@ class TeacherSessionController extends Controller
                     'uid' => (int) $userId,
                     'role' => 'host',
                     'is_recording' => ! empty($session->agora_sid),
+                    'attendees' => $activeAttendees,
                 ],
             ]);
         } catch (\Throwable $e) {
@@ -525,31 +527,7 @@ class TeacherSessionController extends Controller
                 ], 403);
             }
 
-            $attendees = Session_student::with([
-                'student' => fn ($query) => $query->withTrashed()->select('id', 'name', 'email'),
-            ])
-                ->where('recitation_session_id', $sessionId)
-                ->get()
-                ->map(function ($record) {
-                    $joined = $record->joined_at;
-                    $left = $record->left_at ?? now();
-
-                    $duration = $joined
-                        ? max(0, $joined->diffInSeconds($left, false))
-                        : 0;
-
-                    return [
-                        'id' => $record->id,
-                        'student_name' => optional($record->student)->name ?? 'N/A',
-                        'student_email' => optional($record->student)->email ?? null,
-                        'joined_at' => $joined?->format('H:i:s'),
-                        'left_at' => $record->left_at
-                            ? $record->left_at->format('H:i:s')
-                            : 'متصل حالياً',
-                        'duration_minutes' => round($duration / 60, 2),
-                        'is_present' => is_null($record->left_at),
-                    ];
-                });
+            $attendees = $this->loadSessionAttendees((int) $session->id, false);
 
             return response()->json([
                 'status' => true,
@@ -763,6 +741,86 @@ class TeacherSessionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    private function loadSessionAttendees(int $sessionId, bool $onlyActive = false)
+    {
+        return Session_student::with([
+            'student' => fn ($query) => $query
+                ->withTrashed()
+                ->select('id', 'name', 'email')
+                ->with([
+                    'studentProfile' => fn ($profileQuery) => $profileQuery
+                        ->withTrashed()
+                        ->with('country:id,name,code'),
+                ]),
+        ])
+            ->where('recitation_session_id', $sessionId)
+            ->when($onlyActive, fn ($query) => $query->whereNull('left_at'))
+            ->get()
+            ->map(fn (Session_student $record) => $this->formatAttendee($record))
+            ->values();
+    }
+
+    private function formatAttendee(Session_student $record): array
+    {
+        $joined = $record->joined_at;
+        $left = $record->left_at ?? now();
+
+        $duration = $joined
+            ? max(0, $joined->diffInSeconds($left, false))
+            : 0;
+
+        $studentUser = $record->student;
+        $studentProfile = $studentUser?->studentProfile;
+        $country = $studentProfile?->country;
+        $studentPhoto = $this->formatStudentPhotoUrl($studentProfile?->profile_photo_path);
+
+        return [
+            'id' => $record->id,
+            'user_id' => (int) $record->user_id,
+            'uid' => (int) $record->user_id,
+            'student_name' => $studentUser?->name ?? 'N/A',
+            'student_email' => $studentUser?->email ?? null,
+            'student_photo' => $studentPhoto,
+            'student_info' => [
+                'user_id' => (int) $record->user_id,
+                'student_id' => $studentProfile ? (int) $studentProfile->id : null,
+                'name' => $studentUser?->name ?? 'N/A',
+                'email' => $studentUser?->email ?? null,
+                'phone' => $studentProfile?->phone ?? null,
+                'photo' => $studentPhoto,
+                'gender' => $studentProfile?->gender ?? null,
+                'age' => $studentProfile?->age ?? null,
+                'country' => $country?->name ?? null,
+                'country_code' => $country?->code ?? null,
+                'qualification' => $studentProfile?->qualification ?? null,
+                'professional_status' => $studentProfile?->professional_status ?? null,
+                'reading_level' => $studentProfile?->reading_level ?? null,
+                'reading_track' => $studentProfile?->reading_track ?? null,
+                'memorized_amount' => $studentProfile?->memorized_amount ?? null,
+                'preferred_teacher_language' => $studentProfile?->preferred_teacher_language ?? null,
+                'plan_name' => $studentProfile?->plan_name ?? null,
+                'reading_type' => $studentProfile?->reading_type ?? null,
+            ],
+            'joined_at' => $joined?->format('H:i:s'),
+            'left_at' => $record->left_at
+                ? $record->left_at->format('H:i:s')
+                : 'متصل حالياً',
+            'duration_minutes' => round($duration / 60, 2),
+            'is_present' => is_null($record->left_at),
+        ];
+    }
+
+    private function formatStudentPhotoUrl(?string $photoPath): ?string
+    {
+        if (! $photoPath) {
+            return null;
+        }
+
+        return filter_var($photoPath, FILTER_VALIDATE_URL)
+            ? $photoPath
+            : asset('storage/'.ltrim($photoPath, '/'));
     }
 
     private function generateValidChannelName(int $sessionId): string
