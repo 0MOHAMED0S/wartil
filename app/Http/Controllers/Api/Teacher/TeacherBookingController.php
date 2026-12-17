@@ -77,6 +77,10 @@ class TeacherBookingController extends Controller
                 || optional($callSession)->status === 'ended'
                 || in_array(optional($booking)->status, ['cancelled', 'missed'], true);
 
+            $displayStatus = (! $isPast && optional($booking)->status === 'completed')
+                ? 'ongoing'
+                : optional($booking)->status;
+
             $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
                 && $now->lessThanOrEqualTo($slotEndDateTime);
 
@@ -86,7 +90,7 @@ class TeacherBookingController extends Controller
                 'date' => $soonestSlot->date,
                 'start_time' => $soonestSlot->start_time,
                 'end_time' => $soonestSlot->end_time,
-                'status' => optional($booking)->status,
+                'status' => $displayStatus,
                 'is_past' => $isPast,
                 'student' => [
                     'id' => optional($student)->id,
@@ -170,6 +174,10 @@ class TeacherBookingController extends Controller
                     || optional($callSession)->status === 'ended'
                     || in_array($booking->status, ['cancelled', 'missed'], true);
 
+                $displayStatus = (! $isPast && $booking->status === 'completed')
+                    ? 'ongoing'
+                    : $booking->status;
+
                 // هل يمكن للمعلم بدء الجلسة الآن؟ (5 دقائق قبل الموعد)
                 $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
                     && $now->lessThanOrEqualTo($slotEndDateTime);
@@ -182,7 +190,7 @@ class TeacherBookingController extends Controller
                     'date' => $slot->date,
                     'start_time' => $slot->start_time,
                     'end_time' => $slot->end_time,
-                    'status' => $booking->status,
+                    'status' => $displayStatus,
                     'is_past' => $isPast,
                     'is_reported' => $isReported,
                     'student' => [

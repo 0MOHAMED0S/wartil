@@ -60,11 +60,14 @@ class StudentBookingController extends Controller
                 $isPast = $slotEndDateTime->isPast()
                     || in_array($booking->status, ['cancelled', 'missed'], true)
                     || optional($callSession)->status === 'ended';
+                $displayStatus = (! $isPast && $booking->status === 'completed')
+                    ? 'ongoing'
+                    : $booking->status;
                 $recordingUrl = $booking->recording_url ?: optional($callSession)->recording_url;
 
                 return [
                     'booking_id' => $booking->id,
-                    'status' => $booking->status,
+                    'status' => $displayStatus,
                     'slot_details' => [
                         'id' => $slot->id,
                         'date' => $slot->date,

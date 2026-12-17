@@ -1424,9 +1424,26 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
         $this->assertSame(1, $startCount);
         $this->assertSame(1, $stopCount);
 
-        // 19:16 (inside 19:15-19:45 window, even though status='completed'):
-        // Student still sees booking as joinable and CAN re-enter with 200 (NOT 400!)
+        // 19:16 (inside 19:15-19:45 window, while DB status is STILL 'completed'):
+        // Teacher & Student endpoints MUST report display status 'ongoing' (not 'completed') with is_past=false
         $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:16:00"));
+        $this->assertSame('completed', $booking->fresh()->status);
+
+        Sanctum::actingAs($teacherUser);
+        $this->getJson('/api/teacher/soon')
+            ->assertStatus(200)
+            ->assertJsonPath('data.booking_id', $booking->id)
+            ->assertJsonPath('data.status', 'ongoing')
+            ->assertJsonPath('data.is_past', false)
+            ->assertJsonPath('data.call_details.can_start', true);
+
+        $this->getJson('/api/teacher/bookings')
+            ->assertStatus(200)
+            ->assertJsonPath('data.upcoming.0.booking_id', $booking->id)
+            ->assertJsonPath('data.upcoming.0.status', 'ongoing')
+            ->assertJsonPath('data.upcoming.0.is_past', false)
+            ->assertJsonPath('data.upcoming.0.call_details.can_start', true);
+
         Sanctum::actingAs($student);
 
         $this->getJson('/api/student/my-bookings/upcoming')
@@ -1437,6 +1454,7 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
         $this->getJson('/api/student/my-bookings')
             ->assertStatus(200)
             ->assertJsonPath('data.upcoming.0.booking_id', $booking->id)
+            ->assertJsonPath('data.upcoming.0.status', 'ongoing')
             ->assertJsonPath('data.upcoming.0.is_past', false);
 
         $studentReenter = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
@@ -1508,6 +1526,7 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(0, 'data.upcoming')
             ->assertJsonPath('data.history.0.booking_id', $booking->id)
+            ->assertJsonPath('data.history.0.status', 'completed')
             ->assertJsonPath('data.history.0.is_past', true);
 
         Sanctum::actingAs($teacherUser);
@@ -1521,6 +1540,7 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(0, 'data.upcoming')
             ->assertJsonPath('data.history.0.booking_id', $booking->id)
+            ->assertJsonPath('data.history.0.status', 'completed')
             ->assertJsonPath('data.history.0.is_past', true)
             ->assertJsonPath('data.history.0.call_details.can_start', false);
     }
