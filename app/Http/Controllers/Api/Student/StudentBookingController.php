@@ -274,7 +274,11 @@ class StudentBookingController extends Controller
                 return response()->json(['status' => false, 'message' => 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.'], 400);
             }
 
-            if ($booking->status === 'completed' && ($slotEndTime === null || $now->greaterThan($slotEndTime))) {
+            if ($slotEndTime && $now->greaterThan($slotEndTime)) {
+                return response()->json(['status' => false, 'message' => 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.'], 400);
+            }
+
+            if ($booking->status === 'completed' && $slotEndTime === null) {
                 return response()->json(['status' => false, 'message' => 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.'], 400);
             }
 

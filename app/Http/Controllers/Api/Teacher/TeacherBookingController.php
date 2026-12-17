@@ -293,7 +293,11 @@ class TeacherBookingController extends Controller
                 return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
             }
 
-            if ($booking->status === 'completed' && ($slotEndTime === null || $now->greaterThan($slotEndTime))) {
+            if ($slotEndTime && $now->greaterThan($slotEndTime)) {
+                return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
+            }
+
+            if ($booking->status === 'completed' && $slotEndTime === null) {
                 return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
             }
 

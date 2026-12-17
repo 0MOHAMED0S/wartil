@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::command('bookings:complete-expired')->everyMinute()->withoutOverlapping();
 Schedule::command('bookings:check-missed')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('bookings:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('calls:expire-missed')->everyMinute()->withoutOverlapping();
