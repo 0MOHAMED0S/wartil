@@ -8,16 +8,17 @@ use App\Models\WithdrawalRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class TeacherWalletController extends Controller
 {
     /**
-     * 1. جلب تفاصيل محفظة المعلم (الرصيد وآخر 10 طلبات سحب)
+     * 1. جلب تفاصيل محفظة المعلم (الرصيد وآخر 5 طلبات سحب)
      */
     public function getWallet(Request $request)
     {
         try {
-            $teacher = Teacher::where('user_id', auth()->id())->first();
+            $teacher = Teacher::with('category')->where('user_id', auth()->id())->first();
 
             if (! $teacher) {
                 return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
@@ -30,6 +31,7 @@ class TeacherWalletController extends Controller
             // جلب آخر 5 طلبات للعرض السريع في المحفظة
             $recentWithdrawals = WithdrawalRequest::where('teacher_id', $teacher->id)
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
                 ->take(5)
                 ->get()
                 ->map(function ($req) {
@@ -49,13 +51,12 @@ class TeacherWalletController extends Controller
                     'wallet' => [
                         'total_minutes' => (int) $totalMinutes,
                         'hourly_rate' => (float) $hourlyRate,
-                        'current_balance' => round($currentBalance, 2),
+                        'current_balance' => round((float) $currentBalance, 2),
                         'currency' => 'EGP',
                     ],
                     'recent_withdrawals' => $recentWithdrawals,
                 ],
             ], 200);
-
         } catch (\Throwable $e) {
             Log::error('Get Teacher Wallet Error: '.$e->getMessage());
 
@@ -75,11 +76,13 @@ class TeacherWalletController extends Controller
                 return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
             }
 
-            // تحديد عدد العناصر في الصفحة، الافتراضي 15
-            $perPage = $request->query('per_page', 15);
+            // تحديد عدد العناصر في الصفحة بأمان (1..100، الافتراضي 15)
+            $requestedPerPage = (int) $request->query('per_page', 15);
+            $perPage = $requestedPerPage > 0 ? min(100, $requestedPerPage) : 15;
 
             $requests = WithdrawalRequest::where('teacher_id', $teacher->id)
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
                 ->paginate($perPage);
 
             // تنسيق البيانات
@@ -99,7 +102,6 @@ class TeacherWalletController extends Controller
                 'message' => 'تم جلب سجل السحوبات بنجاح.',
                 'data' => $requests,
             ], 200);
-
         } catch (\Throwable $e) {
             Log::error('Get All Withdrawals Error: '.$e->getMessage());
 
@@ -125,86 +127,118 @@ class TeacherWalletController extends Controller
         ]);
 
         $teacherUser = auth()->user();
-        $teacher = \App\Models\Teacher::where('user_id', $teacherUser->id)->first();
+        $amount = round((float) $validated['amount'], 2);
+        $hasMinutesDeductedColumn = Schema::hasColumn('withdrawal_requests', 'minutes_deducted');
 
-        if (! $teacher) {
-            return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
-        }
-
-        $totalMinutes = $teacher->minutes ?? 0;
-        $hourlyRate = $teacher->category ? $teacher->category->egypt_rate : ($teacher->salary ?? 0);
-        $currentBalance = $teacher->balance ?? 0;
-
-        if (round($currentBalance, 2) < $validated['amount']) {
-            return response()->json([
-                'status' => false,
-                'message' => 'رصيدك الحالي لا يكفي لإتمام عملية السحب.',
-                'current_balance' => round($currentBalance, 2),
-            ], 400);
-        }
-
-        \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            // 1. خصم الرصيد المالي
-            $teacher->decrement('balance', $validated['amount']);
+            $outcome = DB::transaction(function () use ($teacherUser, $validated, $amount, $hasMinutesDeductedColumn) {
+                $teacher = Teacher::with('category')
+                    ->where('user_id', $teacherUser->id)
+                    ->lockForUpdate()
+                    ->first();
 
-            // 2. حساب عدد الدقائق التي يساويها المبلغ بناءً على الأجر بالساعة
-            $hourlyRate = $teacher->category ? $teacher->category->egypt_rate : ($teacher->salary ?? 0);
-            $minutesToDeduct = 0;
-            if ($hourlyRate > 0) {
-                // التحويل من مبلغ إلى دقائق (المبلغ ÷ الأجر بالساعة) × 60 دقيقة
-                $minutesToDeduct = (int) round(($validated['amount'] / $hourlyRate) * 60);
-                // لا تسمح بخصم دقائق سلبية أو أكثر من الدقائق المتوفرة
-                $availableMinutes = $teacher->minutes ?? 0;
-                if ($minutesToDeduct > $availableMinutes) {
-                    $minutesToDeduct = $availableMinutes;
+                if (! $teacher) {
+                    return ['outcome' => 'not_found'];
                 }
-                $teacher->decrement('minutes', $minutesToDeduct);
+
+                $currentBalance = round((float) ($teacher->balance ?? 0), 2);
+
+                if ($currentBalance < $amount) {
+                    return [
+                        'outcome' => 'insufficient',
+                        'current_balance' => $currentBalance,
+                    ];
+                }
+
+                // 1. خصم الرصيد المالي بدقة عشرية
+                $remainingBalance = round(max(0.0, $currentBalance - $amount), 2);
+
+                // 2. حساب عدد الدقائق التي يساويها المبلغ بناءً على الأجر بالساعة
+                $hourlyRate = $teacher->category ? (float) $teacher->category->egypt_rate : (float) ($teacher->salary ?? 0);
+                $availableMinutes = max(0, (int) ($teacher->minutes ?? 0));
+                $minutesToDeduct = 0;
+
+                if ($hourlyRate > 0) {
+                    $minutesToDeduct = (int) round(($amount / $hourlyRate) * 60);
+                    if ($minutesToDeduct > $availableMinutes) {
+                        $minutesToDeduct = $availableMinutes;
+                    }
+                }
+
+                $teacher->update([
+                    'balance' => $remainingBalance,
+                    'minutes' => max(0, $availableMinutes - $minutesToDeduct),
+                ]);
+
+                // 3. إنشاء سجل طلب السحب
+                $createData = [
+                    'teacher_id' => $teacher->id,
+                    'amount' => $amount,
+                    'account_number' => $validated['account_number'],
+                    'notes' => $validated['notes'] ?? null,
+                    'status' => 'pending',
+                ];
+
+                if ($hasMinutesDeductedColumn) {
+                    $createData['minutes_deducted'] = $minutesToDeduct;
+                }
+
+                $withdrawal = WithdrawalRequest::create($createData);
+
+                return [
+                    'outcome' => 'created',
+                    'withdrawal' => $withdrawal,
+                    'remaining_balance' => $remainingBalance,
+                ];
+            });
+
+            if ($outcome['outcome'] === 'not_found') {
+                return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
             }
 
-            // 3. إنشاء سجل طلب السحب
-            $withdrawal = \App\Models\WithdrawalRequest::create([
-                'teacher_id' => $teacher->id,
-                'amount' => $validated['amount'],
-                'account_number' => $validated['account_number'],
-                'notes' => $validated['notes'] ?? null,
-                'status' => 'pending',
-            ]);
+            if ($outcome['outcome'] === 'insufficient') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'رصيدك الحالي لا يكفي لإتمام عملية السحب.',
+                    'current_balance' => round((float) $outcome['current_balance'], 2),
+                ], 400);
+            }
 
-            \Illuminate\Support\Facades\DB::commit();
+            /** @var WithdrawalRequest $withdrawal */
+            $withdrawal = $outcome['withdrawal'];
+            $remainingBalance = $outcome['remaining_balance'];
 
             // ==========================================
-            // 🔔 إرسال إشعار لحظي للإدارة بطلب السحب
+            // 🔔 إرسال إشعار لحظي للإدارة بطلب السحب (معزول ضد الأخطاء)
             // ==========================================
-            try {
-                $admins = \App\Models\User::where('role', 'admin')->get();
-                if ($admins->count() > 0) {
-                    $notificationData = [
-                        'withdrawal_id' => $withdrawal->id,
-                        'teacher_name' => $teacherUser->name,
-                        'amount' => $withdrawal->amount,
-                        'account' => $withdrawal->account_number,
-                    ];
+            $admins = \App\Models\User::where('role', 'admin')->get();
+            if ($admins->count() > 0) {
+                $notificationData = [
+                    'withdrawal_id' => $withdrawal->id,
+                    'teacher_name' => $teacherUser->name,
+                    'amount' => $withdrawal->amount,
+                    'account' => $withdrawal->account_number,
+                ];
 
-                    // 1. الداتابيز
+                try {
                     \Illuminate\Support\Facades\Notification::send($admins, new \App\Notifications\DynamicNotification(
                         'طلب سحب أرباح جديد 💸',
                         "طلب المعلم {$teacherUser->name} سحب مبلغ {$withdrawal->amount} جنيه.",
                         'new_withdrawal',
                         $notificationData
                     ));
+                } catch (\Throwable $e) {
+                    Log::warning('Admin Withdrawal Notification Error: '.$e->getMessage());
+                }
 
-                    // 2. Pusher
+                try {
                     foreach ($admins as $admin) {
                         broadcast(new \App\Events\WithdrawalRequested($admin->id, $notificationData));
                     }
+                } catch (\Throwable $e) {
+                    Log::warning('Admin Withdrawal Broadcast Error: '.$e->getMessage());
                 }
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('Admin Withdrawal Notification Error: '.$e->getMessage());
             }
-            // ==========================================
-
-            $remainingBalance = $teacher->fresh()->balance ?? 0;
 
             return response()->json([
                 'status' => true,
@@ -212,14 +246,12 @@ class TeacherWalletController extends Controller
                 'data' => [
                     'request_id' => $withdrawal->id,
                     'withdrawn_amount' => $withdrawal->amount,
-                    'remaining_balance' => round($remainingBalance, 2),
+                    'remaining_balance' => round((float) $remainingBalance, 2),
                     'currency' => 'EGP',
                 ],
             ], 201);
-
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error('Withdrawal Request Error: '.$e->getMessage());
+            Log::error('Withdrawal Request Error: '.$e->getMessage());
 
             return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء معالجة الطلب: '.$e->getMessage()], 500);
         }
@@ -228,77 +260,110 @@ class TeacherWalletController extends Controller
     public function cancelRequest($id)
     {
         $teacherUser = auth()->user();
-        $teacher = \App\Models\Teacher::where('user_id', $teacherUser->id)->first();
 
-        if (! $teacher) {
-            return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
-        }
-
-        $withdrawal = \App\Models\WithdrawalRequest::where('id', $id)
-            ->where('teacher_id', $teacher->id)
-            ->first();
-
-        if (! $withdrawal) {
-            return response()->json(['status' => false, 'message' => 'الطلب غير موجود أو لا تملك صلاحية الوصول إليه.'], 404);
-        }
-
-        if ($withdrawal->status !== 'pending') {
-            return response()->json(['status' => false, 'message' => 'لا يمكن إلغاء الطلب لأن حالته الحالية: '.$withdrawal->status], 400);
-        }
-
-        \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            $withdrawnAmount = $withdrawal->amount; // حفظ القيمة قبل الحذف للإشعار
+            $outcome = DB::transaction(function () use ($teacherUser, $id) {
+                $teacher = Teacher::with('category')
+                    ->where('user_id', $teacherUser->id)
+                    ->lockForUpdate()
+                    ->first();
 
-            $teacher->increment('balance', $withdrawnAmount);
-            $withdrawal->delete();
+                if (! $teacher) {
+                    return ['outcome' => 'teacher_not_found'];
+                }
 
-            \Illuminate\Support\Facades\DB::commit();
+                $withdrawal = WithdrawalRequest::where('id', $id)
+                    ->where('teacher_id', $teacher->id)
+                    ->lockForUpdate()
+                    ->first();
 
-            // ==========================================
-            // 🔔 إرسال إشعار لحظي للإدارة بإلغاء الطلب
-            // ==========================================
-            try {
-                $admins = \App\Models\User::where('role', 'admin')->get();
-                if ($admins->count() > 0) {
-                    $notificationData = [
-                        'withdrawal_id' => $id,
-                        'teacher_name' => $teacherUser->name,
-                        'amount' => $withdrawnAmount,
+                if (! $withdrawal) {
+                    return ['outcome' => 'withdrawal_not_found'];
+                }
+
+                if ($withdrawal->status !== 'pending') {
+                    return [
+                        'outcome' => 'invalid_status',
+                        'status' => $withdrawal->status,
                     ];
+                }
 
-                    // 1. الداتابيز
+                $withdrawnAmount = round((float) $withdrawal->amount, 2);
+                $minutesToRefund = $withdrawal->resolveMinutesToRefund($teacher);
+
+                $newBalance = round((float) ($teacher->balance ?? 0) + $withdrawnAmount, 2);
+                $newMinutes = max(0, (int) ($teacher->minutes ?? 0)) + $minutesToRefund;
+
+                $teacher->update([
+                    'balance' => $newBalance,
+                    'minutes' => $newMinutes,
+                ]);
+
+                $withdrawal->delete();
+
+                return [
+                    'outcome' => 'cancelled',
+                    'withdrawn_amount' => $withdrawnAmount,
+                    'new_balance' => $newBalance,
+                ];
+            });
+
+            if ($outcome['outcome'] === 'teacher_not_found') {
+                return response()->json(['status' => false, 'message' => 'بيانات المعلم غير موجودة.'], 404);
+            }
+
+            if ($outcome['outcome'] === 'withdrawal_not_found') {
+                return response()->json(['status' => false, 'message' => 'الطلب غير موجود أو لا تملك صلاحية الوصول إليه.'], 404);
+            }
+
+            if ($outcome['outcome'] === 'invalid_status') {
+                return response()->json(['status' => false, 'message' => 'لا يمكن إلغاء الطلب لأن حالته الحالية: '.$outcome['status']], 400);
+            }
+
+            $withdrawnAmount = $outcome['withdrawn_amount'];
+            $newBalance = $outcome['new_balance'];
+
+            // ==========================================
+            // 🔔 إرسال إشعار لحظي للإدارة بإلغاء الطلب (معزول ضد الأخطاء)
+            // ==========================================
+            $admins = \App\Models\User::where('role', 'admin')->get();
+            if ($admins->count() > 0) {
+                $notificationData = [
+                    'withdrawal_id' => $id,
+                    'teacher_name' => $teacherUser->name,
+                    'amount' => $withdrawnAmount,
+                ];
+
+                try {
                     \Illuminate\Support\Facades\Notification::send($admins, new \App\Notifications\DynamicNotification(
                         'إلغاء طلب سحب 🔄',
                         "قام المعلم {$teacherUser->name} بالتراجع عن طلب السحب بقيمة {$withdrawnAmount} جنيه.",
                         'withdrawal_cancelled',
                         $notificationData
                     ));
+                } catch (\Throwable $e) {
+                    Log::warning('Admin Withdrawal Cancel Notification Error: '.$e->getMessage());
+                }
 
-                    // 2. Pusher
+                try {
                     foreach ($admins as $admin) {
                         broadcast(new \App\Events\WithdrawalCancelled($admin->id, $notificationData));
                     }
+                } catch (\Throwable $e) {
+                    Log::warning('Admin Withdrawal Cancel Broadcast Error: '.$e->getMessage());
                 }
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('Admin Withdrawal Cancel Notification Error: '.$e->getMessage());
             }
-            // ==========================================
-
-            $newBalance = $teacher->fresh()->balance ?? 0;
 
             return response()->json([
                 'status' => true,
                 'message' => 'تم إلغاء الطلب وإرجاع الرصيد إلى محفظتك بنجاح.',
                 'data' => [
-                    'current_balance' => round($newBalance, 2),
+                    'current_balance' => round((float) $newBalance, 2),
                     'currency' => 'EGP',
                 ],
             ], 200);
-
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error('Cancel Withdrawal Error: '.$e->getMessage());
+            Log::error('Cancel Withdrawal Error: '.$e->getMessage());
 
             return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء محاولة إلغاء الطلب.'], 500);
         }
@@ -375,7 +440,7 @@ class TeacherWalletController extends Controller
                     'grand_total_earnings' => round(array_sum(array_column($report, 'total_earnings')), 2),
                 ],
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('Teacher Earnings Report Error: '.$e->getMessage());
 
             return response()->json([
