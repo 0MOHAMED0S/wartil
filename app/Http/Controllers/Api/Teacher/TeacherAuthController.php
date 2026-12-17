@@ -13,6 +13,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Services\GeoIPService;
 use App\Services\PricingEngineService;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -29,7 +30,7 @@ class TeacherAuthController extends Controller
             if (! $user || ! Hash::check($validated['password'], $user->password)) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'بيانات الاعتماد غير صحيحة',
+                    'message' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
                 ], 401);
             }
             if ($user->role !== 'teacher') {
@@ -77,10 +78,31 @@ class TeacherAuthController extends Controller
     {
         try {
             $user = $request->user();
+            if (! $user) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'المستخدم غير مسجل الدخول',
+                ], 401);
+            }
+
             $token = $user->currentAccessToken();
 
             if ($token) {
                 $user->revokeActiveSessionsAndPushTokens();
+
+                $teacherProfile = $user->teacherProfile ?? $user->teacher;
+                if ($teacherProfile && $teacherProfile->is_online) {
+                    $teacherProfile->update(['is_online' => false]);
+
+                    try {
+                        broadcast(new TeacherStatusChanged($teacherProfile->id, false));
+                    } catch (\Throwable $e) {
+                        Log::warning('Pusher Broadcast Error in Teacher Logout: '.$e->getMessage(), [
+                            'teacher_id' => $teacherProfile->id,
+                            'user_id' => $user->id,
+                        ]);
+                    }
+                }
 
                 return response()->json([
                     'status' => true,
@@ -124,7 +146,12 @@ class TeacherAuthController extends Controller
 
             // 1. جلب كود الدولة دائماً (حتى لو لم يكن هناك category)
             $ip = $request->ip();
-            $ipCountryCode = GeoIPService::getCountryCode($ip);
+            try {
+                $ipCountryCode = GeoIPService::getCountryCode($ip);
+            } catch (\Throwable $geoException) {
+                Log::warning('Teacher Profile GeoIP Error: '.$geoException->getMessage());
+                $ipCountryCode = null;
+            }
             $clientCountryCode = $ipCountryCode ? trim(strtoupper($ipCountryCode)) : 'EG';
 
             // 2. تحديد المنطقة (Region)
@@ -181,6 +208,8 @@ class TeacherAuthController extends Controller
                 ],
             ], 200);
         } catch (\Throwable $e) {
+            Log::error('Teacher Profile Error: '.$e->getMessage());
+
             return response()->json([
                 'status' => false,
                 'message' => 'حدث خطأ أثناء جلب البيانات.',
@@ -206,7 +235,7 @@ class TeacherAuthController extends Controller
             ]);
             try {
                 broadcast(new TeacherStatusChanged($profile->id, (bool) $newStatus));
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 Log::error('Pusher Broadcast Error in Status Toggle: '.$e->getMessage());
             }
 
@@ -233,7 +262,7 @@ class TeacherAuthController extends Controller
     public function updateProfile(UpdateTeacherProfileRequest $request)
     {
         $user = $request->user();
-        $teacher = $user->teacher;
+        $teacher = $user ? ($user->teacherProfile ?? $user->teacher) : null;
 
         if (! $teacher || ! $teacher->application) {
             return response()->json([
@@ -242,7 +271,20 @@ class TeacherAuthController extends Controller
             ], 404);
         }
 
-        $application = $teacher->application;
+        $teacher->refresh();
+        $application = $teacher->application()->first();
+
+        if (! $application) {
+            return response()->json([
+                'status' => false,
+                'message' => 'بيانات المعلم غير موجودة.',
+            ], 404);
+        }
+
+        $oldPhotoPath = $teacher->getRawOriginal('profile_photo_path');
+        $oldCvPath = $application->getRawOriginal('cv_pdf_path');
+        $newPhotoPath = null;
+        $newCvPath = null;
 
         DB::beginTransaction();
 
@@ -250,22 +292,20 @@ class TeacherAuthController extends Controller
             if ($request->filled('name')) {
                 $user->update(['name' => $request->name]);
             }
-            $photoPath = $teacher->profile_photo_path;
+
+            $photoPath = $oldPhotoPath;
             if ($request->hasFile('profile_photo_path')) {
-                if ($photoPath) {
-                    Storage::disk('public')->delete($photoPath);
-                }
-                $photoPath = $request->file('profile_photo_path')->store('teachers/photos', 'public');
+                $newPhotoPath = $request->file('profile_photo_path')->store('teachers/photos', 'public');
+                $photoPath = $newPhotoPath;
                 $teacher->update(['profile_photo_path' => $photoPath]);
             }
 
-            $cvPath = $application->cv_pdf_path;
+            $cvPath = $oldCvPath;
             if ($request->hasFile('cv_pdf_path')) {
-                if ($cvPath) {
-                    Storage::disk('public')->delete($cvPath);
-                }
-                $cvPath = $request->file('cv_pdf_path')->store('teachers/cvs', 'public');
+                $newCvPath = $request->file('cv_pdf_path')->store('teachers/cvs', 'public');
+                $cvPath = $newCvPath;
             }
+
             $applicationData = $request->only([
                 'phone',
                 'residence_location',
@@ -283,10 +323,35 @@ class TeacherAuthController extends Controller
             if ($request->has('languages')) {
                 $applicationData['languages'] = $request->languages;
             }
-            $applicationData['profile_photo_path'] = $photoPath;
-            $applicationData['cv_pdf_path'] = $cvPath;
-            $application->update($applicationData);
+            if ($newPhotoPath !== null) {
+                $applicationData['profile_photo_path'] = $photoPath;
+            }
+            if ($newCvPath !== null) {
+                $applicationData['cv_pdf_path'] = $cvPath;
+            }
+
+            if ($applicationData !== []) {
+                $application->update($applicationData);
+            }
+
             DB::commit();
+
+            // Delete old files ONLY after DB commit succeeds
+            if ($newPhotoPath !== null && $oldPhotoPath && ! filter_var($oldPhotoPath, FILTER_VALIDATE_URL)) {
+                try {
+                    Storage::disk('public')->delete($oldPhotoPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to delete old teacher photo: '.$cleanupException->getMessage());
+                }
+            }
+
+            if ($newCvPath !== null && $oldCvPath && ! filter_var($oldCvPath, FILTER_VALIDATE_URL)) {
+                try {
+                    Storage::disk('public')->delete($oldCvPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to delete old teacher CV: '.$cleanupException->getMessage());
+                }
+            }
 
             return response()->json([
                 'status' => true,
@@ -294,11 +359,31 @@ class TeacherAuthController extends Controller
                 'data' => [
                     'user' => $user->fresh(),
                     'teacher' => $teacher->fresh()->load('application'),
-                    'photo_url' => $photoPath ? asset('storage/'.$photoPath) : null,
+                    'photo_url' => $photoPath
+                        ? (filter_var($photoPath, FILTER_VALIDATE_URL) ? $photoPath : asset('storage/'.$photoPath))
+                        : null,
                 ],
             ], 200);
         } catch (\Throwable $e) {
             DB::rollBack();
+
+            // Remove newly uploaded files on failure so no orphaned files remain and old files stay intact
+            if ($newPhotoPath !== null) {
+                try {
+                    Storage::disk('public')->delete($newPhotoPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to clean up uploaded teacher photo after rollback: '.$cleanupException->getMessage());
+                }
+            }
+
+            if ($newCvPath !== null) {
+                try {
+                    Storage::disk('public')->delete($newCvPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to clean up uploaded teacher CV after rollback: '.$cleanupException->getMessage());
+                }
+            }
+
             Log::error('Teacher Profile Update Error: '.$e->getMessage());
 
             return response()->json([
@@ -399,7 +484,10 @@ class TeacherAuthController extends Controller
 
         if ($legacyMinutesByUserId !== []) {
             $pricingEngine = app(PricingEngineService::class);
-            $students = Student::withTrashed()
+            $studentQuery = in_array(SoftDeletes::class, class_uses_recursive(Student::class), true)
+                ? Student::withTrashed()
+                : Student::query();
+            $students = $studentQuery
                 ->with('country')
                 ->whereIn('user_id', array_keys($legacyMinutesByUserId))
                 ->get()

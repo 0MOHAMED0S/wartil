@@ -681,7 +681,7 @@ class SingleDeviceAuthAndVoipTest extends TestCase
         ])
             ->assertStatus(401)
             ->assertJsonPath('status', false)
-            ->assertJsonPath('message', 'بيانات الاعتماد غير صحيحة');
+            ->assertJsonPath('message', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
 
         Event::assertNotDispatched(TeacherSessionTerminated::class);
     }
