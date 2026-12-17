@@ -349,7 +349,7 @@ class RecitationSessionFullLifecycleTest extends TestCase
         $recordedSession = RecitationSession::where('title', 'مقرأة سورة البقرة')->firstOrFail();
         $this->assertSame(90, $recordedSession->duration_minutes);
         $this->assertSame('scheduled', $recordedSession->status);
-        $this->assertTrue($recordedSession->is_recorded);
+        $this->assertSame(1, $recordedSession->is_recorded);
         $this->assertSame($admin->id, (int) $recordedSession->created_by);
         $this->assertTrue(AgoraService::isValidChannelName($recordedSession->channel_name));
         $this->assertStringStartsWith('recitation_', $recordedSession->channel_name);
@@ -368,7 +368,7 @@ class RecitationSessionFullLifecycleTest extends TestCase
             ->assertSessionHas('success');
 
         $unrecordedSession = RecitationSession::where('title', 'جلسة بدون تسجيل')->firstOrFail();
-        $this->assertFalse($unrecordedSession->is_recorded);
+        $this->assertSame(0, $unrecordedSession->is_recorded);
         $this->assertSame(45, $unrecordedSession->duration_minutes);
 
         // Update scheduled session recalculates duration & updates is_recorded
@@ -389,7 +389,7 @@ class RecitationSessionFullLifecycleTest extends TestCase
         $this->assertSame($teacher2->id, (int) $recordedSession->teacher_id);
         $this->assertSame(120, $recordedSession->duration_minutes);
         $this->assertSame(30, $recordedSession->max_participants);
-        $this->assertFalse($recordedSession->is_recorded);
+        $this->assertSame(0, $recordedSession->is_recorded);
 
         // Live session protection: cannot reassign teacher or delete while live
         $recordedSession->update(['status' => 'live']);
@@ -504,10 +504,17 @@ class RecitationSessionFullLifecycleTest extends TestCase
         $this->getJson('/api/teacher/sessions/my-sessions')->assertStatus(404);
 
         Sanctum::actingAs($teacherUser);
-        $this->getJson('/api/teacher/sessions/my-sessions')
-            ->assertStatus(200)
+        $mySessionsRes = $this->getJson('/api/teacher/sessions/my-sessions');
+        $mySessionsRes->assertStatus(200)
             ->assertJsonPath('status', true)
             ->assertJsonCount(4, 'data.data');
+
+        // Flutter contract check: is_recorded and is_teacher_joined MUST serialize as int (0/1), never bool
+        $mySessionsById = collect($mySessionsRes->json('data.data'))->keyBy('id');
+        $this->assertSame(1, $mySessionsById[$recordedSession->id]['is_recorded']);
+        $this->assertSame(0, $mySessionsById[$recordedSession->id]['is_teacher_joined']);
+        $this->assertSame(0, $mySessionsById[$unrecordedSession->id]['is_recorded']);
+        $this->assertSame(0, $mySessionsById[$unrecordedSession->id]['is_teacher_joined']);
 
         // Wrong teacher gets 403; soft-deleted teacher gets 403 (never 500); ended session gets 400
         Sanctum::actingAs($otherTeacherUser);
@@ -552,7 +559,13 @@ class RecitationSessionFullLifecycleTest extends TestCase
 
         $recordedSession->refresh();
         $this->assertSame('live', $recordedSession->status);
+        $this->assertSame(1, $recordedSession->is_teacher_joined);
         $this->assertNotNull($recordedSession->actual_started_at);
+
+        // Verify live session still serializes is_recorded=1 & is_teacher_joined=1 as int (not bool) in /my-sessions
+        $liveListById = collect($this->getJson('/api/teacher/sessions/my-sessions')->json('data.data'))->keyBy('id');
+        $this->assertSame(1, $liveListById[$recordedSession->id]['is_recorded']);
+        $this->assertSame(1, $liveListById[$recordedSession->id]['is_teacher_joined']);
         $originalStartedAt = $recordedSession->actual_started_at->toDateTimeString();
         $this->assertSame($longResourceId, $recordedSession->agora_resource_id);
         $this->assertSame($expectedSid, $recordedSession->agora_sid);

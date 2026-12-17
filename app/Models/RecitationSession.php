@@ -29,8 +29,8 @@ class RecitationSession extends Model
         'start_at' => 'datetime',
         'end_at' => 'datetime',
         'actual_started_at' => 'datetime',
-        'is_recorded' => 'boolean',
-        'is_teacher_joined' => 'boolean',
+        'is_recorded' => 'integer',
+        'is_teacher_joined' => 'integer',
         'duration_minutes' => 'integer',
         'max_participants' => 'integer',
     ];
