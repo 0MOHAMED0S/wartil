@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\Teacher;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\DeleteDaySlotsRequest;
 use App\Http\Requests\Teacher\SetAvailabilityRequest;
-use App\Models\CallSession;
 use App\Models\SlotBooking;
 use App\Models\TeacherSlot;
 use App\Models\UserPackage;
@@ -21,17 +20,17 @@ class TeacherSlotController extends Controller
         // التحقق يتم تلقائياً قبل دخول الدالة
         $teacher = $request->user()->teacherProfile;
 
-        if (!$teacher) {
+        if (! $teacher) {
             return response()->json([
-                'status'  => false,
-                'message' => 'عذراً، يجب إكمال ملف المعلم أولاً.'
+                'status' => false,
+                'message' => 'عذراً، يجب إكمال ملف المعلم أولاً.',
             ], 403);
         }
 
         try {
             $date = $request->date;
-            $startTime = Carbon::parse($date . ' ' . $request->start_time);
-            $endTime   = Carbon::parse($date . ' ' . $request->end_time);
+            $startTime = Carbon::parse($date.' '.$request->start_time);
+            $endTime = Carbon::parse($date.' '.$request->end_time);
             $duration = 30;
 
             return DB::transaction(function () use ($startTime, $endTime, $teacher, $date, $duration) {
@@ -46,15 +45,15 @@ class TeacherSlotController extends Controller
 
                 while ($tempStart->copy()->addMinutes($duration) <= $endTime) {
                     $slotStart = $tempStart->format('H:i:s');
-                    $slotEnd   = $tempStart->copy()->addMinutes($duration)->format('H:i:s');
+                    $slotEnd = $tempStart->copy()->addMinutes($duration)->format('H:i:s');
 
-                    if (!in_array($slotStart, $existingSlots)) {
+                    if (! in_array($slotStart, $existingSlots)) {
                         $slotsToInsert[] = [
                             'teacher_id' => $teacher->id,
-                            'date'       => $date,
+                            'date' => $date,
                             'start_time' => $slotStart,
-                            'end_time'   => $slotEnd,
-                            'is_booked'  => false,
+                            'end_time' => $slotEnd,
+                            'is_booked' => false,
                             'created_at' => now(),
                             'updated_at' => now(),
                         ];
@@ -68,34 +67,36 @@ class TeacherSlotController extends Controller
                 }
 
                 return response()->json([
-                    'status'  => true,
+                    'status' => true,
                     'message' => count($slotsToInsert) > 0
-                        ? "تم إضافة " . count($slotsToInsert) . " حصة بنجاح."
-                        : "المواعيد المختارة موجودة بالفعل مسبقاً.",
-                    'data'    => [
+                        ? 'تم إضافة '.count($slotsToInsert).' حصة بنجاح.'
+                        : 'المواعيد المختارة موجودة بالفعل مسبقاً.',
+                    'data' => [
                         'added_count' => count($slotsToInsert),
-                        'date'        => $date
-                    ]
+                        'date' => $date,
+                    ],
                 ], 201);
             });
         } catch (\Throwable $e) {
-            Log::error('Teacher Availability Error: ' . $e->getMessage());
+            Log::error('Teacher Availability Error: '.$e->getMessage());
+
             return response()->json([
-                'status'  => false,
-                'message' => 'حدث خطأ أثناء معالجة الطلب، يرجى المحاولة لاحقاً.'
+                'status' => false,
+                'message' => 'حدث خطأ أثناء معالجة الطلب، يرجى المحاولة لاحقاً.',
             ], 500);
         }
     }
+
     public function getMySlots(Request $request)
     {
         try {
             $user = $request->user();
             $teacher = $user->teacherProfile;
 
-            if (!$teacher) {
+            if (! $teacher) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'عذراً، لم يتم العثور على ملف تعريف المعلم.'
+                    'message' => 'عذراً، لم يتم العثور على ملف تعريف المعلم.',
                 ], 404);
             }
 
@@ -121,40 +122,48 @@ class TeacherSlotController extends Controller
                 'data' => [
                     'calendar' => $groupedSlots, // المواعيد مجمعة حسب اليوم
                     'pagination' => [
-                        'total'        => $slotsPaginator->total(),
-                        'count'        => $slotsPaginator->count(),
-                        'per_page'     => $slotsPaginator->perPage(),
+                        'total' => $slotsPaginator->total(),
+                        'count' => $slotsPaginator->count(),
+                        'per_page' => $slotsPaginator->perPage(),
                         'current_page' => $slotsPaginator->currentPage(),
-                        'total_pages'  => $slotsPaginator->lastPage(),
+                        'total_pages' => $slotsPaginator->lastPage(),
                         'next_page_url' => $slotsPaginator->nextPageUrl(),
                         'prev_page_url' => $slotsPaginator->previousPageUrl(),
-                    ]
-                ]
+                    ],
+                ],
             ], 200);
         } catch (\Throwable $e) {
-            Log::error('Teacher GetMySlots Error: ' . $e->getMessage());
+            Log::error('Teacher GetMySlots Error: '.$e->getMessage());
 
             return response()->json([
                 'status' => false,
                 'message' => 'حدث خطأ أثناء جلب المواعيد، يرجى المحاولة لاحقاً.',
-                'error' => config('app.debug') ? $e->getMessage() : null
+                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
+
     public function deleteSlot(Request $request, $id)
     {
         try {
             $teacher = $request->user()->teacherProfile;
+
+            if (! $teacher) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'عذراً، لم يتم العثور على ملف المعلم.',
+                ], 404);
+            }
 
             // البحث عن الموعد والتأكد أنه يخص المعلم المسجل دخوله
             $slot = TeacherSlot::where('id', $id)
                 ->where('teacher_id', $teacher->id)
                 ->first();
 
-            if (!$slot) {
+            if (! $slot) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'الموعد غير موجود أو لا تملك صلاحية حذفه.'
+                    'message' => 'الموعد غير موجود أو لا تملك صلاحية حذفه.',
                 ], 404);
             }
 
@@ -162,7 +171,7 @@ class TeacherSlotController extends Controller
             if ($slot->is_booked) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'لا يمكن حذف موعد محجوز بالفعل.'
+                    'message' => 'لا يمكن حذف موعد محجوز بالفعل.',
                 ], 422);
             }
 
@@ -170,25 +179,26 @@ class TeacherSlotController extends Controller
 
             return response()->json([
                 'status' => true,
-                'message' => 'تم حذف الموعد بنجاح.'
+                'message' => 'تم حذف الموعد بنجاح.',
             ], 200);
         } catch (\Throwable $e) {
             return response()->json([
                 'status' => false,
                 'message' => 'حدث خطأ أثناء الحذف.',
-                'error' => config('app.debug') ? $e->getMessage() : null
+                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
+
     public function deleteDaySlots(DeleteDaySlotsRequest $request)
     {
         // 1️⃣ جلب بروفايل المعلم
         $teacher = $request->user()->teacherProfile;
 
-        if (!$teacher) {
+        if (! $teacher) {
             return response()->json([
                 'status' => false,
-                'message' => 'عذراً، لم يتم العثور على ملف المعلم.'
+                'message' => 'عذراً، لم يتم العثور على ملف المعلم.',
             ], 404);
         }
 
@@ -203,7 +213,7 @@ class TeacherSlotController extends Controller
             if ($slotsCount === 0) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'لا توجد مواعيد متاحة (غير محجوزة) للحذف في هذا التاريخ.'
+                    'message' => 'لا توجد مواعيد متاحة (غير محجوزة) للحذف في هذا التاريخ.',
                 ], 404);
             }
 
@@ -215,101 +225,158 @@ class TeacherSlotController extends Controller
                 'message' => "تم حذف $slotsCount موعد بنجاح.",
                 'data' => [
                     'deleted_count' => $slotsCount,
-                    'date' => $request->date
-                ]
+                    'date' => $request->date,
+                ],
             ], 200);
         } catch (\Throwable $e) {
-            Log::error('Bulk Delete Error: ' . $e->getMessage());
+            Log::error('Bulk Delete Error: '.$e->getMessage());
 
             return response()->json([
                 'status' => false,
-                'message' => 'حدث خطأ أثناء محاولة الحذف الجماعي، يرجى المحاولة لاحقاً.'
+                'message' => 'حدث خطأ أثناء محاولة الحذف الجماعي، يرجى المحاولة لاحقاً.',
             ], 500);
         }
     }
+
     public function cancelSlotByTeacher(Request $request)
     {
         $request->validate([
-            'slot_id' => 'required|exists:teacher_slots,id'
+            'slot_id' => 'required|exists:teacher_slots,id',
         ]);
 
         $teacherUser = auth()->user();
         $teacher = $teacherUser->teacher;
 
-        if (!$teacher) {
+        if (! $teacher) {
             return response()->json(['status' => false, 'message' => 'غير مصرح لك.'], 403);
         }
 
         try {
-            $slot = \App\Models\TeacherSlot::where('id', $request->slot_id)
-                ->where('teacher_id', $teacher->id)
-                ->first();
+            $result = DB::transaction(function () use ($request, $teacher) {
+                $slot = TeacherSlot::where('id', $request->slot_id)
+                    ->where('teacher_id', $teacher->id)
+                    ->lockForUpdate()
+                    ->first();
 
-            if (!$slot) {
+                if (! $slot) {
+                    return ['outcome' => 'not_found'];
+                }
+
+                $slotStartDateTime = Carbon::parse($slot->date.' '.$slot->start_time);
+                $now = Carbon::now();
+                $hoursUntilSession = $now->diffInHours($slotStartDateTime, false);
+
+                if ($hoursUntilSession < 12) {
+                    return ['outcome' => 'too_late'];
+                }
+
+                if (! $slot->is_booked) {
+                    return ['outcome' => 'not_booked'];
+                }
+
+                $booking = SlotBooking::where('teacher_slot_id', $slot->id)
+                    ->where('status', 'scheduled')
+                    ->lockForUpdate()
+                    ->first();
+
+                $studentId = null;
+                $refundMinutes = 0;
+
+                if ($booking) {
+                    $studentId = $booking->user_id;
+                    $refundMinutes = (int) ($booking->deducted_minutes ?? 0);
+
+                    if ($refundMinutes > 0) {
+                        $studentUser = \App\Models\User::find($studentId);
+                        $ownerId = $studentUser ? $studentUser->accountOwner()->id : $studentId;
+                        $userIds = array_unique([$studentId, $ownerId]);
+
+                        // 1. Prefer an active, non-expired package
+                        $userPackage = UserPackage::whereIn('user_id', $userIds)
+                            ->whereIn('status', ['active', 'Active'])
+                            ->where(function ($q) use ($now) {
+                                $q->where('expires_at', '>', $now)->orWhereNull('expires_at');
+                            })
+                            ->orderByRaw("CASE WHEN user_id = {$studentId} THEN 1 ELSE 2 END")
+                            ->orderBy('expires_at', 'desc')
+                            ->lockForUpdate()
+                            ->first();
+
+                        if ($userPackage) {
+                            $userPackage->increment('remaining_minutes', $refundMinutes);
+                        } else {
+                            // 2. Otherwise reactivate a non-expired exhausted package (or latest package as fallback)
+                            $exhaustedPackage = UserPackage::whereIn('user_id', $userIds)
+                                ->whereIn('status', ['exhausted', 'Exhausted', 'active', 'Active'])
+                                ->where(function ($q) use ($now) {
+                                    $q->where('expires_at', '>', $now)->orWhereNull('expires_at');
+                                })
+                                ->orderByRaw("CASE WHEN user_id = {$studentId} THEN 1 ELSE 2 END")
+                                ->orderBy('id', 'desc')
+                                ->lockForUpdate()
+                                ->first();
+
+                            if (! $exhaustedPackage) {
+                                $exhaustedPackage = UserPackage::whereIn('user_id', $userIds)
+                                    ->orderByRaw("CASE WHEN user_id = {$studentId} THEN 1 ELSE 2 END")
+                                    ->latest('id')
+                                    ->lockForUpdate()
+                                    ->first();
+                            }
+
+                            if ($exhaustedPackage) {
+                                $exhaustedPackage->update([
+                                    'remaining_minutes' => $exhaustedPackage->remaining_minutes + $refundMinutes,
+                                    'status' => 'active',
+                                ]);
+                            }
+                        }
+                    }
+
+                    $booking->update(['status' => 'cancelled']);
+                }
+
+                $slot->update(['is_booked' => false]);
+
+                return [
+                    'outcome' => 'cancelled',
+                    'slot' => $slot,
+                    'student_id' => $studentId,
+                    'refund_minutes' => $refundMinutes,
+                ];
+            });
+
+            if ($result['outcome'] === 'not_found') {
                 return response()->json(['status' => false, 'message' => 'الموعد غير موجود.'], 404);
             }
 
-            $slotStartDateTime = \Carbon\Carbon::parse($slot->date . ' ' . $slot->start_time);
-            $now = \Carbon\Carbon::now();
-            $hoursUntilSession = $now->diffInHours($slotStartDateTime, false);
-
-            if ($hoursUntilSession < 12) {
+            if ($result['outcome'] === 'too_late') {
                 return response()->json([
-                    'status'  => false,
-                    'message' => 'عذراً، لا يمكن إلغاء الحجز قبل أقل من 12 ساعة من موعد الحصة. يرجى التواصل مع الإدارة في حالات الطوارئ.'
+                    'status' => false,
+                    'message' => 'عذراً، لا يمكن إلغاء الحجز قبل أقل من 12 ساعة من موعد الحصة. يرجى التواصل مع الإدارة في حالات الطوارئ.',
                 ], 400);
             }
 
-            \Illuminate\Support\Facades\DB::beginTransaction();
-
-            if (!$slot->is_booked) {
-                \Illuminate\Support\Facades\DB::rollBack();
+            if ($result['outcome'] === 'not_booked') {
                 return response()->json(['status' => false, 'message' => 'هذا الموعد غير محجوز مسبقاً.'], 400);
             }
 
-            $booking = \App\Models\SlotBooking::where('teacher_slot_id', $slot->id)
-                ->where('status', 'scheduled')
-                ->lockForUpdate()
-                ->first();
-
-            $studentId = null;
-            $refundMinutes = 0;
-
-            if ($booking) {
-                $studentId = $booking->user_id;
-                $refundMinutes = $booking->deducted_minutes;
-
-                if ($refundMinutes > 0) {
-                    $userPackage = \App\Models\UserPackage::where('user_id', $studentId)
-                        ->where('status', 'active')
-                        ->orderBy('expires_at', 'desc')
-                        ->first();
-
-                    if ($userPackage) {
-                        $userPackage->increment('remaining_minutes', $refundMinutes);
-                    }
-                }
-
-                $booking->update(['status' => 'cancelled']);
-            }
-
-            $slot->update(['is_booked' => false]);
-
-            \Illuminate\Support\Facades\DB::commit();
-
-            if ($studentId) {
-                $this->notifyStudentCancellation($studentId, $teacherUser->name, $slot, $refundMinutes);
+            if ($result['student_id']) {
+                $this->notifyStudentCancellation(
+                    $result['student_id'],
+                    $teacherUser->name,
+                    $result['slot'],
+                    $result['refund_minutes']
+                );
             }
 
             return response()->json([
-                'status'  => true,
-                'message' => 'تم إلغاء الموعد بنجاح، وتمت إعادة الدقائق لرصيد الطالب.'
+                'status' => true,
+                'message' => 'تم إلغاء الموعد بنجاح، وتمت إعادة الدقائق لرصيد الطالب.',
             ], 200);
         } catch (\Throwable $e) {
-            if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-                \Illuminate\Support\Facades\DB::rollBack();
-            }
-            \Illuminate\Support\Facades\Log::error('Cancel Slot Error: ' . $e->getMessage());
+            Log::error('Cancel Slot Error: '.$e->getMessage());
+
             return response()->json(['status' => false, 'message' => 'حدث خطأ أثناء الإلغاء.'], 500);
         }
     }
@@ -321,8 +388,8 @@ class TeacherSlotController extends Controller
             if ($student) {
                 $notificationData = [
                     'teacher_name' => $teacherName,
-                    'date'         => $slot->date,
-                    'start_time'   => $slot->start_time,
+                    'date' => $slot->date,
+                    'start_time' => $slot->start_time,
                 ];
 
                 broadcast(new \App\Events\TeacherCancelledSlot($student->id, $notificationData));
@@ -334,8 +401,8 @@ class TeacherSlotController extends Controller
                     $notificationData
                 ));
             }
-        } catch (\Exception $e) {
-            Log::error('Notification Error: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Notification Error: '.$e->getMessage());
         }
     }
 }

@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Api\Teacher;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
+use App\Models\SlotBooking;
+use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherReport;
 use App\Models\TeacherSlot;
 use App\Services\AgoraService;
+use App\Services\PricingEngineService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TeacherBookingController extends Controller
@@ -85,11 +90,11 @@ class TeacherBookingController extends Controller
                 'student' => [
                     'id' => optional($student)->id,
                     'name' => optional($student)->name,
-                    'photo' => optional($student->studentProfile)->profile_photo_path ? asset('storage/'.optional($student->studentProfile)->profile_photo_path) : null,
+                    'photo' => optional(optional($student)->studentProfile)->profile_photo_path ? asset('storage/'.optional(optional($student)->studentProfile)->profile_photo_path) : null,
                 ],
                 'call_details' => [
                     'id' => optional($callSession)->id,
-                    'channel_name' => optional($callSession)->channel_name,
+                    'channel_name' => optional($booking)->channel_name ?: optional($callSession)->channel_name,
                     'status' => optional($callSession)->status ?? 'not_started',
                     'can_start' => $canStart,
                 ],
@@ -131,8 +136,18 @@ class TeacherBookingController extends Controller
                 ->orderBy('start_time', 'desc')
                 ->get();
 
+            // Batch-fetch reported booking IDs for this teacher to prevent N+1 and avoid false matches
+            $bookingIds = $allSlots->map(fn ($s) => optional($s->booking)->id)->filter()->values();
+            $reportedBookingIds = $bookingIds->isNotEmpty()
+                ? TeacherReport::whereIn('reportable_id', $bookingIds)
+                    ->whereIn('reportable_type', [SlotBooking::class, 'App\\Models\\SlotBooking', 'SlotBooking'])
+                    ->pluck('reportable_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
             // 2️⃣ معالجة البيانات وتنسيقها
-            $processedSlots = $allSlots->map(function ($slot) use ($teacher, $now) {
+            $processedSlots = $allSlots->map(function ($slot) use ($teacher, $now, $reportedBookingIds) {
                 $booking = $slot->booking;
                 $student = optional($booking)->user;
 
@@ -156,10 +171,7 @@ class TeacherBookingController extends Controller
                 $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
                     && $now->lessThanOrEqualTo($slotEndDateTime);
 
-                // هل تم إرسال تقرير لهذا الحجز؟
-                $reportQuery = \App\Models\TeacherReport::where('teacher_id', $teacher->id)
-                    ->where('student_id', $student->id);
-                $isReported = (clone $reportQuery)->exists();
+                $isReported = in_array((int) $booking->id, $reportedBookingIds, true);
 
                 return [
                     'booking_id' => $booking->id,
@@ -178,7 +190,7 @@ class TeacherBookingController extends Controller
                     ],
                     'call_details' => [
                         'id' => optional($callSession)->id,
-                        'channel_name' => optional($callSession)->channel_name,
+                        'channel_name' => $booking->channel_name ?: optional($callSession)->channel_name,
                         'status' => optional($callSession)->status ?? 'not_started',
                         'can_start' => $canStart,
                     ],
@@ -244,9 +256,9 @@ class TeacherBookingController extends Controller
             'call_session' => [
                 'id' => optional($callSession)->id,
                 'status' => optional($callSession)->status ?? 'not_started',
-                'channel_name' => optional($callSession)->channel_name,
+                'channel_name' => optional($slot->booking)->channel_name ?: optional($callSession)->channel_name,
                 'can_start_now' => $canStart,
-                'duration' => optional($callSession)->duration_minutes,
+                'duration' => optional($slot->booking)->actual_duration ?? optional($callSession)->duration_minutes,
             ],
             // إرجاع التقييم إذا كانت الجلسة منتهية ويوجد تقييم
             'rating' => $rating ? [
@@ -274,9 +286,22 @@ class TeacherBookingController extends Controller
                 return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
             }
 
-            $startTime = \Carbon\Carbon::parse($slot->date.' '.$slot->start_time);
-            if (\Carbon\Carbon::now()->addMinutes(1)->lessThan($startTime)) {
+            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
+            if (Carbon::now()->addMinutes(5)->lessThan($startTime)) {
                 return response()->json(['status' => false, 'message' => 'لا يمكنك بدء الجلسة الآن، انتظر حتى يحين الموعد.'], 400);
+            }
+
+            if (! AgoraService::isValidChannelName($booking->channel_name)) {
+                $booking = DB::transaction(function () use ($booking) {
+                    $lockedBooking = SlotBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+                    if (! AgoraService::isValidChannelName($lockedBooking->channel_name)) {
+                        $lockedBooking->update([
+                            'channel_name' => 'scheduled_'.$lockedBooking->user_id.'_'.now()->timestamp.'_'.bin2hex(random_bytes(3)),
+                        ]);
+                    }
+
+                    return $lockedBooking;
+                });
             }
 
             $now = \Carbon\Carbon::now();
@@ -373,74 +398,121 @@ class TeacherBookingController extends Controller
 
         $user = auth()->user();
 
-        \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            $booking = \App\Models\SlotBooking::with('slot.teacher')->lockForUpdate()->findOrFail($request->call_session_id);
-            $slot = $booking->slot;
+            $outcome = DB::transaction(function () use ($request, $user) {
+                $booking = SlotBooking::with('slot.teacher')
+                    ->whereKey($request->call_session_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $slot = $booking->slot;
 
-            if ($slot->teacher->user_id !== $user->id) {
+                if (! $slot || ! $slot->teacher || (int) $slot->teacher->user_id !== (int) $user->id) {
+                    return ['outcome' => 'forbidden'];
+                }
+
+                if ($booking->status === 'completed') {
+                    return ['outcome' => 'already_completed'];
+                }
+
+                if (in_array($booking->status, ['cancelled', 'missed'], true)) {
+                    return ['outcome' => 'invalid_status'];
+                }
+
+                $now = Carbon::now();
+                $sessionStart = $booking->teacher_joined_at
+                    ?? $booking->started_at
+                    ?? Carbon::parse($slot->date.' '.$slot->start_time);
+                $actualDuration = max(0, (int) ceil($sessionStart->diffInSeconds($now, false) / 60));
+
+                $minutesToCredit = (int) ($booking->deducted_minutes > 0 ? $booking->deducted_minutes : $actualDuration);
+                $studentRegion = null;
+                $teacherEarnings = 0.0;
+
+                $teacher = Teacher::lockForUpdate()->find($slot->teacher_id);
+                $student = Student::withTrashed()
+                    ->with('country')
+                    ->where('user_id', $booking->user_id)
+                    ->first() ?? new Student;
+
+                if ($teacher && $minutesToCredit > 0) {
+                    $teacher->increment('minutes', $minutesToCredit);
+                    $earningsData = app(PricingEngineService::class)->processSessionEarnings(
+                        $teacher,
+                        $student,
+                        $minutesToCredit
+                    );
+                    $studentRegion = $earningsData['region'];
+                    $teacherEarnings = $earningsData['earnings'];
+                } else {
+                    $studentRegion = app(PricingEngineService::class)->getStudentRegion($student);
+                }
+
+                Log::info("Session ended: {$minutesToCredit} minutes added to teacher {$slot->teacher_id}");
+
+                $initialRecordingUrl = (! empty($booking->agora_sid) && ! empty($booking->channel_name))
+                    ? (AgoraService::buildRecordingUrl($booking->agora_sid, $booking->channel_name) ?? $booking->recording_url)
+                    : $booking->recording_url;
+
+                $booking->update([
+                    'ended_at' => $now,
+                    'actual_duration' => $actualDuration,
+                    'status' => 'completed',
+                    'recording_url' => $initialRecordingUrl,
+                    'student_region' => $studentRegion,
+                    'teacher_earnings' => $teacherEarnings,
+                ]);
+
+                return [
+                    'outcome' => 'completed',
+                    'booking' => $booking->fresh(),
+                    'actual_duration' => $actualDuration,
+                    'recording_url' => $initialRecordingUrl,
+                ];
+            });
+
+            if ($outcome['outcome'] === 'forbidden') {
                 return response()->json(['status' => false, 'message' => 'غير مصرح لك بإنهاء هذه الجلسة.'], 403);
             }
 
-            if ($booking->status === 'completed') {
+            if ($outcome['outcome'] === 'already_completed') {
                 return response()->json(['status' => true, 'message' => 'هذه الجلسة منتهية مسبقاً.']);
             }
 
-            $now = \Carbon\Carbon::now();
-            $startTime = \Carbon\Carbon::parse($booking->started_at ?? $slot->date.' '.$slot->start_time);
-            $actualDuration = (int) ceil($startTime->diffInMinutes($now));
+            if ($outcome['outcome'] === 'invalid_status') {
+                return response()->json(['status' => false, 'message' => 'لا يمكن إنهاء جلسة ملغاة أو فائتة.'], 400);
+            }
 
-            $recordingUrl = $booking->recording_url;
+            /** @var SlotBooking $completedBooking */
+            $completedBooking = $outcome['booking'];
+            $actualDuration = $outcome['actual_duration'];
+            $recordingUrl = $outcome['recording_url'];
 
-            if (! empty($booking->agora_sid) && ! empty($booking->agora_resource_id)) {
+            // Stop Agora recording outside the DB transaction so external HTTP calls never hold row locks
+            if (! empty($completedBooking->agora_sid) && ! empty($completedBooking->agora_resource_id)) {
                 try {
-                    $recorderUid = AgoraService::recorderUid();
                     $fileName = $this->agoraService->stop(
-                        $booking->agora_resource_id,
-                        $booking->agora_sid,
-                        $booking->channel_name,
-                        $recorderUid
+                        $completedBooking->agora_resource_id,
+                        $completedBooking->agora_sid,
+                        $completedBooking->channel_name,
+                        AgoraService::recorderUid()
                     );
 
-                    $recordingUrl = AgoraService::buildRecordingUrl(
-                        $booking->agora_sid,
-                        $booking->channel_name,
+                    $resolvedUrl = AgoraService::buildRecordingUrl(
+                        $completedBooking->agora_sid,
+                        $completedBooking->channel_name,
                         is_string($fileName) ? $fileName : null
-                    ) ?? $recordingUrl;
+                    );
+
+                    if ($resolvedUrl !== null && $resolvedUrl !== $recordingUrl) {
+                        $recordingUrl = $resolvedUrl;
+                        $completedBooking->update(['recording_url' => $recordingUrl]);
+                    }
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::error('Agora Stop Recording Error: '.$e->getMessage());
+                    Log::error('Agora Stop Recording Error: '.$e->getMessage());
                 }
             }
 
-            $studentRegion = null;
-            $teacherEarnings = 0;
-
-            // Increment teacher minutes based on booked minutes (retain as is).
-            $student = \App\Models\Student::where('user_id', $booking->user_id)->first();
-            if ($student) {
-                // Process earnings without deducting student minutes by passing 0
-                $earningsData = app(\App\Services\PricingEngineService::class)->processSessionEarnings(
-                    $slot->teacher,
-                    $student,
-                    0
-                );
-                $studentRegion = $earningsData['region'];
-                $teacherEarnings = $earningsData['earnings'];
-            }
-            \Illuminate\Support\Facades\Log::info("Session ended: {$booking->deducted_minutes} minutes added to teacher {$slot->teacher_id}");
-
-            $booking->update([
-                'ended_at' => $now,
-                'actual_duration' => $actualDuration,
-                'status' => 'completed',
-                'recording_url' => $recordingUrl,
-                'student_region' => $studentRegion,
-                'teacher_earnings' => $teacherEarnings,
-            ]);
-
-            \Illuminate\Support\Facades\DB::commit();
-
-            $this->notifyStudentSessionEnded($booking, $user->name, $actualDuration);
+            $this->notifyStudentSessionEnded($completedBooking, $user->name, $actualDuration);
 
             return response()->json([
                 'status' => true,
@@ -451,10 +523,13 @@ class TeacherBookingController extends Controller
                 ],
             ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error('End Session Error: '.$e->getMessage());
+            Log::error('End Session Error: '.$e->getMessage());
 
-            return response()->json(['status' => false, 'message' => 'حدث خطأ تقني أثناء إنهاء الجلسة.', 'error' => $e->getMessage()], 500);
+            return response()->json([
+                'status' => false,
+                'message' => 'حدث خطأ تقني أثناء إنهاء الجلسة.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
         }
     }
 

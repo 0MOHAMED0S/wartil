@@ -9,6 +9,7 @@ use App\Models\TeacherReport;
 use App\Services\AgoraService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class StudentBookingController extends Controller
@@ -31,7 +32,16 @@ class StudentBookingController extends Controller
                 ->where('status', '!=', 'cancelled')
                 ->get();
 
-            $processedBookings = $allBookings->map(function ($booking) use ($user) {
+            $bookingIds = $allBookings->pluck('id');
+            $reportedBookingIds = $bookingIds->isNotEmpty()
+                ? TeacherReport::whereIn('reportable_id', $bookingIds)
+                    ->whereIn('reportable_type', [SlotBooking::class, 'App\\Models\\SlotBooking', 'SlotBooking'])
+                    ->pluck('reportable_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            $processedBookings = $allBookings->map(function ($booking) use ($user, $reportedBookingIds) {
                 $slot = $booking->slot;
                 if (! $slot) {
                     return null;
@@ -47,6 +57,7 @@ class StudentBookingController extends Controller
                     ->first();
 
                 $isPast = $slotEndDateTime->isPast() || $booking->status === 'completed' || optional($callSession)->status === 'ended';
+                $recordingUrl = $booking->recording_url ?: optional($callSession)->recording_url;
 
                 return [
                     'booking_id' => $booking->id,
@@ -62,9 +73,9 @@ class StudentBookingController extends Controller
                         'photo' => $teacher->profile_photo_path ? asset('storage/'.$teacher->profile_photo_path) : null,
                     ],
                     'session_record' => [
-                        'recording_url' => optional($callSession)->recording_url,
-                        'is_available' => ! empty(optional($callSession)->recording_url),
-                        'is_reported' => TeacherReport::where('reportable_id', $booking->id)->exists(),
+                        'recording_url' => $recordingUrl,
+                        'is_available' => ! empty($recordingUrl),
+                        'is_reported' => in_array((int) $booking->id, $reportedBookingIds, true),
                     ],
                     'is_past' => $isPast,
                 ];
@@ -95,7 +106,7 @@ class StudentBookingController extends Controller
             $bookingsPaginator = SlotBooking::with(['slot.teacher.user'])
                 ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
                 ->where('slot_bookings.user_id', $user->id)
-                ->where('slot_bookings.status', 'scheduled')
+                ->whereIn('slot_bookings.status', ['scheduled', 'ongoing'])
                 ->where(function ($query) use ($now) {
                     $query->where('teacher_slots.date', '>', $now->toDateString())
                         ->orWhere(function ($q) use ($now) {
@@ -131,7 +142,7 @@ class StudentBookingController extends Controller
                     'teacher_name' => optional($teacher->user)->name ?? 'معلم ورتل',
                     'teacher_photo' => $teacher->profile_photo_path ? asset('storage/'.$teacher->profile_photo_path) : null,
                     'call_id' => optional($callSession)->id,
-                    'channel_name' => optional($callSession)->channel_name,
+                    'channel_name' => $booking->channel_name ?: optional($callSession)->channel_name,
                     'can_join' => $canJoin,
                 ];
             });
@@ -172,7 +183,16 @@ class StudentBookingController extends Controller
                 ? (filter_var($studentPhotoPath, FILTER_VALIDATE_URL) ? $studentPhotoPath : asset('storage/'.ltrim($studentPhotoPath, '/')))
                 : null;
 
-            $history->getCollection()->transform(function ($booking) use ($user, $studentImageUrl) {
+            $historyBookingIds = $history->getCollection()->pluck('id');
+            $reportedHistoryIds = $historyBookingIds->isNotEmpty()
+                ? TeacherReport::whereIn('reportable_id', $historyBookingIds)
+                    ->whereIn('reportable_type', [SlotBooking::class, 'App\\Models\\SlotBooking', 'SlotBooking'])
+                    ->pluck('reportable_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            $history->getCollection()->transform(function ($booking) use ($user, $studentImageUrl, $reportedHistoryIds) {
                 $slot = $booking->slot;
                 $teacher = $slot->teacher;
                 $slotStart = Carbon::parse($slot->date.' '.$slot->start_time);
@@ -188,6 +208,11 @@ class StudentBookingController extends Controller
                     ? (filter_var($teacherPhotoPath, FILTER_VALIDATE_URL) ? $teacherPhotoPath : asset('storage/'.ltrim($teacherPhotoPath, '/')))
                     : null;
 
+                $recordingUrl = $booking->recording_url ?: optional($callSession)->recording_url;
+                $duration = ($booking->actual_duration !== null && ($booking->actual_duration > 0 || $booking->status === 'completed'))
+                    ? (int) $booking->actual_duration
+                    : optional($callSession)->duration_minutes;
+
                 return [
                     'booking_id' => $booking->id,
                     'slot_id' => $slot->id,
@@ -197,13 +222,9 @@ class StudentBookingController extends Controller
                     'teacher_image_url' => $teacherImageUrl, // 👨‍🏫 رابط صورة المعلم
                     'student_image_url' => $studentImageUrl, // 🧑‍🎓 رابط صورة الطالب
                     'status' => $booking->status,
-                    'recording_url' => optional($callSession)->recording_url, // 🚀 رابط التسجيل
-                    'is_reported' => TeacherReport::where('reportable_type', SlotBooking::class)
-                        ->where(function ($q) use ($booking, $slot) {
-                            $q->where('reportable_id', $slot->id)
-                                ->orWhere('reportable_id', $booking->id);
-                        })->exists(),
-                    'duration' => optional($callSession)->duration_minutes,
+                    'recording_url' => $recordingUrl, // 🚀 رابط التسجيل
+                    'is_reported' => in_array((int) $booking->id, $reportedHistoryIds, true),
+                    'duration' => $duration,
                 ];
             });
 
@@ -261,6 +282,19 @@ class StudentBookingController extends Controller
                     ],
                 ], 425);
             }
+            if (! AgoraService::isValidChannelName($booking->channel_name)) {
+                $booking = DB::transaction(function () use ($booking) {
+                    $lockedBooking = SlotBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+                    if (! AgoraService::isValidChannelName($lockedBooking->channel_name)) {
+                        $lockedBooking->update([
+                            'channel_name' => 'scheduled_'.$lockedBooking->user_id.'_'.now()->timestamp.'_'.bin2hex(random_bytes(3)),
+                        ]);
+                    }
+
+                    return $lockedBooking;
+                });
+            }
+
             if (is_null($booking->student_joined_at)) {
                 $booking->update(['student_joined_at' => $now]);
             }
