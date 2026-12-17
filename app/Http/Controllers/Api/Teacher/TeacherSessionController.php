@@ -8,7 +8,10 @@ use App\Models\Session_student;
 use App\Models\TeacherReport;
 use App\Services\AgoraService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class TeacherSessionController extends Controller
 {
@@ -23,24 +26,51 @@ class TeacherSessionController extends Controller
     {
         try {
             $userId = auth()->id();
+            $now = now();
 
-            $session = RecitationSession::with('teacher')->findOrFail($sessionId);
+            $preflight = DB::transaction(function () use ($sessionId, $userId) {
+                $session = RecitationSession::with('teacher')
+                    ->whereKey($sessionId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if ($userId !== $session->teacher->user_id) {
+                if (! $session->teacher || (int) $userId !== (int) $session->teacher->user_id) {
+                    return ['outcome' => 'forbidden'];
+                }
+
+                if ($session->status === 'ended') {
+                    return ['outcome' => 'ended'];
+                }
+
+                if (! AgoraService::isValidChannelName($session->channel_name)) {
+                    $session->update([
+                        'channel_name' => $this->generateValidChannelName((int) $session->id),
+                    ]);
+                }
+
+                return [
+                    'outcome' => 'ok',
+                    'session' => $session,
+                ];
+            });
+
+            if ($preflight['outcome'] === 'forbidden') {
                 return response()->json([
                     'status' => false,
                     'message' => 'غير مصرح لك ببدء هذه الحصة.',
                 ], 403);
             }
 
-            if ($session->status === 'ended') {
+            if ($preflight['outcome'] === 'ended') {
                 return response()->json([
                     'status' => false,
                     'message' => 'هذه الحصة منتهية بالفعل.',
                 ], 400);
             }
 
-            $now = now();
+            /** @var RecitationSession $session */
+            $session = $preflight['session'];
+
             $expireSeconds = ($session->end_at && $session->end_at->greaterThan($now))
                 ? min(AgoraService::MAX_TOKEN_EXPIRE_SECONDS, max(300, (int) $now->diffInSeconds($session->end_at) + 900))
                 : AgoraService::DEFAULT_TOKEN_EXPIRE_SECONDS;
@@ -61,39 +91,92 @@ class TeacherSessionController extends Controller
                 ], 500);
             }
 
-            $resourceId = null;
-            $sid = null;
+            $hasActualStartedAt = Schema::hasColumn('recitation_sessions', 'actual_started_at');
+            $hasIsTeacherJoined = Schema::hasColumn('recitation_sessions', 'is_teacher_joined');
 
-            if ($session->is_recorded && empty($session->agora_sid)) {
-                $recorderUid = AgoraService::recorderUid();
-                $recorderToken = $this->agoraService->generateToken(
-                    $session->channel_name,
-                    $recorderUid,
-                    'publisher',
-                    $expireSeconds
-                );
+            $transition = DB::transaction(function () use ($session, $now, $hasActualStartedAt, $hasIsTeacherJoined) {
+                $locked = RecitationSession::whereKey($session->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-                if ($recorderToken) {
-                    $resourceId = $this->agoraService->acquire($session->channel_name, $recorderUid);
+                if ($locked->status === 'ended') {
+                    return ['outcome' => 'ended'];
+                }
 
-                    if ($resourceId) {
-                        $sid = $this->agoraService->start($resourceId, $session->channel_name, $recorderToken, $recorderUid);
+                $updateData = [
+                    'status' => 'live',
+                ];
 
-                        if (! $sid) {
-                            \Illuminate\Support\Facades\Log::error("Agora Recording Start Failed for Session ID: {$sessionId}");
+                if ($hasIsTeacherJoined) {
+                    $updateData['is_teacher_joined'] = true;
+                }
+
+                if ($hasActualStartedAt) {
+                    $updateData['actual_started_at'] = $locked->actual_started_at ?? $now;
+                }
+
+                $locked->update($updateData);
+
+                return [
+                    'outcome' => 'live',
+                    'session' => $locked,
+                    'should_start_recording' => (bool) $locked->is_recorded && empty($locked->agora_sid),
+                ];
+            });
+
+            if ($transition['outcome'] === 'ended') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'هذه الحصة منتهية بالفعل.',
+                ], 400);
+            }
+
+            $session = $transition['session'];
+
+            if ($transition['should_start_recording']) {
+                $lock = Cache::lock("recitation_recording_start:{$session->id}", 20);
+
+                if ($lock->get()) {
+                    try {
+                        $freshSession = RecitationSession::find($session->id);
+
+                        if ($freshSession && $freshSession->status === 'live' && $freshSession->is_recorded && empty($freshSession->agora_sid)) {
+                            $recorderUid = AgoraService::recorderUid();
+                            $recorderToken = $this->agoraService->generateToken(
+                                $freshSession->channel_name,
+                                $recorderUid,
+                                'publisher',
+                                $expireSeconds
+                            );
+
+                            if ($recorderToken) {
+                                $resourceId = $this->agoraService->acquire($freshSession->channel_name, $recorderUid);
+
+                                if ($resourceId) {
+                                    $sid = $this->agoraService->start($resourceId, $freshSession->channel_name, $recorderToken, $recorderUid);
+
+                                    if ($sid) {
+                                        $freshSession->update([
+                                            'agora_resource_id' => $resourceId,
+                                            'agora_sid' => $sid,
+                                        ]);
+                                    } else {
+                                        Log::error("Agora Recording Start Failed for Session ID: {$sessionId}");
+                                    }
+                                } else {
+                                    Log::error("Agora Recording Acquire Failed for Session ID: {$sessionId}");
+                                }
+                            }
                         }
-                    } else {
-                        \Illuminate\Support\Facades\Log::error("Agora Recording Acquire Failed for Session ID: {$sessionId}");
+                    } catch (\Throwable $e) {
+                        Log::warning("Agora Recording Exception for Session ID {$sessionId}: ".$e->getMessage());
+                    } finally {
+                        $lock->release();
                     }
                 }
             }
 
-            $session->update([
-                'status' => 'live',
-                'actual_started_at' => now(),
-                'agora_resource_id' => $resourceId ?? $session->agora_resource_id,
-                'agora_sid' => $sid ?? $session->agora_sid,
-            ]);
+            $session->refresh();
 
             return response()->json([
                 'status' => true,
@@ -104,11 +187,11 @@ class TeacherSessionController extends Controller
                     'app_id' => config('services.agora.app_id'),
                     'uid' => (int) $userId,
                     'role' => 'host',
-                    'is_recording' => ! empty($sid ?? $session->agora_sid),
+                    'is_recording' => ! empty($session->agora_sid),
                 ],
             ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Start Session Error: '.$e->getMessage());
+            Log::error('Start Session Error: '.$e->getMessage());
 
             return response()->json([
                 'status' => false,
@@ -123,50 +206,124 @@ class TeacherSessionController extends Controller
         try {
             $userId = auth()->id();
             $now = now();
-            $session = RecitationSession::with(['teacher.user'])->findOrFail($sessionId);
-            if ($now->gt($session->end_at)) {
-                $session->update(['status' => 'ended']);
 
+            $result = DB::transaction(function () use ($sessionId, $userId, $now) {
+                $session = RecitationSession::with(['teacher.user'])
+                    ->whereKey($sessionId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($session->end_at && $now->gt($session->end_at)) {
+                    $session->update(['status' => 'ended']);
+
+                    return ['outcome' => 'expired'];
+                }
+
+                if ($session->status !== 'live') {
+                    return ['outcome' => 'not_live'];
+                }
+
+                $maxParticipants = (int) ($session->max_participants ?? 0);
+                if ($maxParticipants > 0) {
+                    $otherActiveCount = Session_student::where('recitation_session_id', $session->id)
+                        ->whereNull('left_at')
+                        ->where('user_id', '!=', $userId)
+                        ->distinct('user_id')
+                        ->count('user_id');
+
+                    if ($otherActiveCount >= $maxParticipants) {
+                        return ['outcome' => 'full'];
+                    }
+                }
+
+                if (! AgoraService::isValidChannelName($session->channel_name)) {
+                    $session->update([
+                        'channel_name' => $this->generateValidChannelName((int) $session->id),
+                    ]);
+                }
+
+                $expireSeconds = ($session->end_at && $session->end_at->greaterThan($now))
+                    ? min(AgoraService::MAX_TOKEN_EXPIRE_SECONDS, max(300, (int) $now->diffInSeconds($session->end_at) + 300))
+                    : AgoraService::DEFAULT_TOKEN_EXPIRE_SECONDS;
+
+                $token = $this->agoraService->generateToken(
+                    $session->channel_name,
+                    (int) $userId,
+                    'subscriber',
+                    $expireSeconds
+                );
+
+                if (! $token) {
+                    return ['outcome' => 'token_failed'];
+                }
+
+                $existingAttendance = Session_student::where('recitation_session_id', $session->id)
+                    ->where('user_id', $userId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingAttendance) {
+                    if ($existingAttendance->left_at !== null) {
+                        $existingAttendance->update([
+                            'joined_at' => $now,
+                            'left_at' => null,
+                        ]);
+                    }
+                } else {
+                    Session_student::create([
+                        'recitation_session_id' => $session->id,
+                        'user_id' => $userId,
+                        'joined_at' => $now,
+                        'left_at' => null,
+                    ]);
+                }
+
+                return [
+                    'outcome' => 'joined',
+                    'session' => $session,
+                    'token' => $token,
+                ];
+            });
+
+            if ($result['outcome'] === 'expired') {
                 return response()->json([
                     'status' => false,
                     'message' => 'هذه الحصة انتهت زمنياً.',
                 ], 400);
             }
-            if ($session->status !== 'live') {
+
+            if ($result['outcome'] === 'not_live') {
                 return response()->json([
                     'status' => false,
                     'message' => 'الحصة لم تبدأ بعد.',
                 ], 403);
             }
-            $expireSeconds = ($session->end_at && $session->end_at->greaterThan($now))
-                ? min(AgoraService::MAX_TOKEN_EXPIRE_SECONDS, max(300, (int) $now->diffInSeconds($session->end_at) + 300))
-                : AgoraService::DEFAULT_TOKEN_EXPIRE_SECONDS;
-            $token = $this->agoraService->generateToken(
-                $session->channel_name,
-                (int) $userId,
-                'subscriber',
-                $expireSeconds
-            );
-            if (! $token) {
+
+            if ($result['outcome'] === 'full') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'عذراً، الحصة ممتلئة وقد وصلت للحد الأقصى للمشاركين.',
+                ], 400);
+            }
+
+            if ($result['outcome'] === 'token_failed') {
                 return response()->json([
                     'status' => false,
                     'message' => 'فشل الانضمام للحصة.',
                     'error' => config('app.debug') ? 'Agora token generation failed.' : null,
                 ], 500);
             }
-            Session_student::updateOrCreate(
-                ['recitation_session_id' => $session->id, 'user_id' => $userId],
-                ['joined_at' => $now, 'left_at' => null]
-            );
 
+            /** @var RecitationSession $session */
+            $session = $result['session'];
             $teacher = $session->teacher;
-            $teacherUser = $teacher->user ?? null;
+            $teacherUser = optional($teacher)->user;
 
             return response()->json([
                 'status' => true,
                 'message' => 'تم الانضمام للحصة بنجاح.',
                 'data' => [
-                    'agora_token' => $token,
+                    'agora_token' => $result['token'],
                     'channel_name' => $session->channel_name,
                     'app_id' => config('services.agora.app_id'),
                     'uid' => (int) $userId,
@@ -210,7 +367,9 @@ class TeacherSessionController extends Controller
                 'left_at' => $now,
             ]);
 
-            $duration = $attendance->joined_at->diffInMinutes($now);
+            $duration = $attendance->joined_at
+                ? round(max(0, $attendance->joined_at->diffInSeconds($now, false)) / 60, 2)
+                : 0;
 
             return response()->json([
                 'status' => true,
@@ -232,74 +391,116 @@ class TeacherSessionController extends Controller
     {
         try {
             $userId = auth()->id();
+            $now = now();
 
-            $session = RecitationSession::with('teacher')->findOrFail($sessionId);
+            $result = DB::transaction(function () use ($sessionId, $userId, $now) {
+                $session = RecitationSession::with('teacher')
+                    ->whereKey($sessionId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if ($userId !== $session->teacher->user_id) {
+                if (! $session->teacher || (int) $userId !== (int) $session->teacher->user_id) {
+                    return ['outcome' => 'forbidden'];
+                }
+
+                if ($session->status === 'ended') {
+                    return ['outcome' => 'already_ended'];
+                }
+
+                $shouldStopRecording = (bool) $session->is_recorded
+                    && ! empty($session->agora_sid)
+                    && ! empty($session->agora_resource_id);
+
+                $snapshot = [
+                    'session_id' => $session->id,
+                    'agora_resource_id' => $session->agora_resource_id,
+                    'agora_sid' => $session->agora_sid,
+                    'channel_name' => $session->channel_name,
+                    'recording_url' => $session->recording_url,
+                ];
+
+                $session->update([
+                    'status' => 'ended',
+                ]);
+
+                $affected = Session_student::where('recitation_session_id', $session->id)
+                    ->whereNull('left_at')
+                    ->update(['left_at' => $now]);
+
+                return [
+                    'outcome' => 'ended',
+                    'affected' => $affected,
+                    'ended_at' => $now,
+                    'should_stop_recording' => $shouldStopRecording,
+                    'snapshot' => $snapshot,
+                ];
+            });
+
+            if ($result['outcome'] === 'forbidden') {
                 return response()->json([
                     'status' => false,
                     'message' => 'غير مصرح لك بإنهاء هذه الحصة.',
                 ], 403);
             }
 
-            if ($session->status === 'ended') {
+            if ($result['outcome'] === 'already_ended') {
                 return response()->json([
                     'status' => false,
                     'message' => 'الحصة مغلقة مسبقاً.',
                 ], 400);
             }
 
-            $recordingUrl = $session->recording_url;
+            $snapshot = $result['snapshot'];
+            $recordingUrl = $snapshot['recording_url'];
 
-            if ($session->is_recorded && ! empty($session->agora_sid) && ! empty($session->agora_resource_id)) {
-                $recorderUid = AgoraService::recorderUid();
-                $fileName = $this->agoraService->stop(
-                    $session->agora_resource_id,
-                    $session->agora_sid,
-                    $session->channel_name,
-                    $recorderUid
-                );
+            if ($result['should_stop_recording']) {
+                try {
+                    $recorderUid = AgoraService::recorderUid();
+                    $fileName = $this->agoraService->stop(
+                        $snapshot['agora_resource_id'],
+                        $snapshot['agora_sid'],
+                        $snapshot['channel_name'],
+                        $recorderUid
+                    );
 
-                if ($fileName) {
+                    if ($fileName) {
+                        $recordingUrl = AgoraService::buildRecordingUrl(
+                            $snapshot['agora_sid'],
+                            $snapshot['channel_name'],
+                            is_string($fileName) ? $fileName : null
+                        ) ?? $recordingUrl;
+                    } else {
+                        Log::warning("Agora recording stop returned no file for session: {$sessionId}");
+                        $recordingUrl = AgoraService::buildRecordingUrl(
+                            $snapshot['agora_sid'],
+                            $snapshot['channel_name']
+                        ) ?? $recordingUrl;
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Agora stop recording exception for session {$sessionId}: ".$e->getMessage());
                     $recordingUrl = AgoraService::buildRecordingUrl(
-                        $session->agora_sid,
-                        $session->channel_name,
-                        is_string($fileName) ? $fileName : null
+                        $snapshot['agora_sid'],
+                        $snapshot['channel_name']
                     ) ?? $recordingUrl;
-                } else {
-                    \Illuminate\Support\Facades\Log::warning("Agora recording stop returned no file for session: {$sessionId}");
-                    $recordingUrl = AgoraService::buildRecordingUrl(
-                        $session->agora_sid,
-                        $session->channel_name
-                    ) ?? $recordingUrl;
+                }
+
+                if ($recordingUrl !== $snapshot['recording_url']) {
+                    RecitationSession::whereKey($snapshot['session_id'])
+                        ->update(['recording_url' => $recordingUrl]);
                 }
             }
 
-            return DB::transaction(function () use ($session, $sessionId, $recordingUrl) {
-
-                $now = now();
-                $session->update([
-                    'status' => 'ended',
+            return response()->json([
+                'status' => true,
+                'message' => 'تم إنهاء الحصة بنجاح.',
+                'summary' => [
+                    'force_logged_out' => $result['affected'],
+                    'ended_at' => $result['ended_at']->format('H:i:s'),
                     'recording_url' => $recordingUrl,
-                ]);
-
-                $affected = Session_student::where('recitation_session_id', $sessionId)
-                    ->whereNull('left_at')
-                    ->update(['left_at' => $now]);
-
-                // الاستجابة لم تتغير كما طلبت
-                return response()->json([
-                    'status' => true,
-                    'message' => 'تم إنهاء الحصة بنجاح.',
-                    'summary' => [
-                        'force_logged_out' => $affected,
-                        'ended_at' => $now->format('H:i:s'),
-                        'recording_url' => $recordingUrl, // 🚀 سيرجع الآن الرابط العام الجاهز للتشغيل
-                    ],
-                ]);
-            });
+                ],
+            ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('End Session Error: '.$e->getMessage());
+            Log::error('End Session Error: '.$e->getMessage());
 
             return response()->json([
                 'status' => false,
@@ -317,29 +518,30 @@ class TeacherSessionController extends Controller
             $session = RecitationSession::with('teacher')
                 ->findOrFail($sessionId);
 
-            if ($userId !== $session->teacher->user_id) {
+            if (! $session->teacher || (int) $userId !== (int) $session->teacher->user_id) {
                 return response()->json([
                     'status' => false,
                     'message' => 'غير مصرح لك بعرض كشف الحضور.',
                 ], 403);
             }
 
-            $attendees = Session_student::with('student:id,name,email')
+            $attendees = Session_student::with([
+                'student' => fn ($query) => $query->withTrashed()->select('id', 'name', 'email'),
+            ])
                 ->where('recitation_session_id', $sessionId)
                 ->get()
                 ->map(function ($record) {
-
                     $joined = $record->joined_at;
                     $left = $record->left_at ?? now();
 
                     $duration = $joined
-                        ? $joined->diffInSeconds($left)
+                        ? max(0, $joined->diffInSeconds($left, false))
                         : 0;
 
                     return [
                         'id' => $record->id,
-                        'student_name' => $record->student->name ?? 'N/A',
-                        'student_email' => $record->student->email ?? null,
+                        'student_name' => optional($record->student)->name ?? 'N/A',
+                        'student_email' => optional($record->student)->email ?? null,
                         'joined_at' => $joined?->format('H:i:s'),
                         'left_at' => $record->left_at
                             ? $record->left_at->format('H:i:s')
@@ -382,28 +584,29 @@ class TeacherSessionController extends Controller
 
             // 2️⃣ تعديل شكل البيانات لتكون جاهزة لتطبيق الموبايل
             $sessions->getCollection()->transform(function ($session) {
+                $startAt = $session->start_at;
+                $endAt = $session->end_at;
 
                 // الطالب يقدر ينضم إذا كانت الحصة "لايف"
                 // أو إذا اقترب وقتها (قبل 10 دقائق من البداية وحتى النهاية)
                 $isJoinable = $session->status === 'live' ||
-                    (now()->between(
-                        $session->start_at->copy()->subMinutes(10), // استخدام copy() ضروري لمنع تغيير الوقت الأصلي للحصة
-                        $session->end_at
+                    ($startAt && $endAt && now()->between(
+                        $startAt->copy()->subMinutes(10),
+                        $endAt
                     ));
 
-                $teacherName = $session->teacher->user->name ?? 'معلم';
+                $teacherName = optional(optional($session->teacher)->user)->name ?? 'معلم';
 
                 return [
                     'id' => $session->id,
                     'title' => $session->title,
                     'teacher_name' => $teacherName,
-                    // إضافة صورة المعلم لتطبيق الموبايل
                     'teacher_avatar' => 'https://ui-avatars.com/api/?name='.urlencode($teacherName).'&background=0d9488&color=fff',
                     'status' => $session->status,
-                    'start_at' => $session->start_at->format('Y-m-d H:i:s'),
-                    'end_at' => $session->end_at->format('Y-m-d H:i:s'),
-                    'duration_minutes' => $session->duration_minutes ?? $session->start_at->diffInMinutes($session->end_at),
-                    'is_joinable' => $isJoinable, // true or false (تستخدم لفتح/إغلاق زر الانضمام في الموبايل)
+                    'start_at' => $startAt ? $startAt->format('Y-m-d H:i:s') : null,
+                    'end_at' => $endAt ? $endAt->format('Y-m-d H:i:s') : null,
+                    'duration_minutes' => $session->duration_minutes ?? (($startAt && $endAt) ? (int) max(0, $startAt->diffInMinutes($endAt)) : 0),
+                    'is_joinable' => $isJoinable,
                 ];
             });
 
@@ -468,41 +671,61 @@ class TeacherSessionController extends Controller
                     $query->where('user_id', $userId);
                 })
                 ->with([
-                    'teacher.user',
-                    'teacher.application',
+                    'teacher' => fn ($query) => $query->withTrashed()->with([
+                        'user' => fn ($userQuery) => $userQuery->withTrashed(),
+                        'application',
+                    ]),
                     'attendees' => function ($query) use ($userId) {
                         $query->where('user_id', $userId);
                     },
                 ])
-                ->orderBy('start_at', 'desc') // الأحدث أولاً
+                ->orderBy('start_at', 'desc')
                 ->paginate($perPage);
 
             // 1. جلب صورة الطالب المسجل دخوله مرة واحدة فقط خارج الحلقة
-            $studentPhotoPath = \App\Models\Student::where('user_id', $userId)->value('profile_photo_path');
+            $studentPhotoPath = \App\Models\Student::withTrashed()
+                ->where('user_id', $userId)
+                ->value('profile_photo_path');
             $studentImageUrl = $studentPhotoPath
                 ? (filter_var($studentPhotoPath, FILTER_VALIDATE_URL) ? $studentPhotoPath : asset('storage/'.ltrim($studentPhotoPath, '/')))
                 : null;
 
-            // 2. جلب معرفات الجلسات المُبلغ عنها دفعة واحدة لتحسين الأداء
-            $sessionIds = $history->pluck('id');
-            $reportedSessionIds = TeacherReport::whereIn('reportable_id', $sessionIds)
-                ->where(function ($query) {
-                    $query->where('reportable_type', RecitationSession::class)
-                        ->orWhere('reportable_type', \App\Models\Session_student::class)
-                        ->orWhere('reportable_type', 'App\Models\RecitationSession')
-                        ->orWhere('reportable_type', 'App\Models\Session_student');
-                })
-                ->pluck('reportable_id')
-                ->toArray();
+            // 2. جلب معرفات الجلسات المُبلغ عنها بدقة لكل نوع polymorphic بدون تداخل المعرفات
+            $sessionIds = $history->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $attendanceIds = $history->getCollection()
+                ->flatMap(fn ($session) => $session->attendees->pluck('id'))
+                ->map(fn ($id) => (int) $id)
+                ->all();
 
-            $history->getCollection()->transform(function ($session) use ($studentImageUrl, $reportedSessionIds) {
+            $reportedRecitationSessionIds = ! empty($sessionIds)
+                ? TeacherReport::where('student_id', $userId)
+                    ->whereIn('reportable_id', $sessionIds)
+                    ->whereIn('reportable_type', [RecitationSession::class, 'App\\Models\\RecitationSession', 'RecitationSession'])
+                    ->pluck('reportable_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            $reportedAttendanceIds = ! empty($attendanceIds)
+                ? TeacherReport::where('student_id', $userId)
+                    ->whereIn('reportable_id', $attendanceIds)
+                    ->whereIn('reportable_type', [Session_student::class, 'App\\Models\\Session_student', 'Session_student'])
+                    ->pluck('reportable_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            $history->getCollection()->transform(function ($session) use ($studentImageUrl, $reportedRecitationSessionIds, $reportedAttendanceIds) {
                 $attendance = $session->attendees->first();
                 $teacher = $session->teacher;
                 $teacherUser = optional($teacher)->user;
                 $teacherName = $teacherUser->name ?? 'معلم ورتل';
 
-                // فحص مسار صورة المعلم سواء في جدول المعلم أو طلب الانضمام
                 $teacherPhotoPath = $teacher?->profile_photo_path ?? $teacher?->application?->profile_photo_path;
+
+                $attendanceId = $attendance ? (int) $attendance->id : null;
+                $isReported = in_array((int) $session->id, $reportedRecitationSessionIds, true)
+                    || ($attendanceId !== null && in_array($attendanceId, $reportedAttendanceIds, true));
 
                 return [
                     'id' => $session->id,
@@ -511,16 +734,16 @@ class TeacherSessionController extends Controller
                     'teacher_avatar' => $teacherPhotoPath
                         ? (filter_var($teacherPhotoPath, FILTER_VALIDATE_URL) ? $teacherPhotoPath : asset('storage/'.ltrim($teacherPhotoPath, '/')))
                         : 'https://ui-avatars.com/api/?name='.urlencode($teacherName).'&background=0d9488&color=fff',
-                    'student_image_url' => $studentImageUrl, // 🧑‍🎓 رابط صورة الطالب
-                    'start_at' => $session->start_at->format('Y-m-d H:i:s'),
-                    'end_at' => $session->end_at->format('Y-m-d H:i:s'),
+                    'student_image_url' => $studentImageUrl,
+                    'start_at' => $session->start_at ? $session->start_at->format('Y-m-d H:i:s') : null,
+                    'end_at' => $session->end_at ? $session->end_at->format('Y-m-d H:i:s') : null,
                     'recording_url' => $session->recording_url,
-                    'is_reported' => in_array($session->id, $reportedSessionIds),
+                    'is_reported' => $isReported,
                     'my_attendance' => [
                         'joined_at' => optional($attendance)->joined_at ? $attendance->joined_at->format('H:i:s') : null,
                         'left_at' => optional($attendance)->left_at ? $attendance->left_at->format('H:i:s') : null,
                         'duration_minutes' => (optional($attendance)->joined_at && optional($attendance)->left_at)
-                            ? round($attendance->joined_at->diffInMinutes($attendance->left_at), 2)
+                            ? round(max(0, $attendance->joined_at->diffInSeconds($attendance->left_at, false)) / 60, 2)
                             : 0,
                     ],
                 ];
@@ -532,7 +755,7 @@ class TeacherSessionController extends Controller
                 'data' => $history,
             ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Get Student History Error: '.$e->getMessage());
+            Log::error('Get Student History Error: '.$e->getMessage());
 
             return response()->json([
                 'status' => false,
@@ -540,5 +763,10 @@ class TeacherSessionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    private function generateValidChannelName(int $sessionId): string
+    {
+        return 'recitation_'.$sessionId.'_'.bin2hex(random_bytes(4));
     }
 }

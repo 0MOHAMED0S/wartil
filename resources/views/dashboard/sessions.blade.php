@@ -122,6 +122,19 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="custom-toast error shadow-lg">
+            <div class="toast-content">
+                <i class="fa-solid fa-circle-exclamation text-danger fs-3"></i>
+                <div>
+                    <span class="toast-title">حدث خطأ</span>
+                    <p class="toast-message">{{ session('error') }}</p>
+                </div>
+                <button type="button" class="btn-close ms-auto" onclick="this.closest('.custom-toast').remove()"></button>
+            </div>
+        </div>
+    @endif
+
     @if($errors->any())
         <div class="custom-toast error shadow-lg">
             <div class="toast-content">
@@ -192,16 +205,16 @@
                         @php
                             // ====== حساب الحالة بشكل دقيق ======
                             $now = \Carbon\Carbon::now();
-                            $startAt = \Carbon\Carbon::parse($session->start_at);
-                            $endAt = \Carbon\Carbon::parse($session->end_at);
+                            $startAt = $session->start_at ? \Carbon\Carbon::parse($session->start_at) : null;
+                            $endAt = $session->end_at ? \Carbon\Carbon::parse($session->end_at) : null;
                             $dbStatus = strtolower($session->status ?? '');
 
                             // 1. إذا كانت الحالة في قاعدة البيانات "ended" أو الوقت الحالي تخطى وقت الانتهاء -> مكتملة
-                            if ($dbStatus === 'ended' || $now->isAfter($endAt)) {
+                            if ($dbStatus === 'ended' || ($endAt && $now->isAfter($endAt))) {
                                 $currentStatus = 'ended';
                             }
                             // 2. إذا كانت الحالة في قاعدة البيانات "live" أو الوقت الحالي يقع بين وقت البدء والانتهاء -> لايف
-                            elseif ($dbStatus === 'live' || $now->between($startAt, $endAt)) {
+                            elseif ($dbStatus === 'live' || ($startAt && $endAt && $now->between($startAt, $endAt))) {
                                 $currentStatus = 'live';
                             }
                             // 3. خلاف ذلك (لم تبدأ بعد) -> قادمة
@@ -210,7 +223,7 @@
                             }
 
                             // حساب المدة
-                            $duration = $session->duration_minutes ?? $startAt->diffInMinutes($endAt);
+                            $duration = $session->duration_minutes ?? (($startAt && $endAt) ? (int) $startAt->diffInMinutes($endAt) : 0);
 
                             // دمج النصوص للبحث
                             $tName = optional(optional($session->teacher)->user)->name ?? '';
@@ -238,10 +251,10 @@
                             {{-- التوقيت --}}
                             <td class="text-start">
                                 <div class="d-flex flex-column">
-                                    <span class="fw-bold text-dark"><i class="fa-regular fa-calendar text-primary me-1"></i> {{ $startAt->translatedFormat('d M Y') }}</span>
+                                    <span class="fw-bold text-dark"><i class="fa-regular fa-calendar text-primary me-1"></i> {{ $startAt ? $startAt->translatedFormat('d M Y') : '-' }}</span>
                                     <div class="mt-1 small">
-                                        <span class="text-muted">من</span> <span class="fw-bold">{{ $startAt->format('h:i A') }}</span>
-                                        <span class="text-muted mx-1">إلى</span> <span class="fw-bold">{{ $endAt->format('h:i A') }}</span>
+                                        <span class="text-muted">من</span> <span class="fw-bold">{{ $startAt ? $startAt->format('h:i A') : '-' }}</span>
+                                        <span class="text-muted mx-1">إلى</span> <span class="fw-bold">{{ $endAt ? $endAt->format('h:i A') : '-' }}</span>
                                         <span class="badge bg-success bg-opacity-10 text-success ms-2 border border-success border-opacity-25">{{ $duration }} دقيقة</span>
                                     </div>
                                 </div>
@@ -376,6 +389,14 @@
                             <label class="form-label fw-bold small">تاريخ ووقت الانتهاء <span class="text-danger">*</span></label>
                             <input type="datetime-local" name="end_at" class="form-control form-control-pro" required>
                         </div>
+
+                        <div class="col-12">
+                            <input type="hidden" name="is_recorded" value="0">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="createIsRecorded" name="is_recorded" value="1" checked>
+                                <label class="form-check-label fw-bold small" for="createIsRecorded">تسجيل الجلسة تلقائياً (Agora Cloud Recording)</label>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 p-4 pt-0 mt-3 border-top pt-3">
@@ -480,12 +501,20 @@
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small">تاريخ ووقت البدء</label>
-                                <input type="datetime-local" name="start_at" class="form-control form-control-pro" value="{{ \Carbon\Carbon::parse($session->start_at)->format('Y-m-d\TH:i') }}" required>
+                                <input type="datetime-local" name="start_at" class="form-control form-control-pro" value="{{ $session->start_at ? \Carbon\Carbon::parse($session->start_at)->format('Y-m-d\TH:i') : '' }}" required>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small">تاريخ ووقت الانتهاء</label>
-                                <input type="datetime-local" name="end_at" class="form-control form-control-pro" value="{{ \Carbon\Carbon::parse($session->end_at)->format('Y-m-d\TH:i') }}" required>
+                                <input type="datetime-local" name="end_at" class="form-control form-control-pro" value="{{ $session->end_at ? \Carbon\Carbon::parse($session->end_at)->format('Y-m-d\TH:i') : '' }}" required>
+                            </div>
+
+                            <div class="col-12">
+                                <input type="hidden" name="is_recorded" value="0">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="editIsRecorded_{{ $session->id }}" name="is_recorded" value="1" {{ $session->is_recorded ? 'checked' : '' }}>
+                                    <label class="form-check-label fw-bold small" for="editIsRecorded_{{ $session->id }}">تسجيل الجلسة تلقائياً (Agora Cloud Recording)</label>
+                                </div>
                             </div>
                         </div>
                     </div>
