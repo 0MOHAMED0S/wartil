@@ -42,6 +42,12 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
 
     private const RECORDING_BASE = 'https://api.agora.io/v1/apps/0123456789abcdef0123456789abcdef/cloud_recording';
 
+    private function longResourceId(string $tag = 'happy'): string
+    {
+        // Realistic 320+ character Agora Cloud Recording resourceId (exceeds VARCHAR(255))
+        return 'res_'.$tag.'_'.str_repeat('A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6', 10);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -154,7 +160,7 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
             $table->string('student_region')->nullable();
             $table->decimal('teacher_earnings', 10, 2)->default(0);
             $table->string('status')->default('initiated');
-            $table->string('agora_resource_id')->nullable();
+            $table->text('agora_resource_id')->nullable();
             $table->string('agora_sid')->nullable();
             $table->text('recording_url')->nullable();
             $table->timestamps();
@@ -195,7 +201,7 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
             $table->integer('deducted_minutes')->default(30);
             $table->string('status')->default('scheduled');
             $table->string('channel_name')->nullable();
-            $table->string('agora_resource_id')->nullable();
+            $table->text('agora_resource_id')->nullable();
             $table->string('agora_sid')->nullable();
             $table->text('recording_url')->nullable();
             $table->timestamp('started_at')->nullable();
@@ -222,7 +228,7 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
             $table->string('channel_name')->unique();
             $table->string('status')->default('scheduled');
             $table->boolean('is_recorded')->default(true);
-            $table->string('agora_resource_id')->nullable();
+            $table->text('agora_resource_id')->nullable();
             $table->string('agora_sid')->nullable();
             $table->text('recording_url')->nullable();
             $table->timestamps();
@@ -347,11 +353,13 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
         $this->travelTo(now()->startOfSecond());
 
         $expectedBasicAuth = 'Basic '.base64_encode('agora_cust_id:agora_cust_secret');
+        $longResourceId = $this->longResourceId('happy');
+        $this->assertGreaterThan(300, strlen($longResourceId));
 
         Http::fake([
-            self::RECORDING_BASE.'/acquire' => Http::response(['resourceId' => 'res_happy_1'], 200),
-            self::RECORDING_BASE.'/resourceid/res_happy_1/mode/mix/start' => Http::response(['sid' => 'sid_happy_1'], 200),
-            self::RECORDING_BASE.'/resourceid/res_happy_1/sid/sid_happy_1/mode/mix/stop' => function ($request) {
+            self::RECORDING_BASE.'/acquire' => Http::response(['resourceId' => $longResourceId], 200),
+            self::RECORDING_BASE.'/resourceid/'.rawurlencode($longResourceId).'/mode/mix/start' => Http::response(['sid' => 'sid_happy_1'], 200),
+            self::RECORDING_BASE.'/resourceid/'.rawurlencode($longResourceId).'/sid/sid_happy_1/mode/mix/stop' => function ($request) {
                 $channel = $request->data()['cname'];
 
                 return Http::response([
@@ -377,7 +385,8 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
         $this->startRecordingForCall($call, $studentUser, $teacherUser);
         $call->refresh();
 
-        $this->assertSame('res_happy_1', $call->agora_resource_id);
+        $this->assertSame($longResourceId, $call->agora_resource_id);
+        $this->assertGreaterThan(300, strlen($call->agora_resource_id));
         $this->assertSame('sid_happy_1', $call->agora_sid);
 
         // Verify exact Cloudflare R2 storageConfig & Basic Auth & non-colliding recorder UID
@@ -394,8 +403,8 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
                 && $uid !== $teacherUser->id;
         });
 
-        Http::assertSent(function ($req) use ($expectedBasicAuth, $channelName) {
-            if ($req->url() !== self::RECORDING_BASE.'/resourceid/res_happy_1/mode/mix/start') {
+        Http::assertSent(function ($req) use ($expectedBasicAuth, $channelName, $longResourceId) {
+            if ($req->url() !== self::RECORDING_BASE.'/resourceid/'.rawurlencode($longResourceId).'/mode/mix/start') {
                 return false;
             }
             $storage = $req->data()['clientRequest']['storageConfig'];
@@ -891,20 +900,23 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
         Notification::fake();
         Event::fake([TeacherStartedSession::class, TeacherEndedSession::class]);
 
+        $slotResourceId = $this->longResourceId('slot');
+        $groupResourceId = $this->longResourceId('group');
+
         Http::fake([
             self::RECORDING_BASE.'/acquire' => Http::sequence()
-                ->push(['resourceId' => 'res_slot_r2'], 200)
-                ->push(['resourceId' => 'res_group_r2'], 200),
-            self::RECORDING_BASE.'/resourceid/res_slot_r2/mode/mix/start' => Http::response(['sid' => 'sid_slot_r2'], 200),
-            self::RECORDING_BASE.'/resourceid/res_slot_r2/sid/sid_slot_r2/mode/mix/stop' => Http::response([
+                ->push(['resourceId' => $slotResourceId], 200)
+                ->push(['resourceId' => $groupResourceId], 200),
+            self::RECORDING_BASE.'/resourceid/'.rawurlencode($slotResourceId).'/mode/mix/start' => Http::response(['sid' => 'sid_slot_r2'], 200),
+            self::RECORDING_BASE.'/resourceid/'.rawurlencode($slotResourceId).'/sid/sid_slot_r2/mode/mix/stop' => Http::response([
                 'serverResponse' => [
                     'fileList' => [
                         ['fileName' => 'records/sessions/sid_slot_r2_booked.m3u8', 'trackType' => 'audio_and_video'],
                     ],
                 ],
             ], 200),
-            self::RECORDING_BASE.'/resourceid/res_group_r2/mode/mix/start' => Http::response(['sid' => 'sid_group_r2'], 200),
-            self::RECORDING_BASE.'/resourceid/res_group_r2/sid/sid_group_r2/mode/mix/stop' => Http::response([
+            self::RECORDING_BASE.'/resourceid/'.rawurlencode($groupResourceId).'/mode/mix/start' => Http::response(['sid' => 'sid_group_r2'], 200),
+            self::RECORDING_BASE.'/resourceid/'.rawurlencode($groupResourceId).'/sid/sid_group_r2/mode/mix/stop' => Http::response([
                 'serverResponse' => [
                     'fileList' => 'records/sessions/sid_group_r2_group.m3u8',
                 ],
@@ -946,6 +958,7 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
             'https://media.wartil.com/records/sessions/sid_slot_r2_booked.m3u8',
             $booking->fresh()->recording_url
         );
+        $this->assertSame($slotResourceId, $booking->fresh()->agora_resource_id);
 
         // 2. Group Recitation Session (string fileList)
         $session = RecitationSession::create([
@@ -972,6 +985,44 @@ class AgoraCloudRecordingAndR2ScenariosTest extends TestCase
             'https://media.wartil.com/records/sessions/sid_group_r2_group.m3u8',
             $session->fresh()->recording_url
         );
+        $this->assertSame($groupResourceId, $session->fresh()->agora_resource_id);
+    }
+
+    public function test_expand_agora_recording_columns_migration_alters_columns_non_destructively(): void
+    {
+        // Recreate columns as VARCHAR(255) to verify the migration alters them safely while preserving rows
+        Schema::table('call_sessions', function (Blueprint $table) {
+            $table->string('agora_resource_id', 255)->nullable()->change();
+            $table->string('recording_url', 255)->nullable()->change();
+        });
+
+        [$studentUser, , $teacher] = $this->createStudentAndTeacher(10);
+
+        $existingCall = CallSession::create([
+            'student_id' => $studentUser->id,
+            'teacher_id' => $teacher->id,
+            'channel_name' => 'pre_migration_channel',
+            'status' => 'ended',
+            'agora_resource_id' => 'existing_short_res',
+            'recording_url' => 'https://media.wartil.com/existing.m3u8',
+        ]);
+
+        $migration = require database_path('migrations/2026_12_17_000001_expand_agora_recording_columns_to_text.php');
+        $migration->up();
+
+        // Existing row preserved intact
+        $this->assertSame('existing_short_res', $existingCall->fresh()->agora_resource_id);
+        $this->assertSame('https://media.wartil.com/existing.m3u8', $existingCall->fresh()->recording_url);
+
+        // Column types are now TEXT across all 3 recording tables
+        foreach (['call_sessions', 'slot_bookings', 'recitation_sessions'] as $tableName) {
+            $this->assertSame('text', Schema::getColumnType($tableName, 'agora_resource_id'));
+            $this->assertSame('text', Schema::getColumnType($tableName, 'recording_url'));
+        }
+
+        // Storing a 330+ character resourceId succeeds with zero truncation
+        $veryLongResourceId = $this->longResourceId('migrated');
+        $existingCall->update(['agora_resource_id' => $veryLongResourceId]);
+        $this->assertSame($veryLongResourceId, $existingCall->fresh()->agora_resource_id);
     }
 }
-
