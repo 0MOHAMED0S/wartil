@@ -57,7 +57,9 @@ class StudentBookingController extends Controller
                     ->where('started_at', $slotStartDateTime->toDateTimeString())
                     ->first();
 
-                $isPast = $slotEndDateTime->isPast() || $booking->status === 'completed' || optional($callSession)->status === 'ended';
+                $isPast = $slotEndDateTime->isPast()
+                    || in_array($booking->status, ['cancelled', 'missed'], true)
+                    || optional($callSession)->status === 'ended';
                 $recordingUrl = $booking->recording_url ?: optional($callSession)->recording_url;
 
                 return [
@@ -107,7 +109,7 @@ class StudentBookingController extends Controller
             $bookingsPaginator = SlotBooking::with(['slot.teacher.user'])
                 ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
                 ->where('slot_bookings.user_id', $user->id)
-                ->whereIn('slot_bookings.status', ['scheduled', 'ongoing'])
+                ->whereIn('slot_bookings.status', ['scheduled', 'ongoing', 'completed'])
                 ->where(function ($query) use ($now) {
                     $query->where('teacher_slots.date', '>', $now->toDateString())
                         ->orWhere(function ($q) use ($now) {
@@ -264,12 +266,17 @@ class StudentBookingController extends Controller
                 return response()->json(['status' => false, 'message' => 'غير مصرح لك بالدخول إلى هذه الجلسة.'], 403);
             }
 
-            if (in_array($booking->status, ['completed', 'cancelled', 'missed'])) {
+            $now = Carbon::now();
+            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
+            $slotEndTime = $slot->end_time ? Carbon::parse($slot->date.' '.$slot->end_time) : null;
+
+            if (in_array($booking->status, ['cancelled', 'missed'], true)) {
                 return response()->json(['status' => false, 'message' => 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.'], 400);
             }
 
-            $now = Carbon::now();
-            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
+            if ($booking->status === 'completed' && ($slotEndTime === null || $now->greaterThan($slotEndTime))) {
+                return response()->json(['status' => false, 'message' => 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.'], 400);
+            }
 
             if ($now->lessThan($startTime->copy()->subMinutes(5))) {
                 $waitMinutes = $now->diffInMinutes($startTime);
@@ -300,10 +307,9 @@ class StudentBookingController extends Controller
                 $booking->update(['student_joined_at' => $now]);
             }
 
-            if ($booking->status === 'scheduled') {
+            if (in_array($booking->status, ['scheduled', 'completed'], true)) {
                 $booking->update(['status' => 'ongoing']);
             }
-            $slotEndTime = $slot->end_time ? Carbon::parse($slot->date.' '.$slot->end_time) : null;
             $expireSeconds = ($slotEndTime && $slotEndTime->greaterThan($now))
                 ? min(AgoraService::MAX_TOKEN_EXPIRE_SECONDS, max(300, (int) $now->diffInSeconds($slotEndTime) + 900))
                 : AgoraService::DEFAULT_TOKEN_EXPIRE_SECONDS;

@@ -622,6 +622,9 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
         $this->assertSame('egypt', $egBooking->student_region);
         $this->assertEquals(50.00, (float) $egBooking->teacher_earnings); // 30 min @ 100 EGP/hr
 
+        // Travel past end_time (started 4m early + 28m elapsed + 7m = 5m past end_time) so booking moves into history
+        $this->travel(7)->minutes();
+
         // --- Verify History Visibility & Polymorphic is_reported ---
         // Create an UNRELATED report on a CallSession with the SAME numeric id => must NOT mark SlotBooking as reported!
         TeacherReport::create([
@@ -1335,5 +1338,190 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
         $this->postJson('/api/student/bookings/join', ['call_session_id' => $scheduledBooking->id])->assertStatus(400);
         Sanctum::actingAs($teacherUser);
         $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $scheduledBooking->id])->assertStatus(400);
+    }
+
+    public function test_scenario_10_early_end_booked_session_allows_unlimited_reentry_within_30_min_window_with_strict_single_payout(): void
+    {
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'egypt');
+        [$teacherUser, $teacher] = $this->createTeacher(100, 125, 150, 'Reentry Sheikh');
+        $student = $this->createStudent($egypt, 60, 'Reentry Student');
+
+        $slotDate = '2026-12-20';
+        $slot = TeacherSlot::create([
+            'teacher_id' => $teacher->id,
+            'date' => $slotDate,
+            'start_time' => '19:15:00',
+            'end_time' => '19:45:00',
+            'is_booked' => true,
+        ]);
+
+        $booking = SlotBooking::create([
+            'user_id' => $student->id,
+            'teacher_slot_id' => $slot->id,
+            'deducted_minutes' => 30,
+            'status' => 'scheduled',
+            'channel_name' => 'scheduled_early_exit_reentry',
+        ]);
+
+        $acquireCount = 0;
+        $startCount = 0;
+        $stopCount = 0;
+        $resourceId = $this->longResourceId('earlyreentry');
+
+        Http::fake(function ($request) use (&$acquireCount, &$startCount, &$stopCount, $resourceId) {
+            if (str_contains($request->url(), '/acquire')) {
+                $acquireCount++;
+
+                return Http::response(['resourceId' => $resourceId], 200);
+            }
+            if (str_contains($request->url(), '/mode/mix/start')) {
+                $startCount++;
+
+                return Http::response(['sid' => 'sid_early_exit'], 200);
+            }
+            if (str_contains($request->url(), '/mode/mix/stop')) {
+                $stopCount++;
+
+                return Http::response([
+                    'serverResponse' => [
+                        'fileList' => 'records/sessions/sid_early_exit_exact.m3u8',
+                    ],
+                ], 200);
+            }
+
+            return Http::response([], 200);
+        });
+
+        // 19:11 - Teacher starts 4 minutes before 19:15 slot
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:11:00"));
+        Sanctum::actingAs($teacherUser);
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel', 'scheduled_early_exit_reentry')
+            ->assertJsonPath('data.is_recording', true);
+
+        // 19:12 - Student joins
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:12:00"));
+        Sanctum::actingAs($student);
+        $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel_name', 'scheduled_early_exit_reentry');
+
+        // 19:13 - Teacher exits call screen early -> calls endBookedSession -> credited ONCE (50 EGP, 30 min)
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:13:00"));
+        Sanctum::actingAs($teacherUser);
+        $this->postJson('/api/teacher/bookings/end', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.recording_url', 'https://media.wartil.com/records/sessions/sid_early_exit_exact.m3u8');
+
+        $booking->refresh();
+        $teacher->refresh();
+        $this->assertSame('completed', $booking->status);
+        $this->assertEquals(50.00, (float) $teacher->balance);
+        $this->assertSame(30, (int) $teacher->minutes);
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+        $this->assertSame(1, $stopCount);
+
+        // 19:16 (inside 19:15-19:45 window, even though status='completed'):
+        // Student still sees booking as joinable and CAN re-enter with 200 (NOT 400!)
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:16:00"));
+        Sanctum::actingAs($student);
+
+        $this->getJson('/api/student/my-bookings/upcoming')
+            ->assertStatus(200)
+            ->assertJsonPath('data.data.0.booking_id', $booking->id)
+            ->assertJsonPath('data.data.0.can_join', true);
+
+        $this->getJson('/api/student/my-bookings')
+            ->assertStatus(200)
+            ->assertJsonPath('data.upcoming.0.booking_id', $booking->id)
+            ->assertJsonPath('data.upcoming.0.is_past', false);
+
+        $studentReenter = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.channel_name', 'scheduled_early_exit_reentry');
+        $this->assertSame('scheduled_early_exit_reentry', $this->unpackToken($studentReenter->json('data.agora_token'))['channel']);
+        $this->assertSame('ongoing', $booking->fresh()->status);
+
+        // 19:18 - Teacher still sees booking as startable and CAN re-enter with 200
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:18:00"));
+        Sanctum::actingAs($teacherUser);
+
+        $this->getJson('/api/teacher/soon')
+            ->assertStatus(200)
+            ->assertJsonPath('data.booking_id', $booking->id)
+            ->assertJsonPath('data.is_past', false)
+            ->assertJsonPath('data.call_details.can_start', true);
+
+        $this->getJson('/api/teacher/bookings')
+            ->assertStatus(200)
+            ->assertJsonPath('data.upcoming.0.booking_id', $booking->id)
+            ->assertJsonPath('data.upcoming.0.call_details.can_start', true);
+
+        $teacherReenter = $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.channel', 'scheduled_early_exit_reentry');
+        $this->assertSame('scheduled_early_exit_reentry', $this->unpackToken($teacherReenter->json('data.token'))['channel']);
+
+        // 19:30 - Teacher calls endBookedSession a SECOND time -> 200, ZERO double payout, recording_url preserved
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:30:00"));
+        $this->postJson('/api/teacher/bookings/end', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.recording_url', 'https://media.wartil.com/records/sessions/sid_early_exit_exact.m3u8');
+
+        $teacher->refresh();
+        $booking->refresh();
+        $this->assertEquals(50.00, (float) $teacher->balance); // STRICTLY single payout!
+        $this->assertSame(30, (int) $teacher->minutes);        // STRICTLY single minute credit!
+        $this->assertEquals(50.00, (float) $booking->teacher_earnings);
+        $this->assertSame('egypt', $booking->student_region);
+        $this->assertSame('https://media.wartil.com/records/sessions/sid_early_exit_exact.m3u8', $booking->recording_url);
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+        $this->assertSame(1, $stopCount);
+
+        // 19:35 - Teacher can even re-enter directly from completed status without student joining first, then end a 3rd time
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:35:00"));
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])->assertStatus(200);
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:40:00"));
+        $this->postJson('/api/teacher/bookings/end', ['call_session_id' => $booking->id])->assertStatus(200);
+
+        $this->assertEquals(50.00, (float) $teacher->fresh()->balance);
+        $this->assertSame(30, (int) $teacher->fresh()->minutes);
+
+        // 19:46 (past end_time = 19:45:00) -> completed booking is now CLOSED (400) and moves to history (is_past = true)
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 19:46:00"));
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(400)
+            ->assertJsonPath('message', 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.');
+        $this->getJson('/api/student/my-bookings/upcoming')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.data');
+        $this->getJson('/api/student/my-bookings')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.upcoming')
+            ->assertJsonPath('data.history.0.booking_id', $booking->id)
+            ->assertJsonPath('data.history.0.is_past', true);
+
+        Sanctum::actingAs($teacherUser);
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(400)
+            ->assertJsonPath('message', 'هذه المكالمة انتهت بالفعل.');
+        $this->getJson('/api/teacher/soon')
+            ->assertStatus(200)
+            ->assertJsonPath('data', null);
+        $this->getJson('/api/teacher/bookings')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.upcoming')
+            ->assertJsonPath('data.history.0.booking_id', $booking->id)
+            ->assertJsonPath('data.history.0.is_past', true)
+            ->assertJsonPath('data.history.0.call_details.can_start', false);
     }
 }

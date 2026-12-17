@@ -75,7 +75,7 @@ class TeacherBookingController extends Controller
 
             $isPast = $slotEndDateTime->isPast()
                 || optional($callSession)->status === 'ended'
-                || optional($booking)->status === 'completed';
+                || in_array(optional($booking)->status, ['cancelled', 'missed'], true);
 
             $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
                 && $now->lessThanOrEqualTo($slotEndDateTime);
@@ -166,7 +166,9 @@ class TeacherBookingController extends Controller
                     ->first();
 
                 // المنطق الزمني: هل الجلسة انتهت؟
-                $isPast = $slotEndDateTime->isPast() || optional($callSession)->status === 'ended' || $booking->status === 'completed';
+                $isPast = $slotEndDateTime->isPast()
+                    || optional($callSession)->status === 'ended'
+                    || in_array($booking->status, ['cancelled', 'missed'], true);
 
                 // هل يمكن للمعلم بدء الجلسة الآن؟ (5 دقائق قبل الموعد)
                 $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
@@ -283,12 +285,19 @@ class TeacherBookingController extends Controller
                 return response()->json(['status' => false, 'message' => 'غير مصرح لك.'], 403);
             }
 
-            if (in_array($booking->status, ['completed', 'cancelled', 'missed'])) {
+            $now = Carbon::now();
+            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
+            $slotEndTime = $slot->end_time ? Carbon::parse($slot->date.' '.$slot->end_time) : null;
+
+            if (in_array($booking->status, ['cancelled', 'missed'], true)) {
                 return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
             }
 
-            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
-            if (Carbon::now()->addMinutes(5)->lessThan($startTime)) {
+            if ($booking->status === 'completed' && ($slotEndTime === null || $now->greaterThan($slotEndTime))) {
+                return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
+            }
+
+            if ($now->copy()->addMinutes(5)->lessThan($startTime)) {
                 return response()->json(['status' => false, 'message' => 'لا يمكنك بدء الجلسة الآن، انتظر حتى يحين الموعد.'], 400);
             }
 
@@ -305,8 +314,6 @@ class TeacherBookingController extends Controller
                 });
             }
 
-            $now = \Carbon\Carbon::now();
-            $slotEndTime = $slot->end_time ? \Carbon\Carbon::parse($slot->date.' '.$slot->end_time) : null;
             $expireSeconds = ($slotEndTime && $slotEndTime->greaterThan($now))
                 ? min(AgoraService::MAX_TOKEN_EXPIRE_SECONDS, max(300, (int) $now->diffInSeconds($slotEndTime) + 900))
                 : AgoraService::DEFAULT_TOKEN_EXPIRE_SECONDS;
@@ -457,34 +464,40 @@ class TeacherBookingController extends Controller
                     ?? Carbon::parse($slot->date.' '.$slot->start_time);
                 $actualDuration = max(0, (int) ceil($sessionStart->diffInSeconds($now, false) / 60));
 
+                $alreadyCredited = ! is_null($booking->ended_at) || ((float) ($booking->teacher_earnings ?? 0)) > 0;
                 $minutesToCredit = (int) ($booking->deducted_minutes > 0 ? $booking->deducted_minutes : $actualDuration);
-                $studentRegion = null;
-                $teacherEarnings = 0.0;
+                $studentRegion = $booking->student_region;
+                $teacherEarnings = (float) ($booking->teacher_earnings ?? 0.0);
 
-                $teacher = Teacher::lockForUpdate()->find($slot->teacher_id);
-                $student = Student::withTrashed()
-                    ->with('country')
-                    ->where('user_id', $booking->user_id)
-                    ->first() ?? new Student;
+                if (! $alreadyCredited) {
+                    $teacher = Teacher::lockForUpdate()->find($slot->teacher_id);
+                    $student = Student::withTrashed()
+                        ->with('country')
+                        ->where('user_id', $booking->user_id)
+                        ->first() ?? new Student;
 
-                if ($teacher && $minutesToCredit > 0) {
-                    $teacher->increment('minutes', $minutesToCredit);
-                    $earningsData = app(PricingEngineService::class)->processSessionEarnings(
-                        $teacher,
-                        $student,
-                        $minutesToCredit
-                    );
-                    $studentRegion = $earningsData['region'];
-                    $teacherEarnings = $earningsData['earnings'];
+                    if ($teacher && $minutesToCredit > 0) {
+                        $teacher->increment('minutes', $minutesToCredit);
+                        $earningsData = app(PricingEngineService::class)->processSessionEarnings(
+                            $teacher,
+                            $student,
+                            $minutesToCredit
+                        );
+                        $studentRegion = $earningsData['region'];
+                        $teacherEarnings = $earningsData['earnings'];
+                    } else {
+                        $studentRegion = app(PricingEngineService::class)->getStudentRegion($student);
+                    }
+
+                    Log::info("Session ended: {$minutesToCredit} minutes added to teacher {$slot->teacher_id}");
                 } else {
-                    $studentRegion = app(PricingEngineService::class)->getStudentRegion($student);
+                    Log::info("Session re-ended within slot window (payout already credited): Booking ID {$booking->id}");
                 }
 
-                Log::info("Session ended: {$minutesToCredit} minutes added to teacher {$slot->teacher_id}");
-
-                $initialRecordingUrl = (! empty($booking->agora_sid) && ! empty($booking->channel_name))
-                    ? (AgoraService::buildRecordingUrl($booking->agora_sid, $booking->channel_name) ?? $booking->recording_url)
-                    : $booking->recording_url;
+                $initialRecordingUrl = $booking->recording_url
+                    ?: ((! empty($booking->agora_sid) && ! empty($booking->channel_name))
+                        ? AgoraService::buildRecordingUrl($booking->agora_sid, $booking->channel_name)
+                        : null);
 
                 $booking->update([
                     'ended_at' => $now,
@@ -500,6 +513,9 @@ class TeacherBookingController extends Controller
                     'booking' => $booking->fresh(),
                     'actual_duration' => $actualDuration,
                     'recording_url' => $initialRecordingUrl,
+                    'should_stop_recording' => ! $alreadyCredited
+                        && ! empty($booking->agora_sid)
+                        && ! empty($booking->agora_resource_id),
                 ];
             });
 
@@ -521,7 +537,7 @@ class TeacherBookingController extends Controller
             $recordingUrl = $outcome['recording_url'];
 
             // Stop Agora recording outside the DB transaction so external HTTP calls never hold row locks
-            if (! empty($completedBooking->agora_sid) && ! empty($completedBooking->agora_resource_id)) {
+            if ($outcome['should_stop_recording']) {
                 try {
                     $fileName = $this->agoraService->stop(
                         $completedBooking->agora_resource_id,
