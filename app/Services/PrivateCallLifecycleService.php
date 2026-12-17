@@ -68,8 +68,9 @@ class PrivateCallLifecycleService
                     ->orWhereNull('expires_at');
             })
             // Prioritize dependent's own packages, then the parent's
-            ->orderByRaw("CASE WHEN user_id = {$userId} THEN 1 ELSE 2 END")
-            ->orderByRaw('expires_at IS NULL ASC, expires_at ASC');
+            ->orderByRaw('CASE WHEN user_id = ? THEN 1 ELSE 2 END', [$userId])
+            ->orderByRaw('expires_at IS NULL ASC, expires_at ASC')
+            ->orderBy('id', 'asc');
 
         if ($lockForUpdate) {
             $query->lockForUpdate();

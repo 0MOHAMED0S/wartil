@@ -13,7 +13,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable, HasApiTokens, SoftDeletes;
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -57,18 +57,22 @@ class User extends Authenticatable
     {
         return $this->role === 'student';
     }
+
     public function teacherProfile()
     {
         return $this->hasOne(Teacher::class, 'user_id');
     }
+
     public function studentProfile()
     {
         return $this->hasOne(Student::class);
     }
+
     public function teacherApplication()
     {
         return $this->hasOneThrough(Teacher_application::class, Teacher::class, 'user_id', 'id', 'id', 'teacher_application_id');
     }
+
     public function packages()
     {
         return $this->hasMany(UserPackage::class);
@@ -86,17 +90,19 @@ class User extends Authenticatable
 
     public function accountOwner()
     {
-        return $this->parent_id ? User::find($this->parent_id) : $this;
+        return $this->parent_id ? (User::find($this->parent_id) ?? $this) : $this;
     }
 
     public function student()
     {
         return $this->hasOne(Student::class);
     }
+
     public function teacher()
     {
         return $this->hasOne(Teacher::class, 'user_id');
     }
+
     public function country()
     {
         return $this->hasOneThrough(
@@ -108,6 +114,7 @@ class User extends Authenticatable
             'country_id'  // Local key on Student table
         );
     }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -121,10 +128,12 @@ class User extends Authenticatable
             'privacy_agree' => 'boolean',
         ];
     }
+
     public function callSessions()
     {
         return $this->hasMany(CallSession::class, 'student_id');
     }
+
     public function routeNotificationForOneSignal()
     {
         return ['include_external_user_ids' => [(string) $this->id]];

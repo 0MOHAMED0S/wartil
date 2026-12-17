@@ -354,8 +354,9 @@ class StudentTeacherController extends Controller
                     ->whereIn('status', ['active', 'Active'])
                     ->where('remaining_minutes', '>', 0)
                     ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereNull('expires_at'))
-                    ->orderByRaw("CASE WHEN user_id = {$user->id} THEN 1 ELSE 2 END")
+                    ->orderByRaw('CASE WHEN user_id = ? THEN 1 ELSE 2 END', [$user->id])
                     ->orderByRaw('expires_at IS NULL ASC, expires_at ASC')
+                    ->orderBy('id', 'asc')
                     ->lockForUpdate()
                     ->get();
 
@@ -510,7 +511,7 @@ class StudentTeacherController extends Controller
                         ->where(function ($q) use ($now) {
                             $q->where('expires_at', '>', $now)->orWhereNull('expires_at');
                         })
-                        ->orderByRaw("CASE WHEN user_id = {$studentId} THEN 1 ELSE 2 END")
+                        ->orderByRaw('CASE WHEN user_id = ? THEN 1 ELSE 2 END', [$studentId])
                         ->orderBy('id', 'desc')
                         ->lockForUpdate()
                         ->first();
@@ -518,14 +519,27 @@ class StudentTeacherController extends Controller
                     if ($packageToRefund) {
                         $packageToRefund->increment('remaining_minutes', $refundMinutes);
                     } else {
-                        $lastPackage = UserPackage::whereIn('user_id', $userIds)
-                            ->orderByRaw("CASE WHEN user_id = {$studentId} THEN 1 ELSE 2 END")
-                            ->latest('id')
+                        $exhaustedPackage = UserPackage::whereIn('user_id', $userIds)
+                            ->whereIn('status', ['exhausted', 'Exhausted', 'active', 'Active'])
+                            ->where(function ($q) use ($now) {
+                                $q->where('expires_at', '>', $now)->orWhereNull('expires_at');
+                            })
+                            ->orderByRaw('CASE WHEN user_id = ? THEN 1 ELSE 2 END', [$studentId])
+                            ->orderBy('id', 'desc')
                             ->lockForUpdate()
                             ->first();
-                        if ($lastPackage) {
-                            $lastPackage->update([
-                                'remaining_minutes' => $lastPackage->remaining_minutes + $refundMinutes,
+
+                        if (! $exhaustedPackage) {
+                            $exhaustedPackage = UserPackage::whereIn('user_id', $userIds)
+                                ->orderByRaw('CASE WHEN user_id = ? THEN 1 ELSE 2 END', [$studentId])
+                                ->latest('id')
+                                ->lockForUpdate()
+                                ->first();
+                        }
+
+                        if ($exhaustedPackage) {
+                            $exhaustedPackage->update([
+                                'remaining_minutes' => $exhaustedPackage->remaining_minutes + $refundMinutes,
                                 'status' => 'active',
                             ]);
                         }

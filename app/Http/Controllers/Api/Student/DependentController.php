@@ -4,14 +4,20 @@ namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
+use App\Models\Country;
 use App\Models\OtpCode;
+use App\Models\SlotBooking;
 use App\Models\Student;
+use App\Models\TeacherReport;
 use App\Models\User;
+use App\Models\UserPackage;
 use App\Services\OtpService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class DependentController extends Controller
 {
@@ -22,6 +28,13 @@ class DependentController extends Controller
      */
     public function sendOtp(Request $request)
     {
+        if ($request->user()?->parent_id !== null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'لا يمكن لحساب التابع إضافة تابعين آخرين.',
+            ], 403);
+        }
+
         if (is_string($request->input('email'))) {
             $request->merge(['email' => OtpCode::normalizeEmail($request->input('email'))]);
         }
@@ -61,7 +74,7 @@ class DependentController extends Controller
 
             return response()->json($payload, $result['http_status']);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Dependent Send OTP Error', [
+            Log::error('Dependent Send OTP Error', [
                 'email' => OtpCode::normalizeEmail((string) $request->email),
                 'error' => $e->getMessage(),
             ]);
@@ -78,6 +91,13 @@ class DependentController extends Controller
      */
     public function checkOtp(Request $request)
     {
+        if ($request->user()?->parent_id !== null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'لا يمكن لحساب التابع إضافة تابعين آخرين.',
+            ], 403);
+        }
+
         if (is_string($request->input('email'))) {
             $request->merge(['email' => OtpCode::normalizeEmail($request->input('email'))]);
         }
@@ -122,31 +142,61 @@ class DependentController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
+        $now = Carbon::now();
+        $monthStart = $now->copy()->startOfMonth();
+        $monthEnd = $now->copy()->endOfMonth();
 
         $dependents = User::where('parent_id', $user->id)
             ->with(['student.country'])
             ->get();
 
-        $data = $dependents->map(function ($dependent) {
+        $data = $dependents->map(function ($dependent) use ($now, $monthStart, $monthEnd) {
             $student = $dependent->student;
 
-            // Calculate sessions this month
-            $sessionsThisMonth = CallSession::where('student_id', $dependent->id)
+            // Calculate sessions this month (ended private calls + completed booked slots)
+            $endedCallsThisMonth = CallSession::where('student_id', $dependent->id)
                 ->where('status', 'ended')
-                ->whereMonth('started_at', Carbon::now()->month)
-                ->whereYear('started_at', Carbon::now()->year)
+                ->whereBetween('started_at', [$monthStart, $monthEnd])
                 ->count();
 
-            // Next session
-            $nextSession = \App\Models\SlotBooking::where('user_id', $dependent->id)
-                ->whereIn('status', ['scheduled', 'started', 'confirmed'])
-                ->where('started_at', '>=', Carbon::now())
-                ->orderBy('started_at', 'asc')
+            $completedBookingsThisMonth = SlotBooking::where('user_id', $dependent->id)
+                ->where('status', 'completed')
+                ->where(function ($q) use ($monthStart, $monthEnd) {
+                    $q->whereBetween('ended_at', [$monthStart, $monthEnd])
+                        ->orWhere(function ($sub) use ($monthStart, $monthEnd) {
+                            $sub->whereNull('ended_at')
+                                ->whereBetween('started_at', [$monthStart, $monthEnd]);
+                        })
+                        ->orWhere(function ($sub) use ($monthStart, $monthEnd) {
+                            $sub->whereNull('ended_at')
+                                ->whereNull('started_at')
+                                ->whereBetween('updated_at', [$monthStart, $monthEnd]);
+                        });
+                })
+                ->count();
+
+            $sessionsThisMonth = $endedCallsThisMonth + $completedBookingsThisMonth;
+
+            // Next upcoming or currently active booked session via teacher_slots
+            $nextSession = SlotBooking::query()
+                ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
+                ->where('slot_bookings.user_id', $dependent->id)
+                ->whereIn('slot_bookings.status', ['scheduled', 'ongoing'])
+                ->where(function ($query) use ($now) {
+                    $query->where('teacher_slots.date', '>', $now->toDateString())
+                        ->orWhere(function ($q) use ($now) {
+                            $q->where('teacher_slots.date', $now->toDateString())
+                                ->where('teacher_slots.end_time', '>', $now->toTimeString());
+                        });
+                })
+                ->orderBy('teacher_slots.date', 'asc')
+                ->orderBy('teacher_slots.start_time', 'asc')
+                ->select('slot_bookings.*', 'teacher_slots.date as slot_date', 'teacher_slots.start_time as slot_start_time')
                 ->first();
 
             $nextSessionStr = null;
-            if ($nextSession && $nextSession->started_at) {
-                $sessionDate = Carbon::parse($nextSession->started_at);
+            if ($nextSession && $nextSession->slot_date && $nextSession->slot_start_time) {
+                $sessionDate = Carbon::parse($nextSession->slot_date.' '.$nextSession->slot_start_time);
                 $isToday = $sessionDate->isToday();
                 $isTomorrow = $sessionDate->isTomorrow();
 
@@ -156,16 +206,16 @@ class DependentController extends Controller
                 $nextSessionStr = "الجلسة: {$dateStr}، {$timeStr}";
             }
 
-            $dependentAvailableMinutes = (int) \App\Models\UserPackage::where('user_id', $dependent->id)
+            $dependentAvailableMinutes = (int) UserPackage::where('user_id', $dependent->id)
                 ->whereIn('status', ['active', 'Active'])
                 ->where('remaining_minutes', '>', 0)
-                ->where(function ($q) {
-                    $q->where('expires_at', '>', Carbon::now())
+                ->where(function ($q) use ($now) {
+                    $q->where('expires_at', '>', $now)
                         ->orWhereNull('expires_at');
                 })
                 ->sum('remaining_minutes');
 
-            $hasReports = \App\Models\TeacherReport::where('student_id', $dependent->id)->exists();
+            $hasReports = TeacherReport::where('student_id', $dependent->id)->exists();
 
             return [
                 'id' => $dependent->id,
@@ -182,7 +232,7 @@ class DependentController extends Controller
                 'next_session' => $nextSessionStr,
                 'dependent_available_minutes' => $dependentAvailableMinutes,
                 'has_reports' => $hasReports,
-                'profile_photo_path' => $student && $student->profile_photo_path ? asset('storage/'.$student->profile_photo_path) : null,
+                'profile_photo_path' => $this->formatProfilePhotoUrl($student?->getRawOriginal('profile_photo_path')),
                 'phone' => $student ? $student->phone : null,
                 'address' => $student ? $student->address : null,
                 'qualification' => $student ? $student->qualification : null,
@@ -201,8 +251,7 @@ class DependentController extends Controller
         $totalSessionsThisMonth = $data->sum('sessions_this_month');
         $overallProgress = 0; // Placeholder
 
-        $now = Carbon::now();
-        $parentAvailableMinutes = (int) \App\Models\UserPackage::where('user_id', $user->id)
+        $parentAvailableMinutes = (int) UserPackage::where('user_id', $user->id)
             ->whereIn('status', ['active', 'Active'])
             ->where('remaining_minutes', '>', 0)
             ->where(function ($q) use ($now) {
@@ -253,65 +302,89 @@ class DependentController extends Controller
 
         $parent = $request->user();
 
-        return DB::transaction(function () use ($request, $parent) {
-            $session = $this->otpService->consumeRegistrationSession(
-                $request->email,
-                $request->input('registration_token'),
-                (string) $request->ip(),
-                OtpCode::PURPOSE_DEPENDENT_REGISTRATION
-            );
-
-            if (! $session['ok']) {
-                return response()->json([
-                    'status' => false,
-                    'message' => $session['message'],
-                ], $session['http_status']);
-            }
-
-            $dependentUser = User::create([
-                'name' => $request->name,
-                'email' => $request->email,
-                'password' => Hash::make($request->password),
-                'role' => 'student',
-                'parent_id' => $parent->id,
-                'privacy_agree' => true,
-            ]);
-
-            $dependentUser->markEmailAsVerified();
-
-            $countryId = $request->country_id;
-            if (! $countryId) {
-                $countryId = $parent->student->country_id ?? (\App\Models\Country::first()->id ?? 1);
-            }
-
-            $photoPath = null;
-            if ($request->hasFile('profile_photo_path')) {
-                $photoPath = $request->file('profile_photo_path')->store('profile-photos', 'public');
-            }
-
-            Student::create([
-                'user_id' => $dependentUser->id,
-                'country_id' => $countryId,
-                'phone' => $request->phone,
-                'address' => $request->address,
-                'qualification' => $request->qualification,
-                'professional_status' => $request->professional_status,
-                'birth_date' => $request->birth_date,
-                'gender' => $request->gender,
-                'profile_photo_path' => $photoPath,
-            ]);
-
-            $dependentUser->load('student');
-
+        if ($parent->parent_id !== null) {
             return response()->json([
-                'status' => true,
-                'message' => 'تم إضافة التابع بنجاح',
-                'data' => [
-                    'user' => $dependentUser,
-                    'student_profile' => clone $dependentUser->student,
-                ],
-            ], 201);
-        });
+                'status' => false,
+                'message' => 'لا يمكن لحساب التابع إضافة تابعين آخرين.',
+            ], 403);
+        }
+
+        $photoPath = null;
+
+        try {
+            return DB::transaction(function () use ($request, $parent, &$photoPath) {
+                $session = $this->otpService->consumeRegistrationSession(
+                    $request->email,
+                    $request->input('registration_token'),
+                    (string) $request->ip(),
+                    OtpCode::PURPOSE_DEPENDENT_REGISTRATION
+                );
+
+                if (! $session['ok']) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => $session['message'],
+                    ], $session['http_status']);
+                }
+
+                $dependentUser = User::create([
+                    'name' => $request->name,
+                    'email' => $request->email,
+                    'password' => Hash::make($request->password),
+                    'role' => 'student',
+                    'parent_id' => $parent->id,
+                    'privacy_agree' => true,
+                ]);
+
+                $dependentUser->markEmailAsVerified();
+
+                $countryId = $request->country_id;
+                if (! $countryId) {
+                    $countryId = $parent->student?->country_id ?? (Country::query()->value('id') ?? 1);
+                }
+
+                if ($request->hasFile('profile_photo_path')) {
+                    $photoPath = $request->file('profile_photo_path')->store('profile-photos', 'public');
+                }
+
+                Student::create([
+                    'user_id' => $dependentUser->id,
+                    'country_id' => $countryId,
+                    'phone' => $request->phone,
+                    'address' => $request->address,
+                    'qualification' => $request->qualification,
+                    'professional_status' => $request->professional_status,
+                    'birth_date' => $request->birth_date,
+                    'gender' => $request->gender,
+                    'profile_photo_path' => $photoPath,
+                ]);
+
+                $dependentUser->load('student');
+
+                return response()->json([
+                    'status' => true,
+                    'message' => 'تم إضافة التابع بنجاح',
+                    'data' => [
+                        'user' => $dependentUser,
+                        'student_profile' => clone $dependentUser->student,
+                    ],
+                ], 201);
+            });
+        } catch (\Throwable $e) {
+            if ($photoPath) {
+                try {
+                    Storage::disk('public')->delete($photoPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to clean up uploaded dependent photo after rollback', [
+                        'parent_id' => $parent->id,
+                        'path' => $photoPath,
+                        'error' => $cleanupException->getMessage(),
+                    ]);
+                }
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -395,7 +468,7 @@ class DependentController extends Controller
             ], 404);
         }
 
-        \Illuminate\Support\Facades\DB::beginTransaction();
+        DB::beginTransaction();
 
         $oldPhotoPath = null;
         $newPhotoPath = null;
@@ -423,39 +496,55 @@ class DependentController extends Controller
             ]);
 
             if ($request->hasFile('profile_photo_path')) {
-                $oldPhotoPath = $student->profile_photo_path;
+                $oldPhotoPath = $student->getRawOriginal('profile_photo_path');
                 $newPhotoPath = $request->file('profile_photo_path')->store('students/photos', 'public');
                 $studentData['profile_photo_path'] = $newPhotoPath;
             }
 
             $student->update($studentData);
 
-            \Illuminate\Support\Facades\DB::commit();
+            DB::commit();
 
-            if ($oldPhotoPath && $newPhotoPath) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPhotoPath);
+            if ($oldPhotoPath && $newPhotoPath && ! filter_var($oldPhotoPath, FILTER_VALIDATE_URL)) {
+                try {
+                    Storage::disk('public')->delete($oldPhotoPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to delete old dependent photo after update', [
+                        'dependent_id' => $dependent->id,
+                        'path' => $oldPhotoPath,
+                        'error' => $cleanupException->getMessage(),
+                    ]);
+                }
             }
+
+            $freshStudent = $student->fresh();
 
             return response()->json([
                 'status' => true,
                 'message' => 'تم تحديث الملف الشخصي للتابع بنجاح.',
                 'data' => [
                     'user' => $dependent->fresh(),
-                    'profile' => $student->fresh(),
-                    'photo_url' => $student->profile_photo_path
-                        ? asset('storage/'.$student->profile_photo_path)
-                        : null,
+                    'profile' => $freshStudent,
+                    'photo_url' => $this->formatProfilePhotoUrl($freshStudent?->getRawOriginal('profile_photo_path')),
                 ],
             ], 200);
 
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\DB::rollBack();
+            DB::rollBack();
 
             if ($newPhotoPath) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($newPhotoPath);
+                try {
+                    Storage::disk('public')->delete($newPhotoPath);
+                } catch (\Throwable $cleanupException) {
+                    Log::warning('Failed to delete uploaded dependent photo after rollback', [
+                        'dependent_id' => $dependent->id,
+                        'path' => $newPhotoPath,
+                        'error' => $cleanupException->getMessage(),
+                    ]);
+                }
             }
 
-            \Illuminate\Support\Facades\Log::error('Update Dependent Profile Error', [
+            Log::error('Update Dependent Profile Error', [
                 'dependent_id' => $dependent->id,
                 'parent_id' => $parent->id,
                 'error' => $e->getMessage(),
@@ -466,5 +555,18 @@ class DependentController extends Controller
                 'message' => 'فشل في تحديث الملف الشخصي للتابع. حاول مرة أخرى.',
             ], 500);
         }
+    }
+
+    private function formatProfilePhotoUrl(?string $rawPath): ?string
+    {
+        if (! $rawPath) {
+            return null;
+        }
+
+        if (filter_var($rawPath, FILTER_VALIDATE_URL)) {
+            return $rawPath;
+        }
+
+        return asset('storage/'.ltrim($rawPath, '/'));
     }
 }
