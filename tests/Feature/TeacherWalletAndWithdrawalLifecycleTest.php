@@ -371,9 +371,10 @@ class TeacherWalletAndWithdrawalLifecycleTest extends TestCase
                 'data' => ['request_id', 'withdrawn_amount', 'remaining_balance', 'currency'],
             ])
             ->assertJsonPath('status', true)
-            ->assertJsonPath('data.withdrawn_amount', 62.5)
+            ->assertJsonPath('data.withdrawn_amount', '62.50')
             ->assertJsonPath('data.remaining_balance', 125)
             ->assertJsonPath('data.currency', 'EGP');
+        $this->assertIsString($res1->json('data.withdrawn_amount'));
 
         $teacher->refresh();
         $this->assertEquals(125.00, (float) $teacher->balance);
@@ -388,11 +389,13 @@ class TeacherWalletAndWithdrawalLifecycleTest extends TestCase
 
         // 4. Full remaining balance withdrawal (125.00 EGP -> 75 min theoretical, capped at available 52 -> 0)
         $res2 = $this->postJson('/api/teacher/wallet/withdraw', [
-            'amount' => 125.00,
+            'amount' => 125,
             'account_number' => '01012345678',
         ]);
         $res2->assertStatus(201)
+            ->assertJsonPath('data.withdrawn_amount', '125.00')
             ->assertJsonPath('data.remaining_balance', 0);
+        $this->assertIsString($res2->json('data.withdrawn_amount'));
 
         $teacher->refresh();
         $this->assertEquals(0.00, (float) $teacher->balance);

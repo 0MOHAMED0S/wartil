@@ -173,7 +173,7 @@ class TeacherWalletController extends Controller
                 // 3. إنشاء سجل طلب السحب
                 $createData = [
                     'teacher_id' => $teacher->id,
-                    'amount' => $amount,
+                    'amount' => number_format($amount, 2, '.', ''),
                     'account_number' => $validated['account_number'],
                     'notes' => $validated['notes'] ?? null,
                     'status' => 'pending',
@@ -245,7 +245,7 @@ class TeacherWalletController extends Controller
                 'message' => 'تم إرسال طلب السحب بنجاح وجاري مراجعته.',
                 'data' => [
                     'request_id' => $withdrawal->id,
-                    'withdrawn_amount' => $withdrawal->amount,
+                    'withdrawn_amount' => (string) $withdrawal->amount,
                     'remaining_balance' => round((float) $remainingBalance, 2),
                     'currency' => 'EGP',
                 ],
