@@ -3,8 +3,8 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Notification;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Notification;
 use NotificationChannels\OneSignal\OneSignalChannel;
 use NotificationChannels\OneSignal\OneSignalMessage;
 
@@ -12,9 +12,14 @@ class DynamicNotification extends Notification
 {
     use Queueable;
 
+    public const DEFAULT_LOGO_PATH = 'images/mainlogo.png';
+
     public $title;
+
     public $body;
+
     public $type;
+
     public $extraData;
 
     /**
@@ -28,6 +33,34 @@ class DynamicNotification extends Notification
         $this->extraData = $extraData;
     }
 
+    public static function defaultLogoUrl(): string
+    {
+        return asset(ltrim(self::DEFAULT_LOGO_PATH, '/'));
+    }
+
+    protected function resolveLogoUrl(): string
+    {
+        if (! empty($this->extraData['logo_url']) && is_string($this->extraData['logo_url'])) {
+            return $this->extraData['logo_url'];
+        }
+
+        return self::defaultLogoUrl();
+    }
+
+    protected function buildPayload(): array
+    {
+        $logoUrl = $this->resolveLogoUrl();
+
+        return array_merge([
+            'logo_url' => $logoUrl,
+            'icon' => $logoUrl,
+        ], $this->extraData, [
+            'title' => $this->title,
+            'body' => $this->body,
+            'type' => $this->type,
+        ]);
+    }
+
     public function via($notifiable)
     {
         return ['database', 'broadcast', OneSignalChannel::class];
@@ -38,12 +71,15 @@ class DynamicNotification extends Notification
      */
     public function toDatabase($notifiable)
     {
-        // ندمج البيانات الأساسية مع البيانات الإضافية في مصفوفة واحدة
-        return array_merge([
-            'title' => $this->title,
-            'body'  => $this->body,
-            'type'  => $this->type,
-        ], $this->extraData);
+        return $this->buildPayload();
+    }
+
+    /**
+     * صيغة المصفوفة الموحدة للإشعار
+     */
+    public function toArray($notifiable)
+    {
+        return $this->buildPayload();
     }
 
     /**
@@ -51,11 +87,7 @@ class DynamicNotification extends Notification
      */
     public function toBroadcast($notifiable)
     {
-        return new BroadcastMessage(array_merge([
-            'title' => $this->title,
-            'body'  => $this->body,
-            'type'  => $this->type,
-        ], $this->extraData));
+        return new BroadcastMessage($this->buildPayload());
     }
 
     /**
@@ -63,10 +95,21 @@ class DynamicNotification extends Notification
      */
     public function toOneSignal($notifiable)
     {
+        $logoUrl = $this->resolveLogoUrl();
+        $largeIcon = ! empty($this->extraData['large_icon']) && is_string($this->extraData['large_icon'])
+            ? $this->extraData['large_icon']
+            : $logoUrl;
+        $chromeWebIcon = ! empty($this->extraData['chrome_web_icon']) && is_string($this->extraData['chrome_web_icon'])
+            ? $this->extraData['chrome_web_icon']
+            : $logoUrl;
+
         $message = OneSignalMessage::create()
             ->setSubject($this->title)
             ->setBody($this->body)
-            ->setData('type', $this->type);
+            ->setParameter('large_icon', $largeIcon)
+            ->setParameter('chrome_web_icon', $chromeWebIcon)
+            ->setData('type', $this->type)
+            ->setData('logo_url', $logoUrl);
 
         // حقن كل البيانات الإضافية داخل OneSignal لكي يقرأها الموبايل عند الضغط
         foreach ($this->extraData as $key => $value) {

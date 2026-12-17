@@ -672,5 +672,74 @@ class SlotBookingNotificationsTest extends TestCase
 
         $this->assertStringContainsString('bookings:send-reminders', $scheduledCommands);
     }
-}
 
+    public function test_8_dynamic_notification_attaches_public_mainlogo_to_onesignal_database_array_and_broadcast_payloads(): void
+    {
+        // 1. Confirm mainlogo.png exists at public/images/mainlogo.png
+        $logoRelativePath = DynamicNotification::DEFAULT_LOGO_PATH;
+        $this->assertSame('images/mainlogo.png', $logoRelativePath);
+        $this->assertFileExists(public_path($logoRelativePath));
+
+        $expectedLogoUrl = asset('images/mainlogo.png');
+        $this->assertStringEndsWith('/images/mainlogo.png', $expectedLogoUrl);
+        $this->assertDoesNotMatchRegularExpression('#(?<!:)/{2,}#', $expectedLogoUrl);
+
+        $student = $this->createStudentUser('الطالب لوجو');
+
+        $notification = new DynamicNotification(
+            'بدأت حصتك الآن 🎥',
+            'المعلم دخل غرفة الحصة الآن.',
+            'teacher_started_session',
+            [
+                'booking_id' => 42,
+                'action' => 'join_booked_session',
+            ]
+        );
+
+        // 2. Verify OneSignal payload includes large_icon, chrome_web_icon, and data.logo_url while keeping existing fields intact
+        $oneSignalPayload = $notification->toOneSignal($student)->toArray();
+        $this->assertSame(['en' => 'بدأت حصتك الآن 🎥'], $oneSignalPayload['headings'] ?? null);
+        $this->assertSame(['en' => 'المعلم دخل غرفة الحصة الآن.'], $oneSignalPayload['contents'] ?? null);
+        $this->assertSame($expectedLogoUrl, $oneSignalPayload['large_icon'] ?? null);
+        $this->assertSame($expectedLogoUrl, $oneSignalPayload['chrome_web_icon'] ?? null);
+        $this->assertArrayNotHasKey('small_icon', $oneSignalPayload);
+        $this->assertSame('teacher_started_session', $oneSignalPayload['data']['type'] ?? null);
+        $this->assertSame($expectedLogoUrl, $oneSignalPayload['data']['logo_url'] ?? null);
+        $this->assertSame(42, $oneSignalPayload['data']['booking_id'] ?? null);
+        $this->assertSame('join_booked_session', $oneSignalPayload['data']['action'] ?? null);
+
+        // 3. Verify toDatabase, toArray, and toBroadcast include additive logo_url & icon with all existing keys intact
+        foreach ([
+            $notification->toDatabase($student),
+            $notification->toArray($student),
+            $notification->toBroadcast($student)->data,
+        ] as $payload) {
+            $this->assertSame('بدأت حصتك الآن 🎥', $payload['title'] ?? null);
+            $this->assertSame('المعلم دخل غرفة الحصة الآن.', $payload['body'] ?? null);
+            $this->assertSame('teacher_started_session', $payload['type'] ?? null);
+            $this->assertSame(42, $payload['booking_id'] ?? null);
+            $this->assertSame('join_booked_session', $payload['action'] ?? null);
+            $this->assertSame($expectedLogoUrl, $payload['logo_url'] ?? null);
+            $this->assertSame($expectedLogoUrl, $payload['icon'] ?? null);
+        }
+
+        // 4. Explicit custom override is respected without breaking default behavior
+        $customUrl = 'https://cdn.wartil.test/custom-icon.png';
+        $overrideNotification = new DynamicNotification(
+            'عنوان مخصص',
+            'نص مخصص',
+            'custom_event',
+            [
+                'large_icon' => $customUrl,
+                'icon' => $customUrl,
+            ]
+        );
+        $overrideOneSignal = $overrideNotification->toOneSignal($student)->toArray();
+        $overrideDb = $overrideNotification->toDatabase($student);
+
+        $this->assertSame($customUrl, $overrideOneSignal['large_icon'] ?? null);
+        $this->assertSame($expectedLogoUrl, $overrideOneSignal['chrome_web_icon'] ?? null);
+        $this->assertSame($customUrl, $overrideDb['icon'] ?? null);
+        $this->assertSame($expectedLogoUrl, $overrideDb['logo_url'] ?? null);
+    }
+}
