@@ -3,30 +3,30 @@
 namespace App\Http\Controllers\Api\Teacher;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Models\CallSession;
 use App\Models\Teacher;
 use App\Models\TeacherSlot;
-use App\Models\CallSession;
-use App\Models\SlotBooking;
 use App\Services\AgoraService;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class TeacherBookingController extends Controller
 {
     protected $agoraService;
+
     public function __construct(AgoraService $agoraService)
     {
         $this->agoraService = $agoraService;
     }
+
     public function getSoonestBooking()
     {
         try {
             $user = auth()->user();
             $teacher = $user->teacher;
 
-            if (!$teacher) {
+            if (! $teacher) {
                 return response()->json(['status' => false, 'message' => 'ملف المعلم غير موجود.'], 404);
             }
 
@@ -47,71 +47,73 @@ class TeacherBookingController extends Controller
                 ->orderBy('start_time', 'asc')
                 ->first();
 
-            if (!$soonestSlot) {
+            if (! $soonestSlot) {
                 return response()->json([
                     'status' => true,
                     'message' => 'لا توجد مواعيد محجوزة قريباً.',
-                    'data' => null
+                    'data' => null,
                 ]);
             }
 
-                            // Build detailed response matching required format
-                $booking = $soonestSlot->booking;
-                $student = optional($booking)->user;
+            // Build detailed response matching required format
+            $booking = $soonestSlot->booking;
+            $student = optional($booking)->user;
 
-                $slotStartDateTime = Carbon::parse($soonestSlot->date . ' ' . $soonestSlot->start_time);
-                $slotEndDateTime   = Carbon::parse($soonestSlot->date . ' ' . $soonestSlot->end_time);
+            $slotStartDateTime = Carbon::parse($soonestSlot->date.' '.$soonestSlot->start_time);
+            $slotEndDateTime = Carbon::parse($soonestSlot->date.' '.$soonestSlot->end_time);
 
-                $callSession = CallSession::where('teacher_id', $teacher->id)
-                    ->where('student_id', optional($student)->id)
-                    ->where('started_at', $slotStartDateTime->toDateTimeString())
-                    ->first();
+            $callSession = CallSession::where('teacher_id', $teacher->id)
+                ->where('student_id', optional($student)->id)
+                ->where('started_at', $slotStartDateTime->toDateTimeString())
+                ->first();
 
-                $isPast = $slotEndDateTime->isPast()
-                    || optional($callSession)->status === 'ended'
-                    || optional($booking)->status === 'completed';
+            $isPast = $slotEndDateTime->isPast()
+                || optional($callSession)->status === 'ended'
+                || optional($booking)->status === 'completed';
 
-                $canStart = !$isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
-                    && $now->lessThanOrEqualTo($slotEndDateTime);
+            $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
+                && $now->lessThanOrEqualTo($slotEndDateTime);
 
-                $responseData = [
-                    'booking_id' => optional($booking)->id,
-                    'slot_id'    => $soonestSlot->id,
-                    'date'       => $soonestSlot->date,
-                    'start_time' => $soonestSlot->start_time,
-                    'end_time'   => $soonestSlot->end_time,
-                    'status'     => optional($booking)->status,
-                    'is_past'    => $isPast,
-                    'student' => [
-                        'id'    => optional($student)->id,
-                        'name'  => optional($student)->name,
-                        'photo' => optional($student->studentProfile)->profile_photo_path ? asset('storage/' . optional($student->studentProfile)->profile_photo_path) : null,
-                    ],
-                    'call_details' => [
-                        'id'          => optional($callSession)->id,
-                        'channel_name'=> optional($callSession)->channel_name,
-                        'status'      => optional($callSession)->status ?? 'not_started',
-                        'can_start'   => $canStart,
-                    ],
-                ];
+            $responseData = [
+                'booking_id' => optional($booking)->id,
+                'slot_id' => $soonestSlot->id,
+                'date' => $soonestSlot->date,
+                'start_time' => $soonestSlot->start_time,
+                'end_time' => $soonestSlot->end_time,
+                'status' => optional($booking)->status,
+                'is_past' => $isPast,
+                'student' => [
+                    'id' => optional($student)->id,
+                    'name' => optional($student)->name,
+                    'photo' => optional($student->studentProfile)->profile_photo_path ? asset('storage/'.optional($student->studentProfile)->profile_photo_path) : null,
+                ],
+                'call_details' => [
+                    'id' => optional($callSession)->id,
+                    'channel_name' => optional($callSession)->channel_name,
+                    'status' => optional($callSession)->status ?? 'not_started',
+                    'can_start' => $canStart,
+                ],
+            ];
 
-                return response()->json([
-                    'status' => true,
-                    'message' => 'تم جلب أقرب موعد بنجاح.',
-                    'data'   => $responseData,
-                ]);
+            return response()->json([
+                'status' => true,
+                'message' => 'تم جلب أقرب موعد بنجاح.',
+                'data' => $responseData,
+            ]);
         } catch (\Throwable $e) {
-            Log::error('Soonest Booking Error: ' . $e->getMessage());
+            Log::error('Soonest Booking Error: '.$e->getMessage());
+
             return response()->json(['status' => false, 'message' => 'حدث خطأ في جلب أقرب موعد.'], 500);
         }
     }
+
     public function getTeacherBookings(Request $request)
     {
         try {
             $user = auth()->user();
             $teacher = $user->teacher;
 
-            if (!$teacher) {
+            if (! $teacher) {
                 return response()->json(['status' => false, 'message' => 'حساب المعلم غير موجود.'], 404);
             }
 
@@ -134,10 +136,12 @@ class TeacherBookingController extends Controller
                 $booking = $slot->booking;
                 $student = optional($booking)->user;
 
-                if (!$booking || !$student) return null;
+                if (! $booking || ! $student) {
+                    return null;
+                }
 
-                $slotStartDateTime = Carbon::parse($slot->date . ' ' . $slot->start_time);
-                $slotEndDateTime = Carbon::parse($slot->date . ' ' . $slot->end_time);
+                $slotStartDateTime = Carbon::parse($slot->date.' '.$slot->start_time);
+                $slotEndDateTime = Carbon::parse($slot->date.' '.$slot->end_time);
 
                 // جلب جلسة المكالمة المرتبطة بالمعد
                 $callSession = CallSession::where('teacher_id', $teacher->id)
@@ -149,7 +153,7 @@ class TeacherBookingController extends Controller
                 $isPast = $slotEndDateTime->isPast() || optional($callSession)->status === 'ended' || $booking->status === 'completed';
 
                 // هل يمكن للمعلم بدء الجلسة الآن؟ (5 دقائق قبل الموعد)
-                $canStart = !$isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
+                $canStart = ! $isPast && $now->copy()->addMinutes(5)->greaterThanOrEqualTo($slotStartDateTime)
                     && $now->lessThanOrEqualTo($slotEndDateTime);
 
                 // هل تم إرسال تقرير لهذا الحجز؟
@@ -158,26 +162,26 @@ class TeacherBookingController extends Controller
                 $isReported = (clone $reportQuery)->exists();
 
                 return [
-                    'booking_id'      => $booking->id,
-                    'slot_id'         => $slot->id,
-                    'date'            => $slot->date,
-                    'start_time'      => $slot->start_time,
-                    'end_time'        => $slot->end_time,
-                    'status'          => $booking->status,
-                    'is_past'         => $isPast,
-                    'is_reported'     => $isReported,
+                    'booking_id' => $booking->id,
+                    'slot_id' => $slot->id,
+                    'date' => $slot->date,
+                    'start_time' => $slot->start_time,
+                    'end_time' => $slot->end_time,
+                    'status' => $booking->status,
+                    'is_past' => $isPast,
+                    'is_reported' => $isReported,
                     'student' => [
-                        'id'    => $student->id,
-                        'name'  => $student->name,
+                        'id' => $student->id,
+                        'name' => $student->name,
                         // جلب صورة الطالب إذا كانت مخزنة في بروفايل الطالب
-                        'photo' => optional($student->studentProfile)->profile_photo_path ? asset('storage/' . $student->studentProfile->profile_photo_path) : null,
+                        'photo' => optional($student->studentProfile)->profile_photo_path ? asset('storage/'.$student->studentProfile->profile_photo_path) : null,
                     ],
                     'call_details' => [
-                        'id'           => optional($callSession)->id,
+                        'id' => optional($callSession)->id,
                         'channel_name' => optional($callSession)->channel_name,
-                        'status'       => optional($callSession)->status ?? 'not_started',
-                        'can_start'    => $canStart,
-                    ]
+                        'status' => optional($callSession)->status ?? 'not_started',
+                        'can_start' => $canStart,
+                    ],
                 ];
             })->filter()->values();
 
@@ -189,26 +193,28 @@ class TeacherBookingController extends Controller
             $history = $processedSlots->where('is_past', true)->values();
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'تم استرجاع حجوزات المعلم بنجاح.',
-                'data'    => [
+                'data' => [
                     'upcoming' => $upcoming,
-                    'history'  => $history
-                ]
+                    'history' => $history,
+                ],
             ], 200);
         } catch (\Throwable $e) {
-            Log::error('Get Teacher Bookings Error: ' . $e->getMessage());
+            Log::error('Get Teacher Bookings Error: '.$e->getMessage());
+
             return response()->json([
-                'status'  => false,
-                'message' => 'حدث خطأ تقني: ' . $e->getMessage()
+                'status' => false,
+                'message' => 'حدث خطأ تقني: '.$e->getMessage(),
             ], 500);
         }
     }
+
     private function formatSlotData($slot, $teacher, $now)
     {
         $student = optional($slot->booking)->user;
-        $slotStartDateTime = Carbon::parse($slot->date . ' ' . $slot->start_time);
-        $slotEndDateTime = Carbon::parse($slot->date . ' ' . $slot->end_time);
+        $slotStartDateTime = Carbon::parse($slot->date.' '.$slot->start_time);
+        $slotEndDateTime = Carbon::parse($slot->date.' '.$slot->end_time);
 
         // جلب جلسة المكالمة مع التقييمات المرتبطة بها (Polymorphic Relation)
         $callSession = CallSession::where('teacher_id', $teacher->id)
@@ -225,33 +231,33 @@ class TeacherBookingController extends Controller
             && optional($callSession)->status !== 'ended';
 
         return [
-            'slot_id'         => $slot->id,
-            'date'            => $slot->date,
-            'start_time'      => $slot->start_time,
-            'end_time'        => $slot->end_time,
-            'booking_status'  => optional($slot->booking)->status, // scheduled, completed, cancelled
+            'slot_id' => $slot->id,
+            'date' => $slot->date,
+            'start_time' => $slot->start_time,
+            'end_time' => $slot->end_time,
+            'booking_status' => optional($slot->booking)->status, // scheduled, completed, cancelled
             'student' => [
-                'id'    => optional($student)->id,
-                'name'  => optional($student)->name,
+                'id' => optional($student)->id,
+                'name' => optional($student)->name,
                 'photo' => optional($student)->profile_photo_url, // إذا وجد
             ],
             'call_session' => [
-                'id'             => optional($callSession)->id,
-                'status'         => optional($callSession)->status ?? 'not_started',
-                'channel_name'   => optional($callSession)->channel_name,
-                'can_start_now'  => $canStart,
-                'duration'       => optional($callSession)->duration_minutes,
+                'id' => optional($callSession)->id,
+                'status' => optional($callSession)->status ?? 'not_started',
+                'channel_name' => optional($callSession)->channel_name,
+                'can_start_now' => $canStart,
+                'duration' => optional($callSession)->duration_minutes,
             ],
             // إرجاع التقييم إذا كانت الجلسة منتهية ويوجد تقييم
             'rating' => $rating ? [
-                'stars'   => $rating->rating,
+                'stars' => $rating->rating,
                 'comment' => $rating->comment,
-                'date'    => $rating->created_at->format('Y-m-d')
-            ] : null
+                'date' => $rating->created_at->format('Y-m-d'),
+            ] : null,
         ];
     }
 
-public function startBookedSession(Request $request)
+    public function startBookedSession(Request $request)
     {
         $request->validate(['call_session_id' => 'required|exists:slot_bookings,id']);
         $user = auth()->user();
@@ -268,30 +274,42 @@ public function startBookedSession(Request $request)
                 return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);
             }
 
-            $startTime = \Carbon\Carbon::parse($slot->date . ' ' . $slot->start_time);
+            $startTime = \Carbon\Carbon::parse($slot->date.' '.$slot->start_time);
             if (\Carbon\Carbon::now()->addMinutes(1)->lessThan($startTime)) {
                 return response()->json(['status' => false, 'message' => 'لا يمكنك بدء الجلسة الآن، انتظر حتى يحين الموعد.'], 400);
             }
 
-            $token = $this->agoraService->generateToken($booking->channel_name, $user->id, 'publisher');
+            $now = \Carbon\Carbon::now();
+            $slotEndTime = $slot->end_time ? \Carbon\Carbon::parse($slot->date.' '.$slot->end_time) : null;
+            $expireSeconds = ($slotEndTime && $slotEndTime->greaterThan($now))
+                ? min(AgoraService::MAX_TOKEN_EXPIRE_SECONDS, max(300, (int) $now->diffInSeconds($slotEndTime) + 900))
+                : AgoraService::DEFAULT_TOKEN_EXPIRE_SECONDS;
+
+            $token = $this->agoraService->generateToken($booking->channel_name, (int) $user->id, 'publisher', $expireSeconds);
+            if (! $token) {
+                return response()->json(['status' => false, 'message' => 'خطأ في بدء الجلسة.'], 500);
+            }
             $resourceId = null;
             $sid = null;
 
             if (empty($booking->agora_sid)) {
-                $recorderUid = 999999;
+                $recorderUid = AgoraService::recorderUid();
                 $recorderToken = $this->agoraService->generateToken(
                     $booking->channel_name,
                     $recorderUid,
-                    'publisher'
+                    'publisher',
+                    $expireSeconds
                 );
-                $resourceId = $this->agoraService->acquire($booking->channel_name, $recorderUid);
-                if ($resourceId) {
-                    $sid = $this->agoraService->start($resourceId, $booking->channel_name, $recorderToken, $recorderUid);
-                    if (!$sid) {
-                        \Illuminate\Support\Facades\Log::error("Agora Recording Start Failed for Scheduled Call ID: {$booking->id}");
+                if ($recorderToken) {
+                    $resourceId = $this->agoraService->acquire($booking->channel_name, $recorderUid);
+                    if ($resourceId) {
+                        $sid = $this->agoraService->start($resourceId, $booking->channel_name, $recorderToken, $recorderUid);
+                        if (! $sid) {
+                            \Illuminate\Support\Facades\Log::error("Agora Recording Start Failed for Scheduled Call ID: {$booking->id}");
+                        }
+                    } else {
+                        \Illuminate\Support\Facades\Log::error("Agora Recording Acquire Failed for Scheduled Call ID: {$booking->id}");
                     }
-                } else {
-                    \Illuminate\Support\Facades\Log::error("Agora Recording Acquire Failed for Scheduled Call ID: {$booking->id}");
                 }
             }
 
@@ -313,8 +331,8 @@ public function startBookedSession(Request $request)
                 if ($student) {
                     $notificationData = [
                         'call_session_id' => $booking->id,
-                        'channel_name'    => $booking->channel_name,
-                        'teacher_name'    => $user->name,
+                        'channel_name' => $booking->channel_name,
+                        'teacher_name' => $user->name,
                     ];
 
                     broadcast(new \App\Events\TeacherStartedSession($student->id, $notificationData));
@@ -326,8 +344,8 @@ public function startBookedSession(Request $request)
                         $notificationData
                     ));
                 }
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('Student Notify Error (Start Session): ' . $e->getMessage());
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Student Notify Error (Start Session): '.$e->getMessage());
             }
 
             return response()->json([
@@ -335,20 +353,22 @@ public function startBookedSession(Request $request)
                 'data' => [
                     'token' => $token,
                     'channel' => $booking->channel_name,
-                    'uid' => $user->id,
-                    'is_recording' => !empty($sid)
-                ]
+                    'uid' => (int) $user->id,
+                    'is_recording' => ! empty($sid ?? $booking->agora_sid),
+                ],
             ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Start Booked Session Error: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Start Booked Session Error: '.$e->getMessage());
+
             return response()->json(['status' => false, 'message' => 'خطأ في بدء الجلسة.'], 500);
         }
     }
-public function endBookedSession(Request $request)
+
+    public function endBookedSession(Request $request)
     {
         $request->validate(['call_session_id' => 'required|exists:slot_bookings,id'], [
             'call_session_id.required' => 'معرف الجلسة مطلوب.',
-            'call_session_id.exists'   => 'الجلسة غير موجودة.'
+            'call_session_id.exists' => 'الجلسة غير موجودة.',
         ]);
 
         $user = auth()->user();
@@ -367,34 +387,28 @@ public function endBookedSession(Request $request)
             }
 
             $now = \Carbon\Carbon::now();
-            $startTime = \Carbon\Carbon::parse($booking->started_at ?? $slot->date . ' ' . $slot->start_time);
+            $startTime = \Carbon\Carbon::parse($booking->started_at ?? $slot->date.' '.$slot->start_time);
             $actualDuration = (int) ceil($startTime->diffInMinutes($now));
 
             $recordingUrl = $booking->recording_url;
 
-            if (!empty($booking->agora_sid) && !empty($booking->agora_resource_id)) {
+            if (! empty($booking->agora_sid) && ! empty($booking->agora_resource_id)) {
                 try {
-                    $recorderUid = 999999;
-                    $this->agoraService->stop(
+                    $recorderUid = AgoraService::recorderUid();
+                    $fileName = $this->agoraService->stop(
                         $booking->agora_resource_id,
                         $booking->agora_sid,
                         $booking->channel_name,
                         $recorderUid
                     );
 
-                    $expectedFileName = "records/sessions/{$booking->agora_sid}_{$booking->channel_name}.m3u8";
-                    $publicUrl = env('CLOUDFLARE_R2_PUBLIC_URL');
-
-                    if (!empty($publicUrl)) {
-                        $recordingUrl = rtrim($publicUrl, '/') . '/' . $expectedFileName;
-                    } else {
-                        $endpoint = env('AGORA_STORAGE_ENDPOINT');
-                        $bucket   = env('AGORA_STORAGE_BUCKET');
-                        $cleanEndpoint = preg_replace('#^https?://#', '', $endpoint);
-                        $recordingUrl = "https://{$cleanEndpoint}/{$bucket}/{$expectedFileName}";
-                    }
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::error("Agora Stop Recording Error: " . $e->getMessage());
+                    $recordingUrl = AgoraService::buildRecordingUrl(
+                        $booking->agora_sid,
+                        $booking->channel_name,
+                        is_string($fileName) ? $fileName : null
+                    ) ?? $recordingUrl;
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('Agora Stop Recording Error: '.$e->getMessage());
                 }
             }
 
@@ -433,12 +447,13 @@ public function endBookedSession(Request $request)
                 'message' => 'تم إنهاء الجلسة بنجاح وتوثيق أرباحك.',
                 'data' => [
                     'duration' => $actualDuration,
-                    'recording_url' => $recordingUrl
-                ]
+                    'recording_url' => $recordingUrl,
+                ],
             ]);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error('End Session Error: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('End Session Error: '.$e->getMessage());
+
             return response()->json(['status' => false, 'message' => 'حدث خطأ تقني أثناء إنهاء الجلسة.', 'error' => $e->getMessage()], 500);
         }
     }
@@ -461,8 +476,8 @@ public function endBookedSession(Request $request)
                     $data
                 ));
             }
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Notification Error: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Notification Error: '.$e->getMessage());
         }
     }
 }

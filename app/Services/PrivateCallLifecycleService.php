@@ -134,8 +134,13 @@ class PrivateCallLifecycleService
         }
 
         try {
-            $recorderUid = 999999;
+            $recorderUid = AgoraService::recorderUid();
             $recorderToken = $this->agoraService->generateToken($channelName, $recorderUid, 'publisher');
+            if (! $recorderToken) {
+                Log::error("Agora Recorder Token Generation Failed for Instant Call ID: {$callId}");
+
+                return;
+            }
             $resourceId = $this->agoraService->acquire($channelName, $recorderUid);
 
             if (! $resourceId) {
@@ -416,22 +421,8 @@ class PrivateCallLifecycleService
             return $call->recording_url;
         }
 
-        $expectedFileName = "records/sessions/{$call->agora_sid}_{$call->channel_name}.m3u8";
-        $publicUrl = env('CLOUDFLARE_R2_PUBLIC_URL');
-
-        if (! empty($publicUrl)) {
-            return rtrim($publicUrl, '/').'/'.$expectedFileName;
-        }
-
-        $endpoint = (string) env('AGORA_STORAGE_ENDPOINT');
-        $bucket = (string) env('AGORA_STORAGE_BUCKET');
-        if ($endpoint === '' || $bucket === '') {
-            return $call->recording_url;
-        }
-
-        $cleanEndpoint = preg_replace('#^https?://#', '', $endpoint);
-
-        return "https://{$cleanEndpoint}/{$bucket}/{$expectedFileName}";
+        return AgoraService::buildRecordingUrl($call->agora_sid, $call->channel_name)
+            ?? $call->recording_url;
     }
 
     private function stopRecordingSilently(CallSession $call): void
@@ -441,12 +432,24 @@ class PrivateCallLifecycleService
         }
 
         try {
-            $this->agoraService->stop(
+            $fileName = $this->agoraService->stop(
                 $call->agora_resource_id,
                 $call->agora_sid,
                 $call->channel_name,
-                999999
+                AgoraService::recorderUid()
             );
+
+            if (is_string($fileName) && trim($fileName) !== '' && (int) $call->duration_minutes > 0) {
+                $resolvedUrl = AgoraService::buildRecordingUrl(
+                    $call->agora_sid,
+                    $call->channel_name,
+                    $fileName
+                );
+
+                if ($resolvedUrl !== null && $resolvedUrl !== $call->recording_url) {
+                    $call->update(['recording_url' => $resolvedUrl]);
+                }
+            }
         } catch (\Throwable $e) {
             Log::warning("Agora stop failed for call {$call->id}: ".$e->getMessage());
         }

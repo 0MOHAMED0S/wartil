@@ -320,7 +320,7 @@ class PrivateCallMinuteLimitEnforcementTest extends TestCase
 
         // Background cloud recorder token (uses default TTL)
         $agora->shouldReceive('generateToken')
-            ->withArgs(fn ($channel, $uid) => (int) $uid === 999999)
+            ->withArgs(fn ($channel, $uid) => (int) $uid === AgoraService::recorderUid())
             ->andReturn('recorder-token');
         $agora->shouldReceive('acquire')->andReturn('res_ttl');
         $agora->shouldReceive('start')->andReturn('sid_ttl');

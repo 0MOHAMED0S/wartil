@@ -78,6 +78,17 @@ class PrivateCallController extends Controller
             ], 400);
         }
         $channelName = 'private_call_'.$user->id.'_'.$teacher->id.'_'.now()->timestamp.'_'.bin2hex(random_bytes(3));
+        $tokenExpireSeconds = ((int) $totalAvailableMinutes * 60)
+            + PrivateCallLifecycleService::RINGING_TIMEOUT_SECONDS
+            + 30;
+        $token = $this->agoraService->generateToken($channelName, (int) $user->id, 'publisher', $tokenExpireSeconds);
+        if (! $token) {
+            return response()->json([
+                'status' => false,
+                'message' => 'تعذر إنشاء رمز الاتصال حالياً، يرجى المحاولة لاحقاً.',
+            ], 500);
+        }
+
         $call = CallSession::create([
             'student_id' => $user->id,
             'teacher_id' => $teacher->id,
@@ -85,10 +96,6 @@ class PrivateCallController extends Controller
             'status' => 'initiated',
             'started_at' => null,
         ]);
-        $tokenExpireSeconds = ((int) $totalAvailableMinutes * 60)
-            + PrivateCallLifecycleService::RINGING_TIMEOUT_SECONDS
-            + 30;
-        $token = $this->agoraService->generateToken($channelName, $user->id, 'publisher', $tokenExpireSeconds);
         $callUuid = $this->lifecycleService->generateCallUuid($call->id);
         $callData = [
             'call_id' => $call->id,
@@ -226,7 +233,13 @@ class PrivateCallController extends Controller
         }
 
         $tokenExpireSeconds = $remainingSeconds + 30;
-        $token = $this->agoraService->generateToken($joinedCall->channel_name, $teacherUserId, 'publisher', $tokenExpireSeconds);
+        $token = $this->agoraService->generateToken($joinedCall->channel_name, (int) $teacherUserId, 'publisher', $tokenExpireSeconds);
+        if (! $token) {
+            return response()->json([
+                'status' => false,
+                'message' => 'تعذر إنشاء رمز الاتصال حالياً، يرجى المحاولة لاحقاً.',
+            ], 500);
+        }
 
         if ($joinOutcome['did_transition']) {
             $lifecycleService = $this->lifecycleService;
