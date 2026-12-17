@@ -24,6 +24,7 @@ use App\Models\UserPackage;
 use App\Services\AgoraService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -915,5 +916,424 @@ class SlotBookingFullLifecycleAndAgoraTest extends TestCase
             ->assertJsonPath('data.summary.breakdown.slots', 1)
             ->assertJsonPath('data.reviews.data.0.source_type', 'slotbooking')
             ->assertJsonPath('data.reviews.data.0.source_id', $earlyBooking->id);
+    }
+
+    public function test_scenario_6_full_30_minute_window_entry_and_flags_for_both_teacher_and_student(): void
+    {
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'egypt');
+        [$teacherUser, $teacher] = $this->createTeacher(100, 125, 150, 'Window Sheikh');
+        $student = $this->createStudent($egypt, 60, 'Window Student');
+
+        $slotDate = '2026-12-20';
+        $slot = TeacherSlot::create([
+            'teacher_id' => $teacher->id,
+            'date' => $slotDate,
+            'start_time' => '14:00:00',
+            'end_time' => '14:30:00',
+            'is_booked' => true,
+        ]);
+
+        $booking = SlotBooking::create([
+            'user_id' => $student->id,
+            'teacher_slot_id' => $slot->id,
+            'deducted_minutes' => 30,
+            'status' => 'scheduled',
+            'channel_name' => 'scheduled_window_full_30m',
+        ]);
+
+        $acquireCount = 0;
+        $startCount = 0;
+        $resourceId = $this->longResourceId('win30');
+        Http::fake(function ($request) use (&$acquireCount, &$startCount, $resourceId) {
+            if (str_contains($request->url(), '/acquire')) {
+                $acquireCount++;
+
+                return Http::response(['resourceId' => $resourceId], 200);
+            }
+            if (str_contains($request->url(), '/mode/mix/start')) {
+                $startCount++;
+
+                return Http::response(['sid' => 'sid_win_30m'], 200);
+            }
+
+            return Http::response([], 200);
+        });
+
+        // 1. Before window (start_time - 6 min = 13:54:00): blocked cleanly, can_start/can_join = false
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 13:54:00"));
+
+        Sanctum::actingAs($teacherUser);
+        $this->getJson('/api/teacher/soon')
+            ->assertStatus(200)
+            ->assertJsonPath('data.booking_id', $booking->id)
+            ->assertJsonPath('data.call_details.can_start', false);
+        $this->getJson('/api/teacher/bookings')
+            ->assertStatus(200)
+            ->assertJsonPath('data.upcoming.0.call_details.can_start', false);
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(400);
+
+        Sanctum::actingAs($student);
+        $this->getJson('/api/student/my-bookings/upcoming')
+            ->assertStatus(200)
+            ->assertJsonPath('data.data.0.booking_id', $booking->id)
+            ->assertJsonPath('data.data.0.can_join', false);
+        $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(425);
+
+        // 2. Across the ENTIRE 30-minute window: -5m, 0m, +10m, +20m, +29m
+        $timePoints = [
+            "{$slotDate} 13:55:00", // start_time - 5 min
+            "{$slotDate} 14:00:00", // start_time
+            "{$slotDate} 14:10:00", // start_time + 10 min
+            "{$slotDate} 14:20:00", // start_time + 20 min
+            "{$slotDate} 14:29:00", // start_time + 29 min (1 min before end_time)
+        ];
+
+        foreach ($timePoints as $timePoint) {
+            $this->travelTo(\Carbon\Carbon::parse($timePoint));
+
+            // Teacher checks can_start = true & starts/rejoins with valid v007 token
+            Sanctum::actingAs($teacherUser);
+            $this->getJson('/api/teacher/soon')
+                ->assertStatus(200)
+                ->assertJsonPath('data.booking_id', $booking->id)
+                ->assertJsonPath('data.is_past', false)
+                ->assertJsonPath('data.call_details.can_start', true);
+
+            $this->getJson('/api/teacher/bookings')
+                ->assertStatus(200)
+                ->assertJsonPath('data.upcoming.0.booking_id', $booking->id)
+                ->assertJsonPath('data.upcoming.0.is_past', false)
+                ->assertJsonPath('data.upcoming.0.call_details.can_start', true);
+
+            $teacherStart = $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+                ->assertStatus(200)
+                ->assertJsonPath('status', true)
+                ->assertJsonPath('data.channel', 'scheduled_window_full_30m')
+                ->assertJsonPath('data.uid', $teacherUser->id)
+                ->assertJsonPath('data.is_recording', true);
+            $unpackedTeacher = $this->unpackToken($teacherStart->json('data.token'));
+            $this->assertSame('scheduled_window_full_30m', $unpackedTeacher['channel']);
+            $this->assertArrayHasKey(Privileges::RTC_PUBLISH_AUDIO_STREAM, $unpackedTeacher['privileges']);
+
+            // Student checks can_join = true & joins/rejoins with valid v007 token
+            Sanctum::actingAs($student);
+            $this->getJson('/api/student/my-bookings/upcoming')
+                ->assertStatus(200)
+                ->assertJsonPath('data.data.0.booking_id', $booking->id)
+                ->assertJsonPath('data.data.0.can_join', true);
+
+            $studentJoin = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+                ->assertStatus(200)
+                ->assertJsonPath('status', true)
+                ->assertJsonPath('data.channel_name', 'scheduled_window_full_30m')
+                ->assertJsonPath('data.uid', $student->id);
+            $unpackedStudent = $this->unpackToken($studentJoin->json('data.agora_token'));
+            $this->assertSame('scheduled_window_full_30m', $unpackedStudent['channel']);
+            $this->assertArrayHasKey(Privileges::RTC_PUBLISH_VIDEO_STREAM, $unpackedStudent['privileges']);
+        }
+
+        // Recording started strictly once and first join timestamps preserved
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+        $booking->refresh();
+        $this->assertSame("{$slotDate} 13:55:00", \Carbon\Carbon::parse($booking->teacher_joined_at)->toDateTimeString());
+        $this->assertSame("{$slotDate} 13:55:00", \Carbon\Carbon::parse($booking->student_joined_at)->toDateTimeString());
+
+        // 3. After end_time (14:31:00): no longer listed as upcoming/soonest
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 14:31:00"));
+
+        Sanctum::actingAs($teacherUser);
+        $this->getJson('/api/teacher/soon')
+            ->assertStatus(200)
+            ->assertJsonPath('data', null);
+        $this->getJson('/api/teacher/bookings')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.upcoming')
+            ->assertJsonPath('data.history.0.booking_id', $booking->id)
+            ->assertJsonPath('data.history.0.is_past', true)
+            ->assertJsonPath('data.history.0.call_details.can_start', false);
+
+        Sanctum::actingAs($student);
+        $this->getJson('/api/student/my-bookings/upcoming')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.data');
+
+        // 4. Once completed, both start and join are rejected with 400
+        $booking->update(['status' => 'completed']);
+        Sanctum::actingAs($teacherUser);
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])->assertStatus(400);
+        Sanctum::actingAs($student);
+        $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])->assertStatus(400);
+    }
+
+    public function test_scenario_7_student_enters_first_then_teacher_enters_late_at_minute_12(): void
+    {
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'egypt');
+        [$teacherUser, $teacher] = $this->createTeacher(100, 125, 150, 'Late Teacher');
+        $student = $this->createStudent($egypt, 60, 'Early Student');
+
+        $slotDate = '2026-12-20';
+        $slot = TeacherSlot::create([
+            'teacher_id' => $teacher->id,
+            'date' => $slotDate,
+            'start_time' => '15:00:00',
+            'end_time' => '15:30:00',
+            'is_booked' => true,
+        ]);
+
+        $booking = SlotBooking::create([
+            'user_id' => $student->id,
+            'teacher_slot_id' => $slot->id,
+            'deducted_minutes' => 30,
+            'status' => 'scheduled',
+            'channel_name' => 'scheduled_student_first_12m',
+        ]);
+
+        $acquireCount = 0;
+        $startCount = 0;
+        Http::fake(function ($request) use (&$acquireCount, &$startCount) {
+            if (str_contains($request->url(), '/acquire')) {
+                $acquireCount++;
+
+                return Http::response(['resourceId' => $this->longResourceId('sfirst')], 200);
+            }
+            if (str_contains($request->url(), '/mode/mix/start')) {
+                $startCount++;
+
+                return Http::response(['sid' => 'sid_student_first'], 200);
+            }
+
+            return Http::response([], 200);
+        });
+
+        // Student joins FIRST at start_time + 2 min (15:02:00) -> status becomes ongoing
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 15:02:00"));
+        Sanctum::actingAs($student);
+
+        $studentJoin = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.channel_name', 'scheduled_student_first_12m')
+            ->assertJsonPath('data.uid', $student->id);
+        $this->assertSame('scheduled_student_first_12m', $this->unpackToken($studentJoin->json('data.agora_token'))['channel']);
+
+        $booking->refresh();
+        $this->assertSame('ongoing', $booking->status);
+        $this->assertSame("{$slotDate} 15:02:00", \Carbon\Carbon::parse($booking->student_joined_at)->toDateTimeString());
+        $this->assertNull($booking->teacher_joined_at);
+        $this->assertNull($booking->agora_sid);
+
+        // Teacher arrives LATE at start_time + 12 min (15:12:00) -> NOT blocked by ongoing status
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 15:12:00"));
+        Sanctum::actingAs($teacherUser);
+
+        $this->getJson('/api/teacher/soon')
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'ongoing')
+            ->assertJsonPath('data.call_details.can_start', true);
+
+        $teacherStart = $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.channel', 'scheduled_student_first_12m')
+            ->assertJsonPath('data.uid', $teacherUser->id)
+            ->assertJsonPath('data.is_recording', true);
+        $this->assertSame('scheduled_student_first_12m', $this->unpackToken($teacherStart->json('data.token'))['channel']);
+
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+        $booking->refresh();
+        $this->assertSame('ongoing', $booking->status);
+        $this->assertSame('sid_student_first', $booking->agora_sid);
+        $this->assertSame("{$slotDate} 15:12:00", \Carbon\Carbon::parse($booking->teacher_joined_at)->toDateTimeString());
+        $this->assertSame("{$slotDate} 15:02:00", \Carbon\Carbon::parse($booking->student_joined_at)->toDateTimeString());
+    }
+
+    public function test_scenario_8_teacher_enters_first_student_enters_late_and_both_rejoin_multiple_times(): void
+    {
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'egypt');
+        [$teacherUser, $teacher] = $this->createTeacher(100, 125, 150, 'Prompt Teacher');
+        $student = $this->createStudent($egypt, 60, 'Rejoining Student');
+
+        $slotDate = '2026-12-20';
+        $slot = TeacherSlot::create([
+            'teacher_id' => $teacher->id,
+            'date' => $slotDate,
+            'start_time' => '16:00:00',
+            'end_time' => '16:30:00',
+            'is_booked' => true,
+        ]);
+
+        $booking = SlotBooking::create([
+            'user_id' => $student->id,
+            'teacher_slot_id' => $slot->id,
+            'deducted_minutes' => 30,
+            'status' => 'scheduled',
+            'channel_name' => 'scheduled_multi_rejoin_30m',
+        ]);
+
+        $acquireCount = 0;
+        $startCount = 0;
+        Http::fake(function ($request) use (&$acquireCount, &$startCount) {
+            if (str_contains($request->url(), '/acquire')) {
+                $acquireCount++;
+
+                return Http::response(['resourceId' => $this->longResourceId('rejoin')], 200);
+            }
+            if (str_contains($request->url(), '/mode/mix/start')) {
+                $startCount++;
+
+                return Http::response(['sid' => 'sid_multi_rejoin'], 200);
+            }
+
+            return Http::response([], 200);
+        });
+
+        // 16:00:00 - Teacher starts on time
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:00:00"));
+        Sanctum::actingAs($teacherUser);
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_recording', true);
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+
+        // 16:15:00 - Teacher rejoins mid-slot (zero duplicate recording calls, teacher_joined_at preserved)
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:15:00"));
+        $tRejoin1 = $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel', 'scheduled_multi_rejoin_30m')
+            ->assertJsonPath('data.is_recording', true);
+        $this->assertSame('scheduled_multi_rejoin_30m', $this->unpackToken($tRejoin1->json('data.token'))['channel']);
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+
+        // 16:18:00 - Student joins late (minute 18)
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:18:00"));
+        Sanctum::actingAs($student);
+        $sJoin1 = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel_name', 'scheduled_multi_rejoin_30m');
+        $this->assertSame('scheduled_multi_rejoin_30m', $this->unpackToken($sJoin1->json('data.agora_token'))['channel']);
+
+        // 16:22:00 - Student leaves #1
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:22:00"));
+        $this->postJson('/api/student/bookings/leave', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true);
+        $this->assertSame('ongoing', $booking->fresh()->status);
+
+        // 16:25:00 - Student rejoins #2 (minute 25)
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:25:00"));
+        $sJoin2 = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel_name', 'scheduled_multi_rejoin_30m');
+        $this->assertSame('scheduled_multi_rejoin_30m', $this->unpackToken($sJoin2->json('data.agora_token'))['channel']);
+
+        // 16:26:00 - Student leaves #2
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:26:00"));
+        $this->postJson('/api/student/bookings/leave', ['call_session_id' => $booking->id])->assertStatus(200);
+
+        // 16:28:00 - Both teacher (rejoin #3) and student (rejoin #3) re-enter at minute 28
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 16:28:00"));
+        Sanctum::actingAs($teacherUser);
+        $tRejoin2 = $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel', 'scheduled_multi_rejoin_30m')
+            ->assertJsonPath('data.is_recording', true);
+        $this->assertSame('scheduled_multi_rejoin_30m', $this->unpackToken($tRejoin2->json('data.token'))['channel']);
+
+        Sanctum::actingAs($student);
+        $sJoin3 = $this->postJson('/api/student/bookings/join', ['call_session_id' => $booking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.channel_name', 'scheduled_multi_rejoin_30m');
+        $this->assertSame('scheduled_multi_rejoin_30m', $this->unpackToken($sJoin3->json('data.agora_token'))['channel']);
+
+        // Verify strictly 1 recording start and preserved original join timestamps
+        $this->assertSame(1, $acquireCount);
+        $this->assertSame(1, $startCount);
+        $booking->refresh();
+        $this->assertSame("{$slotDate} 16:00:00", \Carbon\Carbon::parse($booking->teacher_joined_at)->toDateTimeString());
+        $this->assertSame("{$slotDate} 16:18:00", \Carbon\Carbon::parse($booking->student_joined_at)->toDateTimeString());
+    }
+
+    public function test_scenario_9_bookings_check_missed_command_never_prematurely_expires_slot_during_30_minute_window(): void
+    {
+        $egypt = $this->createCountry('Egypt', 'EG', 'EGP', 'egypt');
+        [$teacherUser, $teacher] = $this->createTeacher(100, 125, 150, 'Cron Safe Teacher');
+        $studentScheduled = $this->createStudent($egypt, 30, 'Scheduled Cron Student');
+        $studentOngoing = $this->createStudent($egypt, 30, 'Ongoing Cron Student');
+
+        $slotDate = '2026-12-20';
+        $scheduledSlot = TeacherSlot::create([
+            'teacher_id' => $teacher->id,
+            'date' => $slotDate,
+            'start_time' => '17:00:00',
+            'end_time' => '17:30:00',
+            'is_booked' => true,
+        ]);
+        $ongoingSlot = TeacherSlot::create([
+            'teacher_id' => $teacher->id,
+            'date' => $slotDate,
+            'start_time' => '17:00:00',
+            'end_time' => '17:30:00',
+            'is_booked' => true,
+        ]);
+
+        $scheduledBooking = SlotBooking::create([
+            'user_id' => $studentScheduled->id,
+            'teacher_slot_id' => $scheduledSlot->id,
+            'deducted_minutes' => 30,
+            'status' => 'scheduled',
+            'channel_name' => 'scheduled_cron_safe_1',
+        ]);
+        $ongoingBooking = SlotBooking::create([
+            'user_id' => $studentOngoing->id,
+            'teacher_slot_id' => $ongoingSlot->id,
+            'deducted_minutes' => 30,
+            'status' => 'ongoing',
+            'channel_name' => 'scheduled_cron_safe_2',
+        ]);
+
+        // Mid-slot (start_time + 15 min = 17:15:00): cron MUST NOT mark either booking as missed
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 17:15:00"));
+        Artisan::call('bookings:check-missed');
+
+        $this->assertSame('scheduled', $scheduledBooking->fresh()->status);
+        $this->assertSame('ongoing', $ongoingBooking->fresh()->status);
+        $this->assertTrue((bool) $scheduledSlot->fresh()->is_booked);
+        $this->assertTrue((bool) $ongoingSlot->fresh()->is_booked);
+        $this->assertEquals(30, (float) UserPackage::where('user_id', $studentScheduled->id)->value('remaining_minutes'));
+
+        // Student can still join cleanly after cron ran mid-slot
+        Sanctum::actingAs($studentScheduled);
+        $this->postJson('/api/student/bookings/join', ['call_session_id' => $scheduledBooking->id])
+            ->assertStatus(200)
+            ->assertJsonPath('status', true);
+
+        // Minute 29 (17:29:00) & end_time + 14 min (17:44:00, inside 15-min grace): STILL NOT missed
+        foreach (["{$slotDate} 17:29:00", "{$slotDate} 17:44:00"] as $safeTime) {
+            $this->travelTo(\Carbon\Carbon::parse($safeTime));
+            Artisan::call('bookings:check-missed');
+            $this->assertSame('ongoing', $scheduledBooking->fresh()->status);
+            $this->assertSame('ongoing', $ongoingBooking->fresh()->status);
+        }
+
+        // Past end_time + 15 min grace (17:46:00): cron marks missed, frees slot, refunds minutes
+        $this->travelTo(\Carbon\Carbon::parse("{$slotDate} 17:46:00"));
+        Artisan::call('bookings:check-missed');
+
+        $this->assertSame('missed', $scheduledBooking->fresh()->status);
+        $this->assertSame('missed', $ongoingBooking->fresh()->status);
+        $this->assertFalse((bool) $scheduledSlot->fresh()->is_booked);
+        $this->assertEquals(60, (float) UserPackage::where('user_id', $studentScheduled->id)->value('remaining_minutes'));
+
+        // Once missed, join/start are blocked with 400
+        Sanctum::actingAs($studentScheduled);
+        $this->postJson('/api/student/bookings/join', ['call_session_id' => $scheduledBooking->id])->assertStatus(400);
+        Sanctum::actingAs($teacherUser);
+        $this->postJson('/api/teacher/bookings/start', ['call_session_id' => $scheduledBooking->id])->assertStatus(400);
     }
 }

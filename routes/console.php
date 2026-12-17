@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('bookings:check-missed')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('bookings:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('calls:expire-missed')->everyMinute()->withoutOverlapping();
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -37,11 +38,10 @@ Schedule::call(function () {
                     ->whereNull('left_at')
                     ->update(['left_at' => DB::raw('updated_at')]); // أو استخدم $now
 
-                Log::info("Cron Job: Closed " . $expiredIds->count() . " expired sessions.");
+                Log::info('Cron Job: Closed '.$expiredIds->count().' expired sessions.');
             }
         });
     } catch (\Exception $e) {
-        Log::error("Cron Job Error (Expired Sessions): " . $e->getMessage());
+        Log::error('Cron Job Error (Expired Sessions): '.$e->getMessage());
     }
 })->everyFifteenMinutes();
-

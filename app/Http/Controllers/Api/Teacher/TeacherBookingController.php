@@ -13,6 +13,7 @@ use App\Services\AgoraService;
 use App\Services\PricingEngineService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -349,28 +350,60 @@ class TeacherBookingController extends Controller
                 $updateData['teacher_joined_at'] = \Carbon\Carbon::now();
             }
 
+            $studentAlreadyJoined = ! is_null($booking->student_joined_at);
+
             $booking->update($updateData);
 
-            try {
-                $student = \App\Models\User::find($booking->user_id);
-                if ($student) {
-                    $notificationData = [
-                        'call_session_id' => $booking->id,
-                        'channel_name' => $booking->channel_name,
-                        'teacher_name' => $user->name,
-                    ];
+            $student = \App\Models\User::find($booking->user_id);
+            if ($student) {
+                $teacher = $slot->teacher;
+                $teacherPhotoPath = optional($teacher)->profile_photo_path;
+                $teacherPhoto = $teacherPhotoPath
+                    ? (filter_var($teacherPhotoPath, FILTER_VALIDATE_URL) ? $teacherPhotoPath : asset('storage/'.ltrim($teacherPhotoPath, '/')))
+                    : null;
 
-                    broadcast(new \App\Events\TeacherStartedSession($student->id, $notificationData));
+                $notificationData = [
+                    'call_session_id' => (int) $booking->id,
+                    'channel_name' => $booking->channel_name,
+                    'teacher_name' => $user->name,
+                    'booking_id' => (int) $booking->id,
+                    'slot_id' => (int) $slot->id,
+                    'teacher_id' => (int) $slot->teacher_id,
+                    'teacher_photo' => $teacherPhoto,
+                    'date' => $slot->date,
+                    'start_time' => $slot->start_time,
+                    'end_time' => $slot->end_time,
+                    'action' => 'join_booked_session',
+                ];
 
-                    $student->notify(new \App\Notifications\DynamicNotification(
-                        'المعلم بانتظارك 🎥',
-                        "المعلم {$user->name} بدأ الجلسة المجدولة وهو بانتظار انضمامك الآن.",
-                        'teacher_started_session',
-                        $notificationData
-                    ));
+                try {
+                    broadcast(new \App\Events\TeacherStartedSession((int) $student->id, $notificationData));
+                } catch (\Throwable $e) {
+                    Log::warning('TeacherStartedSession broadcast failed: '.$e->getMessage(), [
+                        'booking_id' => $booking->id,
+                        'student_id' => $student->id,
+                    ]);
                 }
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::error('Student Notify Error (Start Session): '.$e->getMessage());
+
+                try {
+                    if (Cache::add("booking_entry_notify:teacher:{$booking->id}", true, now()->addSeconds(120))) {
+                        $body = $studentAlreadyJoined
+                            ? "المعلم {$user->name} دخل غرفة الحصة الآن."
+                            : "المعلم {$user->name} دخل غرفة الحصة المجدولة الآن وهو بانتظارك للبدء.";
+
+                        $student->notify(new \App\Notifications\DynamicNotification(
+                            'بدأت حصتك الآن 🎥',
+                            $body,
+                            'teacher_started_session',
+                            $notificationData
+                        ));
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Student Notify Error (Start Session): '.$e->getMessage(), [
+                        'booking_id' => $booking->id,
+                        'student_id' => $student->id,
+                    ]);
+                }
             }
 
             return response()->json([

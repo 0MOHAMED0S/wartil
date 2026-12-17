@@ -9,6 +9,7 @@ use App\Models\TeacherReport;
 use App\Services\AgoraService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -314,7 +315,7 @@ class StudentBookingController extends Controller
                     'error' => config('app.debug') ? 'Agora token generation failed.' : null,
                 ], 500);
             }
-            $this->notifyTeacherOfJoin($booking, $user->name);
+            $this->notifyTeacherOfJoin($booking, $slot, $user);
 
             return response()->json([
                 'status' => true,
@@ -338,28 +339,64 @@ class StudentBookingController extends Controller
         }
     }
 
-    private function notifyTeacherOfJoin($booking, $studentName)
+    private function notifyTeacherOfJoin(SlotBooking $booking, $slot, $studentUser): void
     {
-        try {
-            $teacherUser = optional($booking->slot->teacher)->user;
-            if ($teacherUser) {
-                $notificationData = [
-                    'call_session_id' => $booking->id,
-                    'channel_name' => $booking->channel_name,
-                    'student_name' => $studentName,
-                ];
+        if (! $slot) {
+            return;
+        }
 
-                broadcast(new \App\Events\StudentJoinedSession($booking->slot->teacher_id, $notificationData));
+        $studentName = $studentUser->name ?? 'طالب';
+        $studentPhotoPath = optional($studentUser->studentProfile)->profile_photo_path;
+        $studentPhoto = $studentPhotoPath
+            ? (filter_var($studentPhotoPath, FILTER_VALIDATE_URL) ? $studentPhotoPath : asset('storage/'.ltrim($studentPhotoPath, '/')))
+            : null;
+
+        $notificationData = [
+            'call_session_id' => (int) $booking->id,
+            'channel_name' => $booking->channel_name,
+            'student_name' => $studentName,
+            'booking_id' => (int) $booking->id,
+            'slot_id' => (int) $slot->id,
+            'student_id' => (int) $booking->user_id,
+            'student_photo' => $studentPhoto,
+            'date' => $slot->date,
+            'start_time' => $slot->start_time,
+            'end_time' => $slot->end_time,
+            'action' => 'start_booked_session',
+        ];
+
+        try {
+            broadcast(new \App\Events\StudentJoinedSession((int) $slot->teacher_id, $notificationData));
+        } catch (\Throwable $e) {
+            Log::warning('StudentJoinedSession broadcast failed: '.$e->getMessage(), [
+                'booking_id' => $booking->id,
+                'teacher_id' => $slot->teacher_id,
+            ]);
+        }
+
+        $teacherUser = optional(optional($slot)->teacher)->user;
+        if (! $teacherUser) {
+            return;
+        }
+
+        try {
+            if (Cache::add("booking_entry_notify:student:{$booking->id}", true, now()->addSeconds(120))) {
+                $body = ! is_null($booking->teacher_joined_at)
+                    ? "انضم الطالب {$studentName} إلى غرفة الحصة الآن."
+                    : "انضم الطالب {$studentName} إلى الحصة المجدولة الآن، يمكنك الدخول والبدء.";
 
                 $teacherUser->notify(new \App\Notifications\DynamicNotification(
-                    'الطالب في انتظارك ⏳',
-                    "انضم الطالب {$studentName} الآن إلى الحصة المجدولة، يرجى البدء.",
+                    'الطالب في غرفة الحصة ⏳',
+                    $body,
                     'student_joined',
                     $notificationData
                 ));
             }
         } catch (\Throwable $e) {
-            Log::warning('Silent Notification Error: '.$e->getMessage());
+            Log::warning('Teacher Notify Error (Student Joined): '.$e->getMessage(), [
+                'booking_id' => $booking->id,
+                'teacher_id' => $slot->teacher_id,
+            ]);
         }
     }
 
