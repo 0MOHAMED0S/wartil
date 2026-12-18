@@ -319,6 +319,10 @@ class AdminSubscriptionsManagementTest extends TestCase
         ]);
 
         // Request Page 1 (per_page=10)
+        $this->assertTrue(
+            in_array('subscriptions.blade.php', scandir(resource_path('views/dashboard')), true),
+            'View filename must be exact lowercase subscriptions.blade.php for Linux case-sensitive filesystems.'
+        );
         $page1 = $this->actingAs($admin)->get(route('admin.subscriptions', ['per_page' => 10]));
         $page1->assertOk()->assertViewIs('dashboard.subscriptions');
 

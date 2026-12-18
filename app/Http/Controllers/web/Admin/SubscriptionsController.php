@@ -213,7 +213,7 @@ class SubscriptionsController extends Controller
             $ordersPayload[$order->id] = $mapped;
         }
 
-        return view('dashboard.subscriptions', [
+        return view()->first(['dashboard.subscriptions', 'dashboard.Subscriptions'], [
             'orders' => $orders,
             'stats' => $stats,
             'ordersPayload' => $ordersPayload,
