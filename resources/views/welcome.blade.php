@@ -528,9 +528,12 @@
         }
 
         @keyframes floatPhone {
-            0%, 100% {
+
+            0%,
+            100% {
                 transform: translateY(0);
             }
+
             50% {
                 transform: translateY(-10px);
             }
@@ -996,7 +999,7 @@
             height: auto;
         }
 
-        .owl-carousel .owl-item > .item {
+        .owl-carousel .owl-item>.item {
             display: flex;
             width: 100%;
         }
@@ -2072,8 +2075,8 @@
 
 <body>
     {{-- =========================================
-         NAVBAR
-         ========================================= --}}
+    NAVBAR
+    ========================================= --}}
     <nav class="navbar navbar-expand-lg fixed-top" id="mainNavbar">
         <div class="container">
             <a class="navbar-brand" href="#top" aria-label="ورتل - الصفحة الرئيسية">
@@ -2111,8 +2114,8 @@
     </nav>
 
     {{-- =========================================
-         HERO SECTION
-         ========================================= --}}
+    HERO SECTION
+    ========================================= --}}
     <section id="top" class="hero-section d-flex align-items-center">
         <div class="hero-bg-anim">
             <div class="floating-shape shape-1"></div>
@@ -2145,14 +2148,16 @@
                             <span>تطبيق الطالب — ابدأ رحلتك الآن</span>
                         </div>
                         <div class="hero-btns-group">
-                            <a href="#download-app" class="store-btn store-btn-dark" aria-label="تطبيق الطالب على App Store">
+                            <a href="#download-app" class="store-btn store-btn-dark"
+                                aria-label="تطبيق الطالب على App Store">
                                 <i class="fab fa-apple store-btn-icon"></i>
                                 <div class="store-btn-text">
                                     <span class="store-btn-small">Download on the</span>
                                     <span class="store-btn-big">App Store</span>
                                 </div>
                             </a>
-                            <a href="#download-app" class="store-btn store-btn-light" aria-label="تطبيق الطالب على Google Play">
+                            <a href="https://play.google.com/store/apps/details?id=com.wartilstudent.app"
+                                class="store-btn store-btn-light" aria-label="تطبيق الطالب على Google Play">
                                 <i class="fab fa-google-play store-btn-icon text-success"></i>
                                 <div class="store-btn-text">
                                     <span class="store-btn-small">GET IT ON</span>
@@ -2175,8 +2180,8 @@
                                     <span class="store-btn-big">App Store</span>
                                 </div>
                             </a>
-                            <a href="#download-app" class="store-btn store-btn-teacher-light"
-                                aria-label="تطبيق المعلم على Google Play">
+                            <a href="https://play.google.com/store/apps/details?id=com.wartilteacher.app&pli=1"
+                                class="store-btn store-btn-teacher-light" aria-label="تطبيق المعلم على Google Play">
                                 <i class="fab fa-google-play store-btn-icon"></i>
                                 <div class="store-btn-text">
                                     <span class="store-btn-small">تطبيق المعلم</span>
@@ -2205,8 +2210,8 @@
     </section>
 
     {{-- =========================================
-         STATS SECTION
-         ========================================= --}}
+    STATS SECTION
+    ========================================= --}}
     <section id="stats" class="stats-section">
         <div class="stats-bg-pattern"></div>
         <div class="container">
@@ -2247,14 +2252,15 @@
     </section>
 
     {{-- =========================================
-         WHY US SECTION
-         ========================================= --}}
+    WHY US SECTION
+    ========================================= --}}
     <section id="why-us" class="why-section">
         <div class="container">
             <div class="section-header" data-aos="fade-up">
                 <span class="section-tag"><i class="fa-solid fa-sparkles"></i> لماذا ورتل؟</span>
                 <h2 class="section-title">تجربة تعليمية قرآنية فريدة</h2>
-                <p class="section-subtitle">نجمع بين أصالة التلقي بالسند المتصل وأحدث تقنيات التعليم التفاعلي لتحقيق أهدافك</p>
+                <p class="section-subtitle">نجمع بين أصالة التلقي بالسند المتصل وأحدث تقنيات التعليم التفاعلي لتحقيق
+                    أهدافك</p>
             </div>
 
             <div class="row g-4">
@@ -2262,7 +2268,8 @@
                     <div class="why-box">
                         <div class="why-icon"><i class="fa-solid fa-clock"></i></div>
                         <h4 class="fw-bold mb-3">متاح على مدار الساعة</h4>
-                        <p class="text-muted mb-0">جلسات مباشرة بالصوت أو الفيديو متاحة لك في أي وقت يناسبك، 24 ساعة يومياً طوال الأسبوع.</p>
+                        <p class="text-muted mb-0">جلسات مباشرة بالصوت أو الفيديو متاحة لك في أي وقت يناسبك، 24 ساعة
+                            يومياً طوال الأسبوع.</p>
                     </div>
                 </div>
 
@@ -2270,7 +2277,8 @@
                     <div class="why-box">
                         <div class="why-icon"><i class="fa-solid fa-users-rays"></i></div>
                         <h4 class="fw-bold mb-3">مناسب لمختلف الأعمار</h4>
-                        <p class="text-muted mb-0">للأطفال والشباب والكبار؛ ستجد معلماً أو معلمة متخصصين ومنهجاً مصمماً لمستواك.</p>
+                        <p class="text-muted mb-0">للأطفال والشباب والكبار؛ ستجد معلماً أو معلمة متخصصين ومنهجاً مصمماً
+                            لمستواك.</p>
                     </div>
                 </div>
 
@@ -2278,7 +2286,8 @@
                     <div class="why-box">
                         <div class="why-icon"><i class="fa-solid fa-calendar-check"></i></div>
                         <h4 class="fw-bold mb-3">خطط ومسارات مرنة</h4>
-                        <p class="text-muted mb-0">اختر خطتك وباقتك ومسارك التعليمي المفضل بلا قيود وبحسب جدولك اليومي.</p>
+                        <p class="text-muted mb-0">اختر خطتك وباقتك ومسارك التعليمي المفضل بلا قيود وبحسب جدولك اليومي.
+                        </p>
                     </div>
                 </div>
             </div>
@@ -2286,8 +2295,8 @@
     </section>
 
     {{-- =========================================
-         PROMOTIONS / ADS SECTION
-         ========================================= --}}
+    PROMOTIONS / ADS SECTION
+    ========================================= --}}
     @if (isset($ads) && $ads->count() > 0)
         <section id="promotions" class="promotions-section">
             <div class="container">
@@ -2298,53 +2307,54 @@
 
                 <div class="owl-carousel ads-carousel owl-theme" data-aos="fade-up" data-aos-delay="100">
                     @foreach ($ads as $ad)
-                        <div class="item">
-                            @if ($ad->link)
-                                <a href="{{ $ad->link }}" target="_blank" rel="noopener noreferrer" class="ad-banner-link">
-                            @else
-                                <div class="ad-banner-link" style="cursor: default;">
-                            @endif
-                                    <div class="ad-banner-wrapper">
-                                        @if ($ad->image_url)
-                                            <img src="{{ $ad->image_url }}"
-                                                alt="{{ $ad->title ?? 'عرض ترويجي من ورتل' }}" class="ad-banner-img">
-                                        @else
-                                            <div class="ad-fallback-card"
-                                                @if ($ad->bg_color) style="background: {{ $ad->bg_color }};" @endif>
-                                                <h4 class="fw-bold mb-2">{{ $ad->title }}</h4>
-                                                @if ($ad->subtitle)
-                                                    <p class="mb-0 opacity-90 small">{{ $ad->subtitle }}</p>
-                                                @endif
-                                            </div>
-                                        @endif
+                            <div class="item">
+                                @if ($ad->link)
+                                    <a href="{{ $ad->link }}" target="_blank" rel="noopener noreferrer" class="ad-banner-link">
+                                @else
+                                        <div class="ad-banner-link" style="cursor: default;">
+                                    @endif
+                                        <div class="ad-banner-wrapper">
+                                            @if ($ad->image_url)
+                                                <img src="{{ $ad->image_url }}" alt="{{ $ad->title ?? 'عرض ترويجي من ورتل' }}"
+                                                    class="ad-banner-img">
+                                            @else
+                                                <div class="ad-fallback-card" @if ($ad->bg_color)
+                                                style="background: {{ $ad->bg_color }};" @endif>
+                                                    <h4 class="fw-bold mb-2">{{ $ad->title }}</h4>
+                                                    @if ($ad->subtitle)
+                                                        <p class="mb-0 opacity-90 small">{{ $ad->subtitle }}</p>
+                                                    @endif
+                                                </div>
+                                            @endif
 
+                                            @if ($ad->link)
+                                                <div class="ad-overlay-icon" aria-hidden="true">
+                                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                                </div>
+                                            @endif
+                                        </div>
                                         @if ($ad->link)
-                                            <div class="ad-overlay-icon" aria-hidden="true">
-                                                <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                                            </div>
-                                        @endif
+                                            </a>
+                                        @else
                                     </div>
-                            @if ($ad->link)
-                                </a>
-                            @else
-                                </div>
-                            @endif
+                                @endif
                         </div>
                     @endforeach
-                </div>
+            </div>
             </div>
         </section>
     @endif
 
     {{-- =========================================
-         ELEVATED ABOUT US SECTION (#about)
-         ========================================= --}}
+    ELEVATED ABOUT US SECTION (#about)
+    ========================================= --}}
     <section id="about" class="about-section">
         <div class="container">
             <div class="section-header" data-aos="fade-up">
                 <span class="section-tag"><i class="fa-solid fa-mosque"></i> من نحن</span>
                 <h2 class="section-title">ورتل.. رفيقك الموثوق في رحلة كتاب الله</h2>
-                <p class="section-subtitle">نعرّفك بهويتنا، ما نقدمه لطلاب القرآن حول العالم، والرسالة التي نعمل لأجلها كل يوم</p>
+                <p class="section-subtitle">نعرّفك بهويتنا، ما نقدمه لطلاب القرآن حول العالم، والرسالة التي نعمل لأجلها
+                    كل يوم</p>
             </div>
 
             {{-- Row 1: Who We Are + What We Do (4 Pillars) --}}
@@ -2368,8 +2378,10 @@
                         </div>
 
                         <div class="about-trust-strip">
-                            <span class="about-trust-pill"><i class="fa-solid fa-certificate"></i> معلمون مجازون بالسند</span>
-                            <span class="about-trust-pill"><i class="fa-solid fa-shield-halved"></i> بيئة آمنة ومراقبة</span>
+                            <span class="about-trust-pill"><i class="fa-solid fa-certificate"></i> معلمون مجازون
+                                بالسند</span>
+                            <span class="about-trust-pill"><i class="fa-solid fa-shield-halved"></i> بيئة آمنة
+                                ومراقبة</span>
                             <span class="about-trust-pill"><i class="fa-solid fa-globe"></i> متاح حول العالم</span>
                         </div>
                     </div>
@@ -2386,7 +2398,8 @@
                             <div class="pillar-card">
                                 <div class="pillar-icon"><i class="fa-solid fa-video"></i></div>
                                 <h5 class="pillar-title">حلقات فردية 1-on-1 مباشرة</h5>
-                                <p class="pillar-desc">جلسات خاصة بالصوت أو الفيديو مع معلمك المختار، تتيح لك التسميع وتصحيح التلاوة بتركيز كامل وخصوصية تامة.</p>
+                                <p class="pillar-desc">جلسات خاصة بالصوت أو الفيديو مع معلمك المختار، تتيح لك التسميع
+                                    وتصحيح التلاوة بتركيز كامل وخصوصية تامة.</p>
                             </div>
                         </div>
 
@@ -2394,7 +2407,8 @@
                             <div class="pillar-card">
                                 <div class="pillar-icon"><i class="fa-solid fa-people-group"></i></div>
                                 <h5 class="pillar-title">مقرأة وفصول جماعية تفاعلية</h5>
-                                <p class="pillar-desc">مقارئ قرآنية وحلقات جماعية مباشرة بإشراف مشايخ مجازين تعزز الهمة والتنافس الإيجابي بين الطلاب.</p>
+                                <p class="pillar-desc">مقارئ قرآنية وحلقات جماعية مباشرة بإشراف مشايخ مجازين تعزز الهمة
+                                    والتنافس الإيجابي بين الطلاب.</p>
                             </div>
                         </div>
 
@@ -2402,7 +2416,8 @@
                             <div class="pillar-card">
                                 <div class="pillar-icon"><i class="fa-solid fa-route"></i></div>
                                 <h5 class="pillar-title">مسارات من التأسيس حتى الإجازة</h5>
-                                <p class="pillar-desc">مناهج متدرجة تشمل تأسيس القراءة العربية، تصحيح التلاوة والتجويد، الحفظ والمراجعة، ومسار الإجازة بالسند.</p>
+                                <p class="pillar-desc">مناهج متدرجة تشمل تأسيس القراءة العربية، تصحيح التلاوة والتجويد،
+                                    الحفظ والمراجعة، ومسار الإجازة بالسند.</p>
                             </div>
                         </div>
 
@@ -2410,7 +2425,8 @@
                             <div class="pillar-card">
                                 <div class="pillar-icon"><i class="fa-solid fa-chart-line"></i></div>
                                 <h5 class="pillar-title">متابعة دقيقة وتقارير تقدم</h5>
-                                <p class="pillar-desc">سجل منظم للحصص والدقائق وتقارير متابعة مستمرة تساعد الطالب وولي الأمر على قياس الإنجاز خطوة بخطوة.</p>
+                                <p class="pillar-desc">سجل منظم للحصص والدقائق وتقارير متابعة مستمرة تساعد الطالب وولي
+                                    الأمر على قياس الإنجاز خطوة بخطوة.</p>
                             </div>
                         </div>
                     </div>
@@ -2437,7 +2453,8 @@
                     <div class="mission-card">
                         <div class="mission-icon"><i class="fa-solid fa-bullseye"></i></div>
                         <h5>هدفنا</h5>
-                        <p>تمكين كل مسلم، في أي عمر ومكان، من تعلم القرآن الكريم وحفظه بسهولة وإتقان عبر ربطه بأفضل المعلمين المجازين بأعلى جودة تقنية.</p>
+                        <p>تمكين كل مسلم، في أي عمر ومكان، من تعلم القرآن الكريم وحفظه بسهولة وإتقان عبر ربطه بأفضل
+                            المعلمين المجازين بأعلى جودة تقنية.</p>
                     </div>
                 </div>
 
@@ -2445,7 +2462,8 @@
                     <div class="mission-card accent-gold">
                         <div class="mission-icon"><i class="fa-solid fa-envelope-open-text"></i></div>
                         <h5>رسالتنا</h5>
-                        <p>إيصال نور القرآن الكريم إلى القلوب عبر تعليم تفاعلي متقن ومنهجي يربط الأجيال بكلام الله حفظاً وتلاوةً وتدبراً وعملاً.</p>
+                        <p>إيصال نور القرآن الكريم إلى القلوب عبر تعليم تفاعلي متقن ومنهجي يربط الأجيال بكلام الله حفظاً
+                            وتلاوةً وتدبراً وعملاً.</p>
                     </div>
                 </div>
 
@@ -2453,7 +2471,8 @@
                     <div class="mission-card accent-medium">
                         <div class="mission-icon"><i class="fa-solid fa-eye"></i></div>
                         <h5>رؤيتنا</h5>
-                        <p>أن نكون المنصة القرآنية الرقمية الأولى والأكثر موثوقية عالمياً في تخريج حفظة متقنين ومجازين يحملون رسالة القرآن الكريم.</p>
+                        <p>أن نكون المنصة القرآنية الرقمية الأولى والأكثر موثوقية عالمياً في تخريج حفظة متقنين ومجازين
+                            يحملون رسالة القرآن الكريم.</p>
                     </div>
                 </div>
             </div>
@@ -2461,14 +2480,15 @@
     </section>
 
     {{-- =========================================
-         EXECUTIVE PACKAGES SECTION (#packages)
-         ========================================= --}}
+    EXECUTIVE PACKAGES SECTION (#packages)
+    ========================================= --}}
     <section id="packages" class="pricing-section">
         <div class="container">
             <div class="section-header" data-aos="fade-up">
                 <span class="section-tag"><i class="fa-solid fa-layer-group"></i> باقات الدقائق</span>
                 <h2 class="section-title">اختر خطتك التعليمية بمرونة</h2>
-                <p class="section-subtitle">باقات مصممة لتناسب جدولك وميزانيتك، مع دقائق هدية وصلاحية مرنة وحصص مباشرة عبر التطبيق</p>
+                <p class="section-subtitle">باقات مصممة لتناسب جدولك وميزانيتك، مع دقائق هدية وصلاحية مرنة وحصص مباشرة
+                    عبر التطبيق</p>
             </div>
 
             @if (isset($packages) && $packages->count() > 0)
@@ -2544,8 +2564,10 @@
 
                                     @if ($package->total_minutes > 0)
                                         <div class="price-per-unit">
-                                            سعر الدقيقة: {{ number_format($package->price_per_minute, 2) }} {{ $package->currency_label }}
-                                            • الجلسة (30 د): {{ number_format($package->price_per_minute * 30, 2) }} {{ $package->currency_label }}
+                                            سعر الدقيقة: {{ number_format($package->price_per_minute, 2) }}
+                                            {{ $package->currency_label }}
+                                            • الجلسة (30 د): {{ number_format($package->price_per_minute * 30, 2) }}
+                                            {{ $package->currency_label }}
                                         </div>
                                     @endif
                                 </div>
@@ -2598,15 +2620,16 @@
     </section>
 
     {{-- =========================================
-         UPGRADED TEACHERS SECTION (#teachers)
-         ========================================= --}}
+    UPGRADED TEACHERS SECTION (#teachers)
+    ========================================= --}}
     <section id="teachers" class="teachers-section">
         <div class="container">
             <div class="teachers-header-bar" data-aos="fade-up">
                 <div>
                     <span class="section-tag"><i class="fa-solid fa-chalkboard-user"></i> الكادر التعليمي</span>
                     <h2 class="section-title mb-1">نخبة من المعلمين المجازين</h2>
-                    <p class="section-subtitle">كوكبة مختارة بعناية من أهل القرآن المجازين بالسند المتصل وخبرة التعليم التفاعلي</p>
+                    <p class="section-subtitle">كوكبة مختارة بعناية من أهل القرآن المجازين بالسند المتصل وخبرة التعليم
+                        التفاعلي</p>
                 </div>
 
                 <a href="{{ route('teacher.index') }}" class="btn-gold-cta">
@@ -2622,10 +2645,10 @@
                             <div class="teacher-card-pro">
                                 <div class="teacher-avatar-wrap">
                                     @if ($teacher->photo_url)
-                                        <img src="{{ $teacher->photo_url }}" alt="{{ $teacher->name }}"
-                                            class="teacher-avatar-img"
+                                        <img src="{{ $teacher->photo_url }}" alt="{{ $teacher->name }}" class="teacher-avatar-img"
                                             onerror="this.style.display='none'; if(this.nextElementSibling){this.nextElementSibling.classList.remove('d-none');}">
-                                        <div class="teacher-initials-avatar d-none" aria-hidden="true">{{ $teacher->initials }}</div>
+                                        <div class="teacher-initials-avatar d-none" aria-hidden="true">{{ $teacher->initials }}
+                                        </div>
                                     @else
                                         <div class="teacher-initials-avatar" aria-hidden="true">{{ $teacher->initials }}</div>
                                     @endif
@@ -2656,7 +2679,8 @@
 
                                 <div class="teacher-meta-footer">
                                     <div class="teacher-rating-row">
-                                        <span class="teacher-stars" aria-label="التقييم {{ number_format($teacher->rating, 1) }} من 5">
+                                        <span class="teacher-stars"
+                                            aria-label="التقييم {{ number_format($teacher->rating, 1) }} من 5">
                                             @for ($i = 1; $i <= 5; $i++)
                                                 @if ($teacher->rating >= $i)
                                                     <i class="fa-solid fa-star"></i>
@@ -2676,7 +2700,8 @@
                                     @if ($teacher->experience_years && $teacher->experience_years > 0)
                                         <div class="teacher-exp-pill">
                                             <i class="fa-solid fa-briefcase"></i>
-                                            <span>خبرة {{ $teacher->experience_years }} {{ $teacher->experience_years === 1 ? 'سنة' : 'سنوات' }}</span>
+                                            <span>خبرة {{ $teacher->experience_years }}
+                                                {{ $teacher->experience_years === 1 ? 'سنة' : 'سنوات' }}</span>
                                         </div>
                                     @endif
                                 </div>
@@ -2695,8 +2720,10 @@
             {{-- Teacher Recruitment Strip --}}
             <div class="teacher-cta-strip" data-aos="fade-up">
                 <div>
-                    <h5 class="fw-bold mb-1" style="color: var(--primary-deep);">هل أنت معلم أو معلمة قرآن كريم مجاز بالسند؟</h5>
-                    <p class="text-muted mb-0 small">انضم إلى أسرة ورتل وساهم في تعليم كتاب الله لآلاف الطلاب حول العالم بمرونة كاملة.</p>
+                    <h5 class="fw-bold mb-1" style="color: var(--primary-deep);">هل أنت معلم أو معلمة قرآن كريم مجاز
+                        بالسند؟</h5>
+                    <p class="text-muted mb-0 small">انضم إلى أسرة ورتل وساهم في تعليم كتاب الله لآلاف الطلاب حول العالم
+                        بمرونة كاملة.</p>
                 </div>
                 <a href="{{ route('teacher.index') }}" class="btn-gold-cta">
                     <span>قدّم للانضمام الآن</span>
@@ -2707,8 +2734,8 @@
     </section>
 
     {{-- =========================================
-         UPGRADED TESTIMONIALS SECTION (#testimonials)
-         ========================================= --}}
+    UPGRADED TESTIMONIALS SECTION (#testimonials)
+    ========================================= --}}
     <section id="testimonials" class="testimonials-section">
         <div class="container">
             <div class="section-header" data-aos="fade-up">
@@ -2800,8 +2827,8 @@
     </section>
 
     {{-- =========================================
-         CONTACT SECTION (#contact)
-         ========================================= --}}
+    CONTACT SECTION (#contact)
+    ========================================= --}}
     <section id="contact" class="contact-section">
         <div class="container">
             <div class="row g-5 align-items-center">
@@ -2896,8 +2923,8 @@
     </section>
 
     {{-- =========================================
-         MEGA FOOTER
-         ========================================= --}}
+    MEGA FOOTER
+    ========================================= --}}
     <footer>
         <div class="container">
             <div class="row gy-5">
@@ -2930,14 +2957,16 @@
                         <li><a href="#about"><i class="fa-solid fa-chevron-left"></i> من نحن</a></li>
                         <li><a href="#packages"><i class="fa-solid fa-chevron-left"></i> الباقات</a></li>
                         <li><a href="#teachers"><i class="fa-solid fa-chevron-left"></i> المعلمون</a></li>
-                        <li><a href="{{ route('teacher.index') }}"><i class="fa-solid fa-chevron-left"></i> انضم كمعلم</a></li>
+                        <li><a href="{{ route('teacher.index') }}"><i class="fa-solid fa-chevron-left"></i> انضم
+                                كمعلم</a></li>
                     </ul>
                 </div>
 
                 <div class="col-lg-3 col-md-6">
                     <h5 class="footer-title">الدعم والسياسات</h5>
                     <ul class="footer-links">
-                        <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left"></i> سياسة الخصوصية</a></li>
+                        <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left"></i> سياسة
+                                الخصوصية</a></li>
                         <li><a href="#testimonials"><i class="fa-solid fa-chevron-left"></i> آراء طلابنا</a></li>
                         <li><a href="#contact"><i class="fa-solid fa-chevron-left"></i> تواصل معنا</a></li>
                         <li>
@@ -2951,7 +2980,8 @@
 
                 <div class="col-lg-3 col-md-6">
                     <h5 class="footer-title">اشترك في النشرة</h5>
-                    <p class="small mb-3" style="color: #c4d6d1;">احصل على أحدث المقالات والنصائح القرآنية وعروض الباقات.</p>
+                    <p class="small mb-3" style="color: #c4d6d1;">احصل على أحدث المقالات والنصائح القرآنية وعروض
+                        الباقات.</p>
                     <form id="newsletterForm" class="newsletter-form" novalidate>
                         <input type="email" id="newsletterEmail" placeholder="أدخل بريدك الإلكتروني"
                             aria-label="البريد الإلكتروني للنشرة البريدية" required>
@@ -2977,15 +3007,15 @@
     </footer>
 
     {{-- =========================================
-         SCRIPTS
-         ========================================= --}}
+    SCRIPTS
+    ========================================= --}}
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.0/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js"></script>
 
     <script>
-        $(document).ready(function() {
+        $(document).ready(function () {
             // 1. AOS Animations
             if (typeof AOS !== 'undefined') {
                 AOS.init({
@@ -3007,7 +3037,7 @@
                 }
 
                 const scrollPos = $(window).scrollTop() + 140;
-                $navLinks.each(function() {
+                $navLinks.each(function () {
                     const href = $(this).attr('href');
                     if (!href || !href.startsWith('#')) return;
                     const $target = $(href);
@@ -3134,21 +3164,21 @@
             const $navbarCollapse = $('.navbar-collapse');
             const $body = $('body');
 
-            $navbarCollapse.on('show.bs.collapse', function() {
+            $navbarCollapse.on('show.bs.collapse', function () {
                 $body.addClass('nav-locked');
             });
 
-            $navbarCollapse.on('hide.bs.collapse', function() {
+            $navbarCollapse.on('hide.bs.collapse', function () {
                 $body.removeClass('nav-locked');
             });
 
-            $('.navbar-nav .nav-link, .nav-link-teacher, .btn-nav-cta').on('click', function() {
+            $('.navbar-nav .nav-link, .nav-link-teacher, .btn-nav-cta').on('click', function () {
                 if ($('.navbar-toggler').is(':visible') && $navbarCollapse.hasClass('show')) {
                     $navbarCollapse.collapse('hide');
                 }
             });
 
-            $(document).on('click', function(event) {
+            $(document).on('click', function (event) {
                 const clickOver = $(event.target);
                 if ($navbarCollapse.hasClass('show') && !clickOver.closest('.navbar').length) {
                     $navbarCollapse.collapse('hide');
@@ -3158,7 +3188,7 @@
             // 6. Footer Newsletter Feedback (No Broken Reload)
             const newsletterForm = document.getElementById('newsletterForm');
             if (newsletterForm) {
-                newsletterForm.addEventListener('submit', function(e) {
+                newsletterForm.addEventListener('submit', function (e) {
                     e.preventDefault();
                     const emailInput = document.getElementById('newsletterEmail');
                     const feedback = document.getElementById('newsletterFeedback');
@@ -3180,7 +3210,7 @@
         });
 
         // 7. Contact Form AJAX with Arabic Client-Side Validation
-        (function() {
+        (function () {
             const contactForm = document.getElementById('contactForm');
             if (!contactForm) return;
 
@@ -3224,7 +3254,7 @@
                 return valid;
             }
 
-            contactForm.addEventListener('submit', function(e) {
+            contactForm.addEventListener('submit', function (e) {
                 e.preventDefault();
 
                 const btn = document.getElementById('submitBtn');
@@ -3248,13 +3278,13 @@
                 const csrfToken = contactForm.querySelector('input[name="_token"]')?.value || '';
 
                 fetch("{{ route('contact.send') }}", {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json'
-                        },
-                        body: formData
-                    })
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    body: formData
+                })
                     .then(response => response.json().then(data => ({ ok: response.ok, data })))
                     .then(({ ok, data }) => {
                         btn.disabled = false;
