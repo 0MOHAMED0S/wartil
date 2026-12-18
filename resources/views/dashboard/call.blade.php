@@ -1,389 +1,1242 @@
 @extends('dashboard.layouts.master')
 
 @section('styles')
-    {{-- SweetAlert2 CSS --}}
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <style>
         :root {
-            --primary-color: #0d9488;
-            --primary-light: #ccfbf1;
-            --surface-color: #ffffff;
-            --bg-light: #f8fafc;
-            --text-main: #1e293b;
-            --text-muted: #64748b;
-            --border-color: #e2e8f0;
+            --call-primary: #0d9488;
+            --call-dark: #1a4d2e;
+            --call-soft: #f0fdfa;
+            --call-border: #e2e8f0;
+            --call-muted: #64748b;
         }
 
-        /* --- Toasts --- */
-        .fixed-alert-container { position: fixed; top: 25px; right: 25px; z-index: 10000; width: 100%; max-width: 350px; pointer-events: none; }
-        .custom-toast { pointer-events: auto; background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); border-radius: 14px; margin-bottom: 15px; overflow: hidden; position: relative; border-left: 5px solid transparent; animation: slideInRight 0.5s ease; direction: rtl; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08); }
-        .custom-toast.success { border-left-color: #10b981; }
+        /* --- Executive Toasts --- */
+        .fixed-alert-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 10000;
+            width: 100%;
+            max-width: 360px;
+            pointer-events: none;
+        }
+
+        .custom-toast {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            overflow: hidden;
+            position: relative;
+            border-left: 5px solid transparent;
+            animation: slideInRight 0.4s ease;
+            direction: rtl;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.1);
+        }
+
+        .custom-toast.success { border-left-color: #0d9488; }
         .custom-toast.error { border-left-color: #ef4444; }
-        .toast-content { padding: 16px 20px; display: flex; align-items: flex-start; gap: 14px; }
-        .toast-title { font-weight: 800; font-size: 0.95rem; color: #1e293b; display: block; }
-        .toast-message { margin: 0; font-size: 0.85rem; color: #64748b; }
+        .toast-content { padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+        .toast-title { font-weight: 800; font-size: 0.88rem; color: #1e293b; display: block; }
+        .toast-message { margin: 0; font-size: 0.8rem; color: #64748b; }
+
         @keyframes slideInRight { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOutRight { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
 
-        /* --- Filters & Search Bar --- */
-        .filters-wrapper { background: #fff; border-radius: 16px; padding: 15px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02); margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 15px; align-items: center; justify-content: space-between; }
-        .filter-btn-group { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-        .btn-filter { border-radius: 50px; padding: 6px 18px; font-weight: 700; font-size: 0.85rem; border: 1px solid #e2e8f0; background: #fff; color: var(--text-muted); transition: 0.3s; white-space: nowrap; cursor: pointer; }
-        .btn-filter.active { background: var(--primary-color); color: #fff; border-color: var(--primary-color); box-shadow: 0 4px 10px rgba(13, 148, 136, 0.2); }
+        /* --- KPI Cards (6-Card Executive Grid) --- */
+        .kpi-card {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 18px;
+            border: 1px solid #edf2f7;
+            box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            height: 100%;
+        }
 
-        .search-box-custom { position: relative; min-width: 250px; flex-grow: 1; max-width: 400px; }
-        .search-box-custom input { border-radius: 50px; padding: 10px 20px 10px 40px; border: 1px solid var(--border-color); width: 100%; background: #f8fafc; font-size: 0.9rem; transition: 0.3s; }
-        .search-box-custom input:focus { background: #fff; border-color: var(--primary-color); box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.1); outline: none; }
-        .search-box-custom i { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
-        .results-count { font-weight: 800; color: var(--primary-color); background: var(--primary-light); padding: 4px 12px; border-radius: 50px; font-size: 0.85rem; white-space: nowrap; }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 14px 24px -8px rgba(15, 23, 42, 0.08);
+            border-color: rgba(13, 148, 136, 0.32);
+        }
 
-        /* --- Professional Table Styling --- */
-        .table-card { border-radius: 20px; overflow: hidden; border: 1px solid var(--border-color); box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); background: #fff; }
-        .table-custom { margin-bottom: 0; }
-        .table-custom th { padding: 18px 20px; font-size: 0.85rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; background: #f8fafc; border-bottom: 2px solid var(--border-color); letter-spacing: 0.5px; white-space: nowrap; }
-        .table-custom td { padding: 18px 20px; vertical-align: middle; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
-        .table-custom tbody tr { transition: background-color 0.2s ease; }
-        .table-custom tbody tr:hover { background-color: #fcfcfc; }
+        .kpi-icon {
+            width: 46px;
+            height: 46px;
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+        }
 
-        .user-avatar { width: 45px; height: 45px; object-fit: cover; border-radius: 14px; border: 2px solid #fff; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08); }
-        .parties-connector { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #cbd5e1; }
-        .parties-connector i { font-size: 1rem; color: var(--primary-color); opacity: 0.7; margin-bottom: 4px; }
-        .parties-connector .line { width: 40px; height: 2px; background: repeating-linear-gradient(to right, #cbd5e1 0, #cbd5e1 4px, transparent 4px, transparent 8px); }
+        .status-live-pulse {
+            width: 8px;
+            height: 8px;
+            background: #ef4444;
+            border-radius: 50%;
+            display: inline-block;
+            animation: pulseDot 1.5s infinite;
+        }
 
-        /* Status Badges */
-        .badge-status { font-size: 0.75rem; padding: 6px 14px; border-radius: 50px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
-        .status-live-pulse { width: 8px; height: 8px; background: #ef4444; border-radius: 50%; animation: pulse-dot 1.5s infinite; }
-        .channel-badge { font-family: 'Monaco', monospace; background: #f1f5f9; color: #475569; padding: 4px 10px; border-radius: 8px; font-size: 0.75rem; font-weight: 700; border: 1px dashed #cbd5e1;}
+        @keyframes pulseDot {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
 
-        @keyframes pulse-dot { 0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); } 100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+        /* --- Filter Panel --- */
+        .filter-panel {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 18px 20px;
+            border: 1px solid var(--call-border);
+            box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+            margin-bottom: 20px;
+        }
 
-        /* Action Buttons */
-        .btn-action-group { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-        .action-btn { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: var(--text-muted); transition: all 0.2s; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02); text-decoration: none; }
-        .action-btn:hover { background: var(--bg-light); color: var(--text-main); border-color: #cbd5e1; transform: translateY(-2px); }
-        .action-btn.delete:hover { background: #fef2f2; color: #ef4444; border-color: #fee2e2; }
-        .action-btn.copy:hover { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
-        .action-btn.record-play { background: #eff6ff; color: #3b82f6; border-color: #bfdbfe; }
-        .action-btn.record-play:hover { background: #3b82f6; color: #ffffff; border-color: #2563eb; }
+        .status-pills-wrap {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 6px;
+            scrollbar-width: none;
+        }
 
-        .modal-content-pro { border-radius: 24px; border: none; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .status-pills-wrap::-webkit-scrollbar { display: none; }
+
+        .status-pill-btn {
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-weight: 700;
+            font-size: 0.82rem;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .status-pill-btn:hover:not(.active) {
+            border-color: var(--call-primary);
+            color: var(--call-primary);
+            background: var(--call-soft);
+        }
+
+        .status-pill-btn.active {
+            background: linear-gradient(135deg, var(--call-dark), var(--call-primary));
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 4px 10px rgba(13, 148, 136, 0.22);
+        }
+
+        .status-pill-count {
+            background: rgba(15, 23, 42, 0.08);
+            color: inherit;
+            border-radius: 999px;
+            padding: 1px 7px;
+            font-size: 0.72rem;
+            font-weight: 800;
+        }
+
+        .status-pill-btn.active .status-pill-count {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        .filter-input {
+            border-radius: 11px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            font-size: 0.84rem;
+            font-weight: 600;
+            padding: 8px 12px;
+        }
+
+        .filter-input:focus {
+            background: #ffffff;
+            border-color: var(--call-primary);
+            box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+        }
+
+        /* --- Desktop Table --- */
+        .table-card {
+            border-radius: 18px;
+            overflow: hidden;
+            border: 1px solid var(--call-border);
+            box-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.05);
+            background: #ffffff;
+        }
+
+        .calls-table {
+            width: 100%;
+            margin-bottom: 0;
+        }
+
+        .calls-table th {
+            padding: 15px 16px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .calls-table td {
+            padding: 15px 16px;
+            vertical-align: middle;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .calls-table tbody tr:hover td {
+            background-color: #f8fafc;
+        }
+
+        .channel-code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            background: #f1f5f9;
+            color: #334155;
+            padding: 3px 8px;
+            border-radius: 7px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            border: 1px dashed #cbd5e1;
+            max-width: 185px;
+            display: inline-block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
+        /* --- Real Photo Avatar + Graceful Initials Fallback --- */
+        .party-avatar-box {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+            flex-shrink: 0;
+            border: 2px solid #ffffff;
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .party-avatar-box.student-theme {
+            background: linear-gradient(135deg, #e0e7ff, #c7d2fe);
+            color: #3730a3;
+        }
+
+        .party-avatar-box.teacher-theme {
+            background: linear-gradient(135deg, #ccfbf1, #99f6e4);
+            color: #115e59;
+        }
+
+        .party-avatar-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .party-avatar-initials {
+            font-weight: 800;
+            font-size: 1rem;
+            line-height: 1;
+        }
+
+        .party-connector {
+            color: var(--call-primary);
+            opacity: 0.7;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        /* --- Action Buttons --- */
+        .btn-play-rec {
+            background: linear-gradient(135deg, #1a4d2e, #0d9488);
+            color: #ffffff;
+            border: none;
+            border-radius: 999px;
+            padding: 6px 13px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .btn-play-rec:hover {
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 12px rgba(13, 148, 136, 0.25);
+        }
+
+        .icon-action-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.18s ease;
+            cursor: pointer;
+        }
+
+        .icon-action-btn:hover {
+            background: var(--call-soft);
+            border-color: var(--call-primary);
+            color: var(--call-primary);
+            transform: translateY(-1px);
+        }
+
+        /* --- Mobile Call Cards --- */
+        .mobile-call-card {
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid var(--call-border);
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+
+        /* --- Modals (Recording Player + Details) --- */
+        .exec-modal-header {
+            background: linear-gradient(135deg, #1a4d2e 0%, #0d9488 75%, #14b8a6 100%);
+            color: #ffffff;
+            padding: 20px 24px;
+            border-radius: 20px 20px 0 0;
+            position: relative;
+        }
+
+        .player-stage {
+            background: #0f172a;
+            border-radius: 14px;
+            overflow: hidden;
+            min-height: 220px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .player-stage video {
+            width: 100%;
+            max-height: 440px;
+            background: #000000;
+            display: block;
+        }
+
+        .audio-player-card {
+            width: 100%;
+            padding: 36px 24px;
+            text-align: center;
+            color: #ffffff;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        }
+
+        .detail-party-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            height: 100%;
+        }
 
         @media (max-width: 768px) {
-            .filters-wrapper { flex-direction: column; align-items: stretch; gap: 10px; }
-            .filter-btn-group { overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; padding-bottom: 8px; }
-            .filters-wrapper>div.d-flex { flex-direction: column-reverse; align-items: stretch !important; max-width: 100% !important; }
-            .search-box-custom { max-width: 100%; width: 100%; }
-            .results-count { align-self: flex-start; }
+            .fixed-alert-container { right: 10px; left: 10px; top: 10px; width: auto; max-width: none; }
         }
     </style>
 @endsection
 
 @section('title')
-    <div class="d-flex justify-content-between align-items-center w-100">
-        <div>
-            <h5 class="m-0 fw-bold fs-5">سجل المكالمات (1-on-1)</h5>
-        </div>
-    </div>
+    <h5 class="m-0 fw-bold fs-5 text-dark">سجل المكالمات الفردية (1-on-1)</h5>
 @endsection
 
 @section('content')
+    @php
+        $currentStatus = request('status', 'all');
+        $currentRecording = request('recording', 'all');
+        $currentRegion = request('region', 'all');
+        $hasActiveFilters = ($currentStatus !== 'all')
+            || ($currentRecording !== 'all')
+            || ($currentRegion !== 'all')
+            || request()->filled('from_date')
+            || request()->filled('to_date')
+            || request()->filled('search')
+            || ((int) request('per_page', 15) !== 15);
 
-    {{-- التنبيهات --}}
-    <div class="fixed-alert-container">
+        $totalHours = round($stats['total_duration_minutes'] / 60, 1);
+
+        $statusTabs = [
+            ['key' => 'all', 'label' => 'الكل', 'count' => $stats['total_calls'], 'pulse' => false],
+            ['key' => 'ongoing', 'label' => 'جارية الآن', 'count' => $stats['status_counts']['ongoing'], 'pulse' => true],
+            ['key' => 'initiated', 'label' => 'بانتظار الدخول', 'count' => $stats['status_counts']['initiated'], 'pulse' => false],
+            ['key' => 'ended', 'label' => 'منتهية', 'count' => $stats['status_counts']['ended'], 'pulse' => false],
+            ['key' => 'cancelled', 'label' => 'ملغاة', 'count' => $stats['status_counts']['cancelled'], 'pulse' => false],
+            ['key' => 'rejected', 'label' => 'مرفوضة', 'count' => $stats['status_counts']['rejected'], 'pulse' => false],
+            ['key' => 'missed', 'label' => 'فائتة', 'count' => $stats['status_counts']['missed'], 'pulse' => false],
+        ];
+    @endphp
+
+    {{-- Toast Container --}}
+    <div class="fixed-alert-container" id="toastContainer">
         @if (session('success'))
-            <div class="custom-toast success shadow-lg">
+            <div class="custom-toast success shadow-lg" role="alert">
                 <div class="toast-content">
-                    <i class="fa-solid fa-circle-check text-success fs-3"></i>
-                    <div>
+                    <i class="fa-solid fa-circle-check text-success fs-4"></i>
+                    <div class="flex-grow-1">
                         <span class="toast-title">تم بنجاح</span>
                         <p class="toast-message">{{ session('success') }}</p>
                     </div>
-                    <button type="button" class="btn-close ms-auto" onclick="this.closest('.custom-toast').remove()"></button>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
                 </div>
             </div>
         @endif
 
         @if ($errors->any())
-            <div class="custom-toast error shadow-lg">
+            <div class="custom-toast error shadow-lg" role="alert">
                 <div class="toast-content">
-                    <i class="fa-solid fa-circle-exclamation text-danger fs-3"></i>
-                    <div>
-                        <span class="toast-title">يوجد خطأ بالبيانات</span>
-                        @foreach ($errors->all() as $error)
-                            <p class="toast-message">- {{ $error }}</p>
-                        @endforeach
+                    <i class="fa-solid fa-circle-exclamation text-danger fs-4"></i>
+                    <div class="flex-grow-1">
+                        <span class="toast-title">تنبيه</span>
+                        <p class="toast-message">{{ $errors->first() }}</p>
                     </div>
-                    <button type="button" class="btn-close ms-auto" onclick="this.closest('.custom-toast').remove()"></button>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
                 </div>
             </div>
         @endif
     </div>
 
-    <div class="container-fluid py-4">
+    <div class="container-fluid p-3 p-md-4">
+
+        {{-- Page Header --}}
         <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-3">
             <div>
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb mb-1">
-                        <li class="breadcrumb-item small"><a href="#">الرئيسية</a></li>
-                        <li class="breadcrumb-item small active text-primary fw-bold">الجلسات والمكالمات</li>
+                        <li class="breadcrumb-item small">
+                            @if (Route::has('admin.dashboard'))
+                                <a href="{{ route('admin.dashboard') }}" class="text-decoration-none text-muted">الرئيسية</a>
+                            @else
+                                <span class="text-muted">الرئيسية</span>
+                            @endif
+                        </li>
+                        <li class="breadcrumb-item small active text-success fw-bold">المكالمات الفردية</li>
                     </ol>
                 </nav>
-                <h3 class="fw-800 text-dark m-0">سجل المكالمات الفردية <i class="fa-solid fa-headset ms-2 text-muted fs-5"></i></h3>
-                <p class="text-muted small mt-1 mb-0">مراقبة وإدارة المكالمات المباشرة بين الطلاب والمعلمين، واستعراض التسجيلات السحابية.</p>
+                <h4 class="fw-bold text-dark m-0">
+                    سجل المكالمات الفردية والتسجيلات السحابية
+                </h4>
+                <p class="text-muted small mt-1 mb-0">
+                    متابعة المكالمات المباشرة، أرباح المعلمين، والتسجيلات السحابية بدقة عالية وترقيم احترافي.
+                </p>
             </div>
         </div>
 
-        {{-- الفلاتر والبحث --}}
-        <div class="filters-wrapper">
-            <div class="filter-btn-group">
-                <button type="button" class="btn-filter active" data-filter="all">الكل</button>
-                <button type="button" class="btn-filter" data-filter="ongoing">مكالمات جارية <span class="status-live-pulse d-inline-block ms-1" style="width:6px;height:6px;"></span></button>
-                <button type="button" class="btn-filter" data-filter="initiated">مجدولة / بانتظار البدء</button>
-                <button type="button" class="btn-filter" data-filter="ended">مكالمات منتهية</button>
+        {{-- 1. Executive 6-Card KPI Row --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">إجمالي المكالمات</small>
+                        <span class="kpi-icon" style="background: #f0fdfa; color: #0d9488; width: 38px; height: 38px; font-size: 1rem;">
+                            <i class="fa-solid fa-phone"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['total_calls']) }}</h4>
+                </div>
             </div>
 
-            <div class="d-flex align-items-center gap-3 w-100 w-md-auto" style="flex: 1; max-width: 500px; justify-content: flex-end;">
-                <span class="results-count" id="tableCount">{{ $sessions->count() }} مكالمة</span>
-                <div class="search-box-custom">
-                    <input type="text" id="searchInput" placeholder="ابحث باسم الطالب، المعلم، أو المعرف...">
-                    <i class="fa-solid fa-search"></i>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2 {{ $stats['live_calls'] > 0 ? 'border-danger border-opacity-25' : '' }}">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">جارية الآن</small>
+                        <span class="kpi-icon" style="background: #fef2f2; color: #dc2626; width: 38px; height: 38px; font-size: 1rem;">
+                            <i class="fa-solid fa-phone-volume"></i>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <h4 class="m-0 fw-bold text-danger">{{ number_format($stats['live_calls']) }}</h4>
+                        @if ($stats['live_calls'] > 0)
+                            <span class="status-live-pulse"></span>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">المكالمات المنتهية</small>
+                        <span class="kpi-icon" style="background: #f0fdf4; color: #16a34a; width: 38px; height: 38px; font-size: 1rem;">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['ended_calls']) }}</h4>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">إجمالي الدقائق</small>
+                        <span class="kpi-icon" style="background: #eff6ff; color: #2563eb; width: 38px; height: 38px; font-size: 1rem;">
+                            <i class="fa-regular fa-clock"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['total_duration_minutes']) }} <small class="fs-6 text-muted">د</small></h4>
+                        <small class="text-muted" style="font-size: 0.72rem;">≈ {{ $totalHours }} ساعة</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">التسجيلات السحابية</small>
+                        <span class="kpi-icon" style="background: #faf5ff; color: #7c3aed; width: 38px; height: 38px; font-size: 1rem;">
+                            <i class="fa-solid fa-clapperboard"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['recorded_calls']) }}</h4>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">أرباح المعلمين (فوري)</small>
+                        <span class="kpi-icon" style="background: #fef3c7; color: #d97706; width: 38px; height: 38px; font-size: 1rem;">
+                            <i class="fa-solid fa-sack-dollar"></i>
+                        </span>
+                    </div>
+                    <h5 class="m-0 fw-bold text-success">{{ number_format($stats['total_teacher_earnings'], 2) }} <small class="fs-6 text-muted">ج.م</small></h5>
                 </div>
             </div>
         </div>
 
-        {{-- الجدول الاحترافي --}}
-        <div class="table-card shadow-sm mb-5">
-            <div class="table-responsive custom-scrollbar">
-                <table class="table table-custom align-middle mb-0 text-center" style="min-width: 1050px;">
-                    <thead>
-                        <tr>
-                            <th class="text-center"># المعرف و القناة</th>
-                            <th class="text-center">أطراف المكالمة (طالب ⬅️ معلم)</th>
-                            <th class="text-center">توقيت ومدة المكالمة</th>
-                            <th class="text-center">حالة المكالمة</th>
-                            <th class="text-center">الإجراءات</th>
-                        </tr>
-                    </thead>
-                    <tbody id="sessionsTableBody">
-                        @forelse($sessions as $session)
-                            @php
-                                $studentName = optional($session->student)->name ?? 'طالب محذوف';
-                                $teacherName = optional(optional($session->teacher)->user)->name ?? 'معلم محذوف';
-                                $searchString = strtolower($studentName . ' ' . $teacherName . ' ' . $session->channel_name);
+        {{-- 2. Server-Side Filter & Search Form --}}
+        <form action="{{ route('calls.index') }}" method="GET" id="callsFilterForm" class="filter-panel">
+            <input type="hidden" name="status" id="statusFilterInput" value="{{ $currentStatus }}">
 
-                                $startAt = $session->started_at ? \Carbon\Carbon::parse($session->started_at) : null;
-                                $endAt = $session->ended_at ? \Carbon\Carbon::parse($session->ended_at) : null;
-                                $duration = $session->duration_minutes ?? 0;
-                            @endphp
+            {{-- Status Pills with Live Accurate Counts --}}
+            <div class="status-pills-wrap mb-3">
+                @foreach ($statusTabs as $tab)
+                    <button type="button"
+                        class="status-pill-btn js-status-pill {{ $currentStatus === $tab['key'] ? 'active' : '' }}"
+                        data-status="{{ $tab['key'] }}">
+                        @if ($tab['pulse'] && $tab['count'] > 0)
+                            <span class="status-live-pulse"></span>
+                        @endif
+                        <span>{{ $tab['label'] }}</span>
+                        <span class="status-pill-count">{{ number_format($tab['count']) }}</span>
+                    </button>
+                @endforeach
+            </div>
 
-                            <tr class="session-row" data-status="{{ $session->status }}" data-search="{{ $searchString }}">
+            {{-- Filter Inputs Row --}}
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label class="form-label small fw-bold text-muted mb-1" for="searchInput">بحث سريع</label>
+                    <input type="text" name="search" id="searchInput" class="form-control filter-input"
+                        placeholder="طالب، معلم، قناة، أو #معرف..." value="{{ request('search') }}">
+                </div>
 
-                                {{-- معرف المكالمة والقناة --}}
-                                <td class="text-center">
-                                    <div class="fw-bold text-dark mb-2">ID: #{{ $session->id }}</div>
-                                    <span class="channel-badge" title="اسم القناة في أجورا">
-                                        <i class="fa-solid fa-satellite-dish text-primary me-1"></i>{{ $session->channel_name }}
-                                    </span>
-                                </td>
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1" for="recordingFilter">التسجيل السحابي</label>
+                    <select name="recording" id="recordingFilter" class="form-select filter-input js-auto-submit">
+                        <option value="all" {{ $currentRecording === 'all' ? 'selected' : '' }}>الكل</option>
+                        <option value="has_recording" {{ $currentRecording === 'has_recording' ? 'selected' : '' }}>مع تسجيل فقط</option>
+                        <option value="no_recording" {{ $currentRecording === 'no_recording' ? 'selected' : '' }}>بدون تسجيل</option>
+                    </select>
+                </div>
 
-                                {{-- أطراف المكالمة (تصميم مخصص للمكالمات) --}}
-                                <td class="text-center">
-                                    <div class="d-flex align-items-center justify-content-center gap-3">
-                                        <div class="text-center" style="width: 90px;">
-                                            <img src="https://ui-avatars.com/api/?name={{ urlencode($studentName) }}&background=e0e7ff&color=4338ca&bold=true" class="user-avatar mx-auto mb-2">
-                                            <h6 class="m-0 fw-bold text-dark text-truncate" style="font-size: 0.85rem;" title="{{ $studentName }}">{{ $studentName }}</h6>
-                                            <small class="text-muted" style="font-size: 0.75rem;">طالب</small>
-                                        </div>
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1" for="regionFilter">المنطقة / التسعير</label>
+                    <select name="region" id="regionFilter" class="form-select filter-input js-auto-submit">
+                        <option value="all" {{ $currentRegion === 'all' ? 'selected' : '' }}>كل المناطق</option>
+                        <option value="egypt" {{ $currentRegion === 'egypt' ? 'selected' : '' }}>مصري</option>
+                        <option value="arab" {{ $currentRegion === 'arab' ? 'selected' : '' }}>عربي</option>
+                        <option value="foreign" {{ $currentRegion === 'foreign' ? 'selected' : '' }}>غير عربي</option>
+                    </select>
+                </div>
 
-                                        <div class="parties-connector">
-                                            <i class="fa-solid fa-video"></i>
-                                            <div class="line"></div>
-                                        </div>
+                <div class="col-6 col-md-4 col-xl-1.5" style="flex: 1 0 130px;">
+                    <label class="form-label small fw-bold text-muted mb-1" for="fromDate">من تاريخ</label>
+                    <input type="date" name="from_date" id="fromDate" class="form-control filter-input" value="{{ request('from_date') }}">
+                </div>
 
-                                        <div class="text-center" style="width: 90px;">
-                                            <img src="https://ui-avatars.com/api/?name={{ urlencode($teacherName) }}&background=0d9488&color=fff&bold=true" class="user-avatar mx-auto mb-2">
-                                            <h6 class="m-0 fw-bold text-dark text-truncate" style="font-size: 0.85rem;" title="{{ $teacherName }}">{{ $teacherName }}</h6>
-                                            <small class="text-muted" style="font-size: 0.75rem;">معلم</small>
-                                        </div>
-                                    </div>
-                                </td>
+                <div class="col-6 col-md-4 col-xl-1.5" style="flex: 1 0 130px;">
+                    <label class="form-label small fw-bold text-muted mb-1" for="toDate">إلى تاريخ</label>
+                    <input type="date" name="to_date" id="toDate" class="form-control filter-input" value="{{ request('to_date') }}">
+                </div>
 
-                                {{-- التوقيت والمدة --}}
-                                <td class="text-center">
-                                    @if ($startAt)
-                                        <div class="d-flex flex-column align-items-center">
-                                            <span class="badge bg-light border text-dark mb-2 px-3 py-1 shadow-sm">
-                                                <i class="fa-regular fa-calendar text-primary me-1"></i> {{ $startAt->translatedFormat('d M Y') }}
-                                            </span>
+                <div class="col-6 col-md-4 col-xl-1" style="min-width: 96px;">
+                    <label class="form-label small fw-bold text-muted mb-1" for="perPageFilter">لكل صفحة</label>
+                    <select name="per_page" id="perPageFilter" class="form-select filter-input js-auto-submit">
+                        @foreach ($allowedPerPage as $size)
+                            <option value="{{ $size }}" {{ $perPage === $size ? 'selected' : '' }}>{{ $size }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                                            <div class="fw-bold text-muted small">
-                                                {{ $startAt->format('h:i A') }}
-                                                @if ($endAt)
-                                                    <i class="fa-solid fa-arrow-left-long mx-2" style="font-size: 0.7rem;"></i> {{ $endAt->format('h:i A') }}
-                                                @endif
+                <div class="col-6 col-md-12 col-xl-auto d-flex gap-2">
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                        <i class="fa-solid fa-filter me-1"></i> تطبيق
+                    </button>
+                    @if ($hasActiveFilters)
+                        <a href="{{ route('calls.index') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-bold">
+                            <i class="fa-solid fa-rotate-left me-1"></i> إعادة ضبط
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </form>
+
+        {{-- 3. Desktop Table + Mobile Cards + Professional Pagination --}}
+        <div class="table-card mb-5">
+            @if ($sessions->isEmpty())
+                <div class="text-center py-5 px-3 text-muted">
+                    <i class="fa-solid fa-headset fs-1 opacity-25 mb-3 d-block"></i>
+                    <h6 class="fw-bold text-dark">لا توجد مكالمات تطابق الفلاتر الحالية</h6>
+                    <p class="small mb-3">جرّب تغيير حالة المكالمة أو إزالة قيود البحث.</p>
+                    @if ($hasActiveFilters)
+                        <a href="{{ route('calls.index') }}" class="btn btn-outline-success btn-sm rounded-pill px-4 fw-bold">
+                            عرض جميع المكالمات
+                        </a>
+                    @endif
+                </div>
+            @else
+                {{-- Desktop View (d-none d-lg-block) --}}
+                <div class="d-none d-lg-block table-responsive">
+                    <table class="table calls-table align-middle">
+                        <thead>
+                            <tr>
+                                <th class="text-start">المعرف والقناة</th>
+                                <th class="text-start">أطراف المكالمة (طالب ↔ معلم)</th>
+                                <th class="text-center">التوقيت والمدة</th>
+                                <th class="text-center">المنطقة والأرباح</th>
+                                <th class="text-center">الحالة</th>
+                                <th class="text-end">التسجيل والإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($sessions as $session)
+                                @php $item = $session->display; @endphp
+                                <tr>
+                                    {{-- ID & Channel --}}
+                                    <td class="text-start">
+                                        <div class="fw-bold text-dark mb-1">#{{ $item->id }}</div>
+                                        <span class="channel-code" title="{{ $item->channel_name }}">
+                                            {{ $item->channel_name }}
+                                        </span>
+                                    </td>
+
+                                    {{-- Real Photos: Student <-> Teacher --}}
+                                    <td class="text-start">
+                                        <div class="d-flex align-items-center gap-2">
+                                            {{-- Student --}}
+                                            <div class="d-flex align-items-center gap-2" style="min-width: 155px; max-width: 190px;">
+                                                <div class="party-avatar-box student-theme">
+                                                    @if ($item->student_photo)
+                                                        <img src="{{ $item->student_photo }}" alt="{{ $item->student_name }}" class="js-avatar-img">
+                                                        <span class="party-avatar-initials d-none">{{ $item->student_initials }}</span>
+                                                    @else
+                                                        <span class="party-avatar-initials">{{ $item->student_initials }}</span>
+                                                    @endif
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold text-dark small text-truncate" title="{{ $item->student_name }}">{{ $item->student_name }}</div>
+                                                    <div class="text-muted" style="font-size: 0.7rem;">طالب</div>
+                                                </div>
                                             </div>
 
-                                            @if ($duration > 0)
-                                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 mt-2 rounded-pill px-3">
-                                                    <i class="fa-solid fa-stopwatch me-1"></i> المدة: {{ $duration }} دقيقة
+                                            <span class="party-connector"><i class="fa-solid fa-arrows-left-right"></i></span>
+
+                                            {{-- Teacher --}}
+                                            <div class="d-flex align-items-center gap-2" style="min-width: 155px; max-width: 190px;">
+                                                <div class="party-avatar-box teacher-theme">
+                                                    @if ($item->teacher_photo)
+                                                        <img src="{{ $item->teacher_photo }}" alt="{{ $item->teacher_name }}" class="js-avatar-img">
+                                                        <span class="party-avatar-initials d-none">{{ $item->teacher_initials }}</span>
+                                                    @else
+                                                        <span class="party-avatar-initials">{{ $item->teacher_initials }}</span>
+                                                    @endif
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold text-dark small text-truncate" title="{{ $item->teacher_name }}">{{ $item->teacher_name }}</div>
+                                                    <div class="text-muted" style="font-size: 0.7rem;">معلم</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    {{-- Timing & Duration --}}
+                                    <td class="text-center">
+                                        <div class="fw-bold text-dark small">{{ $item->date_label }}</div>
+                                        @if ($item->started_time_label)
+                                            <div class="text-muted" style="font-size: 0.75rem;">
+                                                {{ $item->started_time_label }}
+                                                @if ($item->ended_time_label)
+                                                    ← {{ $item->ended_time_label }}
+                                                @endif
+                                            </div>
+                                        @else
+                                            <div class="text-muted" style="font-size: 0.73rem;">لم تبدأ بعد</div>
+                                        @endif
+                                        @if ($item->duration_minutes > 0)
+                                            <span class="badge bg-success-subtle text-success rounded-pill mt-1 px-2">
+                                                <i class="fa-solid fa-stopwatch me-1"></i>{{ $item->duration_minutes }} د
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    {{-- Region & Earnings --}}
+                                    <td class="text-center">
+                                        <span class="badge bg-light text-dark border rounded-pill px-2 py-1 mb-1">
+                                            {{ $item->region_label }}
+                                        </span>
+                                        <div class="fw-bold small {{ $item->teacher_earnings > 0 ? 'text-success' : 'text-muted' }}">
+                                            {{ number_format($item->teacher_earnings, 2) }} ج.م
+                                        </div>
+                                    </td>
+
+                                    {{-- Status --}}
+                                    <td class="text-center">
+                                        <span class="badge {{ $item->status_badge_class }} border rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-1">
+                                            @if ($item->status === 'ongoing')
+                                                <span class="status-live-pulse"></span>
+                                            @endif
+                                            <span>{{ $item->status_label }}</span>
+                                        </span>
+                                    </td>
+
+                                    {{-- Recording & Actions --}}
+                                    <td class="text-end">
+                                        <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                                            @if ($item->recording_url)
+                                                <button type="button" class="btn-play-rec js-open-recording"
+                                                    data-session-id="{{ $item->id }}">
+                                                    <i class="fa-solid fa-play"></i> تشغيل التسجيل
+                                                </button>
+                                            @else
+                                                <span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 0.72rem;">
+                                                    لا يوجد تسجيل
                                                 </span>
                                             @endif
+
+                                            <button type="button" class="icon-action-btn js-open-details"
+                                                data-session-id="{{ $item->id }}" title="عرض التفاصيل">
+                                                <i class="fa-solid fa-eye"></i>
+                                            </button>
+
+                                            <button type="button" class="icon-action-btn js-copy-channel"
+                                                data-channel="{{ $item->channel_name }}" title="نسخ معرف القناة">
+                                                <i class="fa-regular fa-copy"></i>
+                                            </button>
                                         </div>
-                                    @else
-                                        <span class="text-muted small"><i class="fa-regular fa-clock me-1"></i> لم تبدأ بعد</span>
-                                    @endif
-                                </td>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
 
-                                {{-- الحالة --}}
-                                <td class="text-center">
-                                    @if ($session->status == 'ongoing')
-                                        <span class="badge bg-danger-subtle text-danger badge-status border border-danger border-opacity-25"><span class="status-live-pulse"></span> مكالمة جارية</span>
-                                    @elseif($session->status == 'initiated')
-                                        <span class="badge bg-primary-subtle text-primary badge-status border border-primary border-opacity-25"><i class="fa-regular fa-hourglass-half me-1"></i> بانتظار الدخول</span>
-                                    @elseif($session->status == 'cancelled')
-                                        <span class="badge bg-warning-subtle text-warning-emphasis badge-status border border-warning border-opacity-25"><i class="fa-solid fa-ban me-1"></i> ملغاة</span>
-                                    @elseif($session->status == 'rejected')
-                                        <span class="badge bg-danger-subtle text-danger badge-status border border-danger border-opacity-25"><i class="fa-solid fa-phone-slash me-1"></i> مرفوضة</span>
-                                    @elseif($session->status == 'missed')
-                                        <span class="badge bg-secondary-subtle text-secondary badge-status border border-secondary border-opacity-25"><i class="fa-regular fa-clock me-1"></i> فائتة (لم يرد)</span>
-                                    @else
-                                        <span class="badge bg-secondary-subtle text-secondary badge-status border border-secondary border-opacity-25"><i class="fa-solid fa-phone-slash me-1"></i> انتهت</span>
-                                    @endif
-                                </td>
+                {{-- Mobile Responsive Stacked Cards (d-block d-lg-none) --}}
+                <div class="d-block d-lg-none p-3 bg-light bg-opacity-50">
+                    @foreach ($sessions as $session)
+                        @php $item = $session->display; @endphp
+                        <div class="mobile-call-card">
+                            <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+                                <div>
+                                    <span class="fw-bold text-dark">#{{ $item->id }}</span>
+                                    <span class="text-muted small ms-2">{{ $item->date_label }}</span>
+                                </div>
+                                <span class="badge {{ $item->status_badge_class }} border rounded-pill px-3 py-1 fw-bold">
+                                    {{ $item->status_label }}
+                                </span>
+                            </div>
 
-                                {{-- الإجراءات --}}
-                                <td class="text-center">
-                                    <div class="btn-action-group">
-                                        {{-- 🎥 زر التسجيل: يظهر فقط إذا كان يوجد رابط تسجيل في قاعدة البيانات --}}
-                                        @if (!empty($session->recording_url))
-                                            <a href="{{ $session->recording_url }}" target="_blank" class="action-btn record-play" title="مشاهدة التسجيل السحابي">
-                                                <i class="fa-solid fa-play"></i>
-                                            </a>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-3 p-2 rounded-3 bg-light">
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="party-avatar-box student-theme">
+                                        @if ($item->student_photo)
+                                            <img src="{{ $item->student_photo }}" alt="{{ $item->student_name }}" class="js-avatar-img">
+                                            <span class="party-avatar-initials d-none">{{ $item->student_initials }}</span>
+                                        @else
+                                            <span class="party-avatar-initials">{{ $item->student_initials }}</span>
                                         @endif
-
-                                        <button class="action-btn copy" onclick="copyLink('{{ $session->channel_name }}')" title="نسخ معرف القناة">
-                                            <i class="fa-regular fa-copy"></i>
-                                        </button>
-{{-- 
-                                        <button class="action-btn delete" data-bs-toggle="modal" data-bs-target="#deleteSessionModal_{{ $session->id }}" title="حذف السجل">
-                                            <i class="fa-solid fa-trash-can"></i>
-                                        </button> --}}
                                     </div>
-                                </td>
-                            </tr>
-
-                            {{-- Modal: Delete Session --}}
-                            {{-- <div class="modal fade" id="deleteSessionModal_{{ $session->id }}" tabindex="-1" aria-hidden="true">
-                                <div class="modal-dialog modal-dialog-centered modal-sm">
-                                    <div class="modal-content modal-content-pro text-center">
-                                        <div class="modal-body p-4">
-                                            <i class="fa-solid fa-phone-slash text-danger mb-3 opacity-75" style="font-size: 4rem;"></i>
-                                            <h5 class="fw-bold mb-2">تأكيد الحذف</h5>
-                                            <p class="text-muted small mb-4">هل أنت متأكد من حذف سجل هذه المكالمة نهائياً؟ <br> <small>(لا يمكن التراجع عن هذا الإجراء)</small></p>
-
-                                            <form action="{{ route('admin.call_sessions.destroy', $session->id) }}" method="POST" class="m-0">
-                                                @csrf @method('DELETE')
-                                                <div class="d-flex flex-column gap-2">
-                                                    <button type="submit" class="btn btn-danger rounded-pill fw-bold py-2 shadow-sm">نعم، احذف المكالمة</button>
-                                                    <button type="button" class="btn btn-light border rounded-pill fw-bold py-2 shadow-sm" data-bs-dismiss="modal">تراجع</button>
-                                                </div>
-                                            </form>
-                                        </div>
+                                    <div class="min-w-0">
+                                        <div class="fw-bold text-dark small text-truncate">{{ $item->student_name }}</div>
+                                        <small class="text-muted" style="font-size: 0.68rem;">طالب</small>
                                     </div>
                                 </div>
-                            </div> --}}
-                        @empty
-                            <tr id="emptyStateRow">
-                                <td colspan="5" class="text-center py-5">
-                                    <img src="https://cdn-icons-png.flaticon.com/512/3247/3247310.png" width="90" class="mb-3 opacity-25" alt="No Calls">
-                                    <h5 class="text-muted fw-bold m-0">لا توجد مكالمات مسجلة حالياً</h5>
-                                </td>
-                            </tr>
-                        @endforelse
 
-                        {{-- صف فارغ لنتائج البحث --}}
-                        <tr id="noResultsRow" style="display: none;">
-                            <td colspan="5" class="text-center py-5">
-                                <i class="fa-solid fa-search fs-1 text-muted opacity-25 mb-3"></i>
-                                <h6 class="text-muted fw-bold m-0">لا توجد نتائج مطابقة للبحث أو الفلتر</h6>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                                <span class="party-connector"><i class="fa-solid fa-arrows-left-right"></i></span>
+
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="party-avatar-box teacher-theme">
+                                        @if ($item->teacher_photo)
+                                            <img src="{{ $item->teacher_photo }}" alt="{{ $item->teacher_name }}" class="js-avatar-img">
+                                            <span class="party-avatar-initials d-none">{{ $item->teacher_initials }}</span>
+                                        @else
+                                            <span class="party-avatar-initials">{{ $item->teacher_initials }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="fw-bold text-dark small text-truncate">{{ $item->teacher_name }}</div>
+                                        <small class="text-muted" style="font-size: 0.68rem;">معلم</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <span class="badge bg-light text-dark border rounded-pill">{{ $item->region_label }}</span>
+                                <span class="badge bg-success-subtle text-success rounded-pill">{{ number_format($item->teacher_earnings, 2) }} ج.م</span>
+                                <span class="badge bg-info-subtle text-primary rounded-pill">{{ $item->duration_minutes }} دقيقة</span>
+                                @if ($item->started_time_label)
+                                    <span class="badge bg-light text-muted border rounded-pill">{{ $item->started_time_label }}</span>
+                                @endif
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2">
+                                @if ($item->recording_url)
+                                    <button type="button" class="btn-play-rec flex-grow-1 justify-content-center js-open-recording"
+                                        data-session-id="{{ $item->id }}">
+                                        <i class="fa-solid fa-play"></i> تشغيل التسجيل
+                                    </button>
+                                @endif
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill flex-grow-1 fw-bold js-open-details"
+                                    data-session-id="{{ $item->id }}">
+                                    <i class="fa-solid fa-eye me-1"></i> التفاصيل
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold js-copy-channel"
+                                    data-channel="{{ $item->channel_name }}">
+                                    <i class="fa-regular fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                {{-- Professional Server-Side Pagination Footer --}}
+                <div class="p-3 border-top bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="small text-muted fw-bold">
+                        عرض {{ number_format($sessions->firstItem()) }} - {{ number_format($sessions->lastItem()) }}
+                        من إجمالي {{ number_format($sessions->total()) }} مكالمة
+                        <span class="badge bg-light text-dark border rounded-pill ms-2">{{ $perPage }} / صفحة</span>
+                    </div>
+                    <div class="laravel-pagination">
+                        {{ $sessions->links('pagination::bootstrap-5') }}
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+@endsection
+
+{{-- MODALS STRICTLY OUTSIDE TABLE / CONTENT --}}
+@section('modals')
+    {{-- 1. Cloud Recording Player Modal --}}
+    <div class="modal fade" id="recordingPlayerModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+                <div class="exec-modal-header">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <h5 class="fw-bold m-0 mb-1">
+                        <i class="fa-solid fa-circle-play me-2"></i> مشغّل التسجيل السحابي
+                    </h5>
+                    <div class="small text-white text-opacity-90 d-flex flex-wrap gap-3 mt-1" id="recContextMeta"></div>
+                </div>
+
+                <div class="modal-body p-4">
+                    <div class="player-stage" id="recordingPlayerStage"></div>
+
+                    <div id="recordingFallbackAlert" class="alert alert-warning small mt-3 mb-0 d-none rounded-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        قد لا يدعم متصفحك تشغيل هذا النوع من البث مباشرة. يمكنك فتح التسجيل في نافذة جديدة أو تحميله بالأسفل.
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 bg-light px-4 py-3 d-flex justify-content-between flex-wrap gap-2">
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="#" id="recOpenExternalBtn" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold">
+                            <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> فتح في نافذة جديدة
+                        </a>
+                        <a href="#" id="recDownloadBtn" download
+                            class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">
+                            <i class="fa-solid fa-download me-1"></i> تحميل التسجيل
+                        </a>
+                    </div>
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إغلاق</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- 2. Call Details 360° Modal --}}
+    <div class="modal fade" id="callDetailsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+                <div class="exec-modal-header">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <h5 class="fw-bold m-0" id="detModalTitle">تفاصيل المكالمة</h5>
+                        <span class="badge bg-white text-dark rounded-pill px-3 py-1 fw-bold" id="detStatusBadge"></span>
+                    </div>
+                    <div class="small text-white text-opacity-75 mt-1" id="detCreatedAt"></div>
+                </div>
+
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-md-6">
+                            <div class="detail-party-card" id="detStudentCard"></div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="detail-party-card" id="detTeacherCard"></div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 bg-light rounded-3 border text-center">
+                                <small class="text-muted d-block fw-bold mb-1">المدة</small>
+                                <span class="fw-bold text-dark" id="detDuration">0 دقيقة</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 bg-light rounded-3 border text-center">
+                                <small class="text-muted d-block fw-bold mb-1">المنطقة</small>
+                                <span class="fw-bold text-dark" id="detRegion">—</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 bg-light rounded-3 border text-center">
+                                <small class="text-muted d-block fw-bold mb-1">أرباح المعلم</small>
+                                <span class="fw-bold text-success" id="detEarnings">0.00 ج.م</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 bg-light rounded-3 border text-center">
+                                <small class="text-muted d-block fw-bold mb-1">وقت البدء</small>
+                                <span class="fw-bold text-dark small" id="detStartedAt">—</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <small class="text-muted fw-bold d-block">اسم قناة Agora</small>
+                            <code class="fw-bold text-dark" id="detChannelName"></code>
+                        </div>
+                        <button type="button" id="detCopyChannelBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold">
+                            <i class="fa-regular fa-copy me-1"></i> نسخ القناة
+                        </button>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 bg-white px-4 py-3 d-flex justify-content-between">
+                    <button type="button" id="detPlayRecordingBtn" class="btn-play-rec d-none">
+                        <i class="fa-solid fa-play"></i> تشغيل التسجيل السحابي
+                    </button>
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold ms-auto" data-bs-dismiss="modal">إغلاق</button>
+                </div>
             </div>
         </div>
     </div>
 @endsection
 
 @section('scripts')
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
     <script>
-        $(document).ready(function() {
-            setTimeout(function() {
-                $('.custom-toast').fadeOut('slow');
-            }, 5000);
+        (function () {
+            const SESSIONS_MAP = @js($sessionsPayload ?? []);
+            const HLS_CDN_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js';
 
-            let currentFilter = 'all';
+            let activeHlsInstance = null;
+            let activeMediaEl = null;
+            let activeDetailsSessionId = null;
 
-            function filterTable() {
-                let searchTerm = String($('#searchInput').val() || '').toLowerCase();
-                let visibleCount = 0;
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
 
-                $('.session-row').each(function() {
-                    let rowStatus = String($(this).attr('data-status') || '').toLowerCase();
-                    let rowText = String($(this).attr('data-search') || '').toLowerCase();
+            function getSession(id) {
+                return SESSIONS_MAP[String(id)] || SESSIONS_MAP[Number(id)] || null;
+            }
 
-                    let matchesFilter = (currentFilter === 'all' || rowStatus === currentFilter);
-                    let matchesSearch = rowText.includes(searchTerm);
+            function showToast(title, message, isError = false) {
+                const container = document.getElementById('toastContainer');
+                if (!container) return;
 
-                    if (matchesFilter && matchesSearch) {
-                        $(this).show();
-                        visibleCount++;
-                    } else {
-                        $(this).hide();
-                    }
-                });
+                const el = document.createElement('div');
+                el.className = `custom-toast ${isError ? 'error' : 'success'} shadow-lg`;
+                el.innerHTML = `
+                    <div class="toast-content">
+                        <i class="fa-solid ${isError ? 'fa-circle-exclamation text-danger' : 'fa-circle-check text-success'} fs-4"></i>
+                        <div class="flex-grow-1">
+                            <span class="toast-title">${escapeHtml(title)}</span>
+                            <p class="toast-message">${escapeHtml(message)}</p>
+                        </div>
+                    </div>`;
+                container.appendChild(el);
+                setTimeout(() => {
+                    el.style.animation = 'slideOutRight 0.4s ease forwards';
+                    setTimeout(() => el.remove(), 400);
+                }, 3200);
+            }
 
-                $('#tableCount').text(visibleCount + ' مكالمة');
-
-                if (visibleCount === 0 && $('.session-row').length > 0) {
-                    $('#noResultsRow').show();
+            function copyChannel(channelName) {
+                if (!channelName) return;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(channelName)
+                        .then(() => showToast('تم النسخ', `تم نسخ معرف القناة: ${channelName}`))
+                        .catch(() => showToast('تعذر النسخ', 'يرجى نسخ القناة يدوياً.', true));
                 } else {
-                    $('#noResultsRow').hide();
+                    const temp = document.createElement('textarea');
+                    temp.value = channelName;
+                    document.body.appendChild(temp);
+                    temp.select();
+                    document.execCommand('copy');
+                    temp.remove();
+                    showToast('تم النسخ', `تم نسخ معرف القناة: ${channelName}`);
                 }
             }
 
-            $('.btn-filter').on('click', function(e) {
-                e.preventDefault();
-                $('.btn-filter').removeClass('active');
-                $(this).addClass('active');
+            function cleanupRecordingPlayer() {
+                if (activeHlsInstance) {
+                    try { activeHlsInstance.destroy(); } catch (e) {}
+                    activeHlsInstance = null;
+                }
+                if (activeMediaEl) {
+                    try {
+                        activeMediaEl.pause();
+                        activeMediaEl.removeAttribute('src');
+                        activeMediaEl.load();
+                    } catch (e) {}
+                    activeMediaEl = null;
+                }
+                const stage = document.getElementById('recordingPlayerStage');
+                if (stage) {
+                    stage.innerHTML = '';
+                }
+                const fallback = document.getElementById('recordingFallbackAlert');
+                if (fallback) {
+                    fallback.classList.add('d-none');
+                }
+            }
 
-                currentFilter = String($(this).attr('data-filter') || 'all').toLowerCase();
-                filterTable();
-            });
-
-            $('#searchInput').on('keyup', function() {
-                filterTable();
-            });
-        });
-
-        function copyLink(channel) {
-            navigator.clipboard.writeText(channel).then(() => {
-                Swal.fire({
-                    icon: 'success',
-                    title: 'تم النسخ!',
-                    text: 'تم نسخ معرف القناة (' + channel + ') بنجاح.',
-                    timer: 2000,
-                    showConfirmButton: false,
-                    backdrop: `rgba(0,0,0,0.4)`
+            function loadHlsScript() {
+                return new Promise((resolve, reject) => {
+                    if (typeof window.Hls !== 'undefined') {
+                        resolve(window.Hls);
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = HLS_CDN_URL;
+                    script.onload = () => resolve(window.Hls);
+                    script.onerror = reject;
+                    document.head.appendChild(script);
                 });
-            }).catch(() => {
-                Swal.fire('خطأ', 'لم نتمكن من النسخ، الرجاء المحاولة يدوياً.', 'error');
+            }
+
+            function openRecordingModal(sessionId) {
+                const s = getSession(sessionId);
+                if (!s || !s.recording_url) return;
+
+                cleanupRecordingPlayer();
+
+                document.getElementById('recContextMeta').innerHTML = `
+                    <span><i class="fa-solid fa-user-graduate me-1"></i> ${escapeHtml(s.student_name)}</span>
+                    <span><i class="fa-solid fa-chalkboard-user me-1"></i> ${escapeHtml(s.teacher_name)}</span>
+                    <span><i class="fa-regular fa-calendar me-1"></i> ${escapeHtml(s.date_label)}</span>
+                    <span><i class="fa-solid fa-stopwatch me-1"></i> ${escapeHtml(s.duration_minutes)} دقيقة</span>
+                `;
+
+                document.getElementById('recOpenExternalBtn').href = s.recording_url;
+                document.getElementById('recDownloadBtn').href = s.recording_url;
+
+                const stage = document.getElementById('recordingPlayerStage');
+                const fallback = document.getElementById('recordingFallbackAlert');
+
+                if (s.recording_type === 'audio') {
+                    stage.innerHTML = `
+                        <div class="audio-player-card">
+                            <i class="fa-solid fa-headphones fs-1 text-info mb-3 d-block"></i>
+                            <div class="fw-bold mb-3">${escapeHtml(s.student_name)} ↔ ${escapeHtml(s.teacher_name)}</div>
+                            <audio id="activeRecAudio" controls class="w-100"></audio>
+                        </div>`;
+                    const audio = document.getElementById('activeRecAudio');
+                    audio.src = s.recording_url;
+                    audio.addEventListener('error', () => fallback.classList.remove('d-none'));
+                    activeMediaEl = audio;
+                } else {
+                    stage.innerHTML = '<video id="activeRecVideo" controls playsinline></video>';
+                    const video = document.getElementById('activeRecVideo');
+                    activeMediaEl = video;
+                    video.addEventListener('error', () => fallback.classList.remove('d-none'));
+
+                    if (s.recording_type === 'hls') {
+                        if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                            video.src = s.recording_url;
+                        } else {
+                            loadHlsScript().then(HlsCtor => {
+                                if (HlsCtor && HlsCtor.isSupported()) {
+                                    activeHlsInstance = new HlsCtor();
+                                    activeHlsInstance.loadSource(s.recording_url);
+                                    activeHlsInstance.attachMedia(video);
+                                    activeHlsInstance.on(HlsCtor.Events.ERROR, (_, data) => {
+                                        if (data && data.fatal) {
+                                            fallback.classList.remove('d-none');
+                                        }
+                                    });
+                                } else {
+                                    video.src = s.recording_url;
+                                    fallback.classList.remove('d-none');
+                                }
+                            }).catch(() => {
+                                video.src = s.recording_url;
+                                fallback.classList.remove('d-none');
+                            });
+                        }
+                    } else {
+                        video.src = s.recording_url;
+                    }
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('recordingPlayerModal')).show();
+            }
+
+            function buildPartyCardHtml(roleLabel, name, email, photoUrl, initials, themeClass) {
+                const avatar = photoUrl
+                    ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(name)}">`
+                    : `<span class="party-avatar-initials">${escapeHtml(initials)}</span>`;
+
+                return `
+                    <div class="party-avatar-box ${themeClass}" style="width: 50px; height: 50px;">${avatar}</div>
+                    <div class="min-w-0 text-start">
+                        <span class="badge bg-white text-muted border rounded-pill mb-1" style="font-size: 0.68rem;">${escapeHtml(roleLabel)}</span>
+                        <div class="fw-bold text-dark text-truncate">${escapeHtml(name)}</div>
+                        <small class="text-muted d-block text-truncate">${escapeHtml(email || '—')}</small>
+                    </div>`;
+            }
+
+            function openDetailsModal(sessionId) {
+                const s = getSession(sessionId);
+                if (!s) return;
+
+                activeDetailsSessionId = s.id;
+
+                document.getElementById('detModalTitle').textContent = `تفاصيل المكالمة #${s.id}`;
+                document.getElementById('detStatusBadge').textContent = s.status_label;
+                document.getElementById('detCreatedAt').textContent = `تاريخ الإنشاء: ${s.created_at_label}`;
+
+                document.getElementById('detStudentCard').innerHTML = buildPartyCardHtml(
+                    'الطالب', s.student_name, s.student_email, s.student_photo, s.student_initials, 'student-theme'
+                );
+                document.getElementById('detTeacherCard').innerHTML = buildPartyCardHtml(
+                    'المعلم', s.teacher_name, s.teacher_email, s.teacher_photo, s.teacher_initials, 'teacher-theme'
+                );
+
+                document.getElementById('detDuration').textContent = `${s.duration_minutes} دقيقة`;
+                document.getElementById('detRegion').textContent = s.region_label;
+                document.getElementById('detEarnings').textContent = `${Number(s.teacher_earnings || 0).toFixed(2)} ج.م`;
+                document.getElementById('detStartedAt').textContent = s.started_at_label || 'لم تبدأ';
+                document.getElementById('detChannelName').textContent = s.channel_name;
+
+                const copyBtn = document.getElementById('detCopyChannelBtn');
+                copyBtn.dataset.channel = s.channel_name;
+
+                const playBtn = document.getElementById('detPlayRecordingBtn');
+                if (s.recording_url) {
+                    playBtn.classList.remove('d-none');
+                } else {
+                    playBtn.classList.add('d-none');
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('callDetailsModal')).show();
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                // Auto-dismiss flash toasts
+                setTimeout(() => {
+                    document.querySelectorAll('.custom-toast').forEach(toast => {
+                        toast.style.animation = 'slideOutRight 0.4s ease forwards';
+                        setTimeout(() => toast.remove(), 400);
+                    });
+                }, 5000);
+
+                // Graceful avatar image error fallback to initials
+                document.querySelectorAll('.js-avatar-img').forEach(img => {
+                    img.addEventListener('error', () => {
+                        img.classList.add('d-none');
+                        const initialsEl = img.nextElementSibling;
+                        if (initialsEl) initialsEl.classList.remove('d-none');
+                    });
+                });
+
+                // Status pills submit form server-side
+                document.querySelectorAll('.js-status-pill').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        document.getElementById('statusFilterInput').value = btn.dataset.status || 'all';
+                        document.getElementById('callsFilterForm').submit();
+                    });
+                });
+
+                document.querySelectorAll('.js-auto-submit').forEach(el => {
+                    el.addEventListener('change', () => document.getElementById('callsFilterForm').submit());
+                });
+
+                // Modals & copy triggers
+                document.querySelectorAll('.js-open-recording').forEach(btn => {
+                    btn.addEventListener('click', () => openRecordingModal(btn.dataset.sessionId));
+                });
+
+                document.querySelectorAll('.js-open-details').forEach(btn => {
+                    btn.addEventListener('click', () => openDetailsModal(btn.dataset.sessionId));
+                });
+
+                document.querySelectorAll('.js-copy-channel').forEach(btn => {
+                    btn.addEventListener('click', () => copyChannel(btn.dataset.channel));
+                });
+
+                document.getElementById('detCopyChannelBtn').addEventListener('click', function () {
+                    copyChannel(this.dataset.channel);
+                });
+
+                document.getElementById('detPlayRecordingBtn').addEventListener('click', () => {
+                    if (!activeDetailsSessionId) return;
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('callDetailsModal')).hide();
+                    openRecordingModal(activeDetailsSessionId);
+                });
+
+                // Always stop & reset playback when recording modal closes
+                document.getElementById('recordingPlayerModal').addEventListener('hidden.bs.modal', cleanupRecordingPlayer);
             });
-        }
+        })();
     </script>
 @endsection

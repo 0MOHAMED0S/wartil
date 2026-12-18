@@ -4,19 +4,232 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class AdminCallSessionController extends Controller
 {
-    public function index()
-    {
-        // جلب الجلسات مع بيانات الطالب والمعلم
-        $sessions = CallSession::with(['student', 'teacher.user'])
-            ->orderBy('created_at', 'desc')
-            ->get();
+    private const ALLOWED_STATUSES = [
+        'ongoing',
+        'initiated',
+        'ended',
+        'cancelled',
+        'rejected',
+        'missed',
+    ];
 
-        return view('dashboard.call', compact('sessions'));
+    private const ALLOWED_REGIONS = [
+        'egypt',
+        'arab',
+        'foreign',
+    ];
+
+    private const ALLOWED_PER_PAGE = [10, 15, 25, 50];
+
+    public function index(Request $request)
+    {
+        // 1. Executive KPI Stats & Per-Status Counts (Single grouped query + clean SQL aggregates, zero N+1)
+        $rawStatusCounts = CallSession::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $statusCounts = [];
+        foreach (self::ALLOWED_STATUSES as $statusKey) {
+            $statusCounts[$statusKey] = (int) ($rawStatusCounts[$statusKey] ?? 0);
+        }
+
+        $totalCalls = (int) $rawStatusCounts->sum();
+        $recordedCalls = CallSession::query()
+            ->whereNotNull('recording_url')
+            ->where('recording_url', '!=', '')
+            ->count();
+
+        $endedAggregates = CallSession::query()
+            ->where('status', 'ended')
+            ->selectRaw('COALESCE(SUM(duration_minutes), 0) as total_duration, COALESCE(SUM(teacher_earnings), 0) as total_earnings')
+            ->first();
+
+        $stats = [
+            'total_calls' => $totalCalls,
+            'live_calls' => $statusCounts['ongoing'],
+            'ended_calls' => $statusCounts['ended'],
+            'recorded_calls' => $recordedCalls,
+            'total_duration_minutes' => (int) ($endedAggregates->total_duration ?? 0),
+            'total_teacher_earnings' => round((float) ($endedAggregates->total_earnings ?? 0), 2),
+            'status_counts' => $statusCounts,
+        ];
+
+        // 2. Server-Side Filtered Query with Soft-Delete Safe Eager Loading
+        $query = CallSession::query()
+            ->with([
+                'student' => fn ($q) => $q->withTrashed()->with([
+                    'student' => fn ($sq) => $sq->withTrashed(),
+                ]),
+                'teacher' => fn ($q) => $q->withTrashed()->with([
+                    'user' => fn ($uq) => $uq->withTrashed(),
+                    'application:id,full_name,email,profile_photo_path',
+                ]),
+            ]);
+
+        // Status filter
+        $statusFilter = (string) $request->input('status', 'all');
+        if (in_array($statusFilter, self::ALLOWED_STATUSES, true)) {
+            $query->where('status', $statusFilter);
+        }
+
+        // Recording filter
+        $recordingFilter = (string) $request->input('recording', 'all');
+        if ($recordingFilter === 'has_recording') {
+            $query->whereNotNull('recording_url')->where('recording_url', '!=', '');
+        } elseif ($recordingFilter === 'no_recording') {
+            $query->where(function (Builder $q) {
+                $q->whereNull('recording_url')->orWhere('recording_url', '');
+            });
+        }
+
+        // Region filter
+        $regionFilter = (string) $request->input('region', 'all');
+        if (in_array($regionFilter, self::ALLOWED_REGIONS, true)) {
+            $query->where('student_region', $regionFilter);
+        }
+
+        // Date range filter (by COALESCE(started_at, created_at))
+        if ($request->filled('from_date')) {
+            $fromDate = trim((string) $request->input('from_date'));
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate) === 1) {
+                $query->whereRaw('DATE(COALESCE(started_at, created_at)) >= ?', [$fromDate]);
+            }
+        }
+
+        if ($request->filled('to_date')) {
+            $toDate = trim((string) $request->input('to_date'));
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate) === 1) {
+                $query->whereRaw('DATE(COALESCE(started_at, created_at)) <= ?', [$toDate]);
+            }
+        }
+
+        // Search filter (ID / #ID, channel_name, student name/email, teacher user name/email)
+        if ($request->filled('search')) {
+            $rawSearch = trim((string) $request->input('search'));
+            if ($rawSearch !== '') {
+                $strippedNumeric = ltrim($rawSearch, '#');
+                $isNumericId = ctype_digit($strippedNumeric) && (int) $strippedNumeric > 0;
+
+                $query->where(function (Builder $q) use ($rawSearch, $strippedNumeric, $isNumericId) {
+                    if ($isNumericId) {
+                        $q->orWhere('call_sessions.id', (int) $strippedNumeric);
+                    }
+
+                    $q->orWhere('call_sessions.channel_name', 'like', '%'.$rawSearch.'%')
+                        ->orWhereHas('student', function (Builder $sq) use ($rawSearch) {
+                            $sq->where('name', 'like', '%'.$rawSearch.'%')
+                                ->orWhere('email', 'like', '%'.$rawSearch.'%');
+                        })
+                        ->orWhereHas('teacher.user', function (Builder $tq) use ($rawSearch) {
+                            $tq->where('name', 'like', '%'.$rawSearch.'%')
+                                ->orWhere('email', 'like', '%'.$rawSearch.'%');
+                        });
+                });
+            }
+        }
+
+        // Per-page clamped strictly to allowed values
+        $requestedPerPage = (int) $request->input('per_page', 15);
+        $perPage = in_array($requestedPerPage, self::ALLOWED_PER_PAGE, true) ? $requestedPerPage : 15;
+
+        $sessions = $query
+            ->latest('id')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        // 3. Build Clean XSS-Safe Structured Payload for Current Page (Table, Mobile Cards, Modals)
+        $sessionsPayload = [];
+
+        foreach ($sessions->getCollection() as $session) {
+            $studentUser = $session->student;
+            $studentIsDeleted = ! $studentUser || (method_exists($studentUser, 'trashed') && $studentUser->trashed());
+            $studentName = $studentIsDeleted ? 'طالب محذوف' : (string) $studentUser->name;
+            $studentEmail = $studentIsDeleted ? '' : (string) ($studentUser->email ?? '');
+            $studentPhotoUrl = $studentIsDeleted
+                ? null
+                : $this->formatProfilePhotoUrl($studentUser->student?->getRawOriginal('profile_photo_path'));
+
+            $teacherModel = $session->teacher;
+            $teacherUser = $teacherModel?->user;
+            $teacherIsDeleted = ! $teacherModel
+                || (method_exists($teacherModel, 'trashed') && $teacherModel->trashed())
+                || ! $teacherUser
+                || (method_exists($teacherUser, 'trashed') && $teacherUser->trashed());
+            $teacherName = $teacherIsDeleted ? 'معلم محذوف' : (string) $teacherUser->name;
+            $teacherEmail = $teacherIsDeleted ? '' : (string) ($teacherUser->email ?? '');
+            $teacherRawPhoto = $teacherIsDeleted
+                ? null
+                : ($teacherModel->getRawOriginal('profile_photo_path') ?: $teacherModel->application?->getRawOriginal('profile_photo_path'));
+            $teacherPhotoUrl = $this->formatProfilePhotoUrl($teacherRawPhoto);
+
+            $startAt = $session->started_at ? Carbon::parse($session->started_at) : null;
+            $endAt = $session->ended_at ? Carbon::parse($session->ended_at) : null;
+            $createdAt = $session->created_at ? Carbon::parse($session->created_at) : null;
+
+            $recordingUrl = is_string($session->recording_url) && trim($session->recording_url) !== ''
+                ? trim($session->recording_url)
+                : null;
+
+            $regionKey = $session->student_region ? strtolower((string) $session->student_region) : null;
+            $regionLabel = match ($regionKey) {
+                'egypt' => 'مصري',
+                'arab' => 'عربي',
+                'foreign' => 'غير عربي',
+                default => 'غير محدد',
+            };
+
+            $statusMeta = $this->resolveStatusMeta((string) $session->status);
+
+            $mapped = [
+                'id' => (int) $session->id,
+                'channel_name' => (string) $session->channel_name,
+                'status' => (string) $session->status,
+                'status_label' => $statusMeta['label'],
+                'status_badge_class' => $statusMeta['badge_class'],
+                'student_name' => $studentName,
+                'student_email' => $studentEmail,
+                'student_photo' => $studentPhotoUrl,
+                'student_initials' => mb_substr($studentName, 0, 1, 'UTF-8'),
+                'student_deleted' => $studentIsDeleted,
+                'teacher_name' => $teacherName,
+                'teacher_email' => $teacherEmail,
+                'teacher_photo' => $teacherPhotoUrl,
+                'teacher_initials' => mb_substr($teacherName, 0, 1, 'UTF-8'),
+                'teacher_deleted' => $teacherIsDeleted,
+                'region' => $regionKey,
+                'region_label' => $regionLabel,
+                'duration_minutes' => (int) ($session->duration_minutes ?? 0),
+                'teacher_earnings' => round((float) ($session->teacher_earnings ?? 0), 2),
+                'date_label' => ($startAt ?? $createdAt)?->format('Y-m-d') ?? '—',
+                'started_at_label' => $startAt ? $startAt->format('Y-m-d h:i A') : null,
+                'started_time_label' => $startAt ? $startAt->format('h:i A') : null,
+                'ended_at_label' => $endAt ? $endAt->format('Y-m-d h:i A') : null,
+                'ended_time_label' => $endAt ? $endAt->format('h:i A') : null,
+                'created_at_label' => $createdAt ? $createdAt->format('Y-m-d h:i A') : '—',
+                'recording_url' => $recordingUrl,
+                'recording_type' => $recordingUrl ? $this->resolveRecordingType($recordingUrl) : null,
+            ];
+
+            $session->display = (object) $mapped;
+            $sessionsPayload[$session->id] = $mapped;
+        }
+
+        return view('dashboard.call', [
+            'sessions' => $sessions,
+            'stats' => $stats,
+            'sessionsPayload' => $sessionsPayload,
+            'perPage' => $perPage,
+            'allowedPerPage' => self::ALLOWED_PER_PAGE,
+        ]);
     }
+
     public function destroy($id)
     {
         try {
@@ -27,5 +240,49 @@ class AdminCallSessionController extends Controller
         } catch (\Throwable $e) {
             return back()->withErrors(['حدث خطأ أثناء حذف المكالمة.']);
         }
+    }
+
+    private function formatProfilePhotoUrl(?string $rawPath): ?string
+    {
+        if (! $rawPath) {
+            return null;
+        }
+
+        if (filter_var($rawPath, FILTER_VALIDATE_URL)) {
+            return $rawPath;
+        }
+
+        return asset('storage/'.ltrim($rawPath, '/'));
+    }
+
+    private function resolveRecordingType(string $url): string
+    {
+        $path = strtolower((string) parse_url($url, PHP_URL_PATH));
+
+        if (str_ends_with($path, '.m3u8')) {
+            return 'hls';
+        }
+
+        if (preg_match('/\.(mp3|wav|aac|m4a|oga)$/', $path) === 1) {
+            return 'audio';
+        }
+
+        return 'video';
+    }
+
+    /**
+     * @return array{label: string, badge_class: string}
+     */
+    private function resolveStatusMeta(string $status): array
+    {
+        return match ($status) {
+            'ongoing' => ['label' => 'جارية الآن', 'badge_class' => 'bg-danger-subtle text-danger border-danger-subtle'],
+            'initiated' => ['label' => 'بانتظار الدخول', 'badge_class' => 'bg-primary-subtle text-primary border-primary-subtle'],
+            'ended' => ['label' => 'منتهية', 'badge_class' => 'bg-success-subtle text-success border-success-subtle'],
+            'cancelled' => ['label' => 'ملغاة', 'badge_class' => 'bg-warning-subtle text-warning-emphasis border-warning-subtle'],
+            'rejected' => ['label' => 'مرفوضة', 'badge_class' => 'bg-danger-subtle text-danger border-danger-subtle'],
+            'missed' => ['label' => 'فائتة (لم يرد)', 'badge_class' => 'bg-secondary-subtle text-secondary border-secondary-subtle'],
+            default => ['label' => $status, 'badge_class' => 'bg-secondary-subtle text-secondary border-secondary-subtle'],
+        };
     }
 }
