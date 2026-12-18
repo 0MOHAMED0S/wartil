@@ -42,7 +42,7 @@ Route::get('/', [MainController::class, 'index'])->name('welcome');
 
 Route::prefix('admin')->group(function () {
 
-    Route::get('/login', fn() => view('dashboard.login'))->name('admin.login');
+    Route::get('/login', [AuthController::class, 'showLoginForm'])->name('admin.login');
 
     Route::post('/login', [AuthController::class, 'login'])->name('admin.login.post');
 
