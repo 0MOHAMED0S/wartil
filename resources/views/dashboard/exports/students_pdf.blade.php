@@ -54,17 +54,24 @@
         <tbody>
             @foreach($students as $index => $student)
             @php
-                $gender = ($student->student->gender ?? '') == 'male' ? 'ذكر' : 'أنثى';
-                $remainingMinutes = collect($student->packages)->where('status', 'active')->sum('remaining_minutes') ?? 0;
+                $rawGender = optional($student->student)->gender;
+                $gender = $rawGender === 'male' ? 'ذكر' : ($rawGender === 'female' ? 'أنثى' : '-');
+                $remainingMinutes = isset($student->active_unexpired_minutes)
+                    ? $student->active_unexpired_minutes
+                    : \App\Models\UserPackage::normalizeNumber(
+                        collect($student->packages)
+                            ->filter(fn ($up) => $up->isCurrentlyActive() && (float) $up->remaining_minutes > 0)
+                            ->sum('remaining_minutes')
+                    );
             @endphp
             <tr>
                 <td>{{ $index + 1 }}</td>
                 <td>{{ $student->id }}</td>
                 <td>{{ $student->name }}</td>
                 <td>{{ $student->email }}</td>
-                <td dir="ltr">{{ $student->student->phone ?? '' }}</td>
+                <td dir="ltr">{{ optional($student->student)->phone ?? '' }}</td>
                 <td>{{ $gender }}</td>
-                <td>{{ optional($student->student->country)->name ?? '-' }}</td>
+                <td>{{ optional(optional($student->student)->country)->name ?? '-' }}</td>
                 <td>{{ $remainingMinutes }}</td>
                 <td>{{ $student->created_at ? $student->created_at->format('Y-m-d') : '-' }}</td>
             </tr>

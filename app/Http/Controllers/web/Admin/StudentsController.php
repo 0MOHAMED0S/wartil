@@ -3,297 +3,372 @@
 namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Country;
 use App\Models\Package;
 use App\Models\User;
 use App\Models\UserPackage;
+use App\Notifications\DynamicNotification;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Carbon\Carbon;
 
 class StudentsController extends Controller
 {
     /**
-     * عرض قائمة الطلاب مع معالجة الصور والباقات (Package +1)
+     * عرض قائمة الطلاب مع إحصائيات دقيقة وفلاتر مرنة.
      */
-/**
-     * عرض قائمة الطلاب مع الإحصائيات المتقدمة ومنطق الأسعار
-     */
-public function index(Request $request)
+    public function index(Request $request)
     {
         try {
-            // 1. جلب البيانات العامة
-            $allPackages = Package::where('status', 'active')->get();
-            $countries = \App\Models\Country::whereHas('students')->get();
+            $now = Carbon::now();
+            $todayStart = $now->copy()->startOfDay();
+            $todayEnd = $now->copy()->endOfDay();
+            $monthStart = $now->copy()->startOfMonth();
+            $monthEnd = $now->copy()->endOfMonth();
 
-            // 2. الاستعلام الأساسي للطلاب
-            $query = User::where('role', 'student')
-                ->with(['student.country', 'packages.package'])
-                ->latest();
+            // 1. البيانات المرجعية للفلاتر والمودالات
+            $allPackages = Package::where('status', 'active')->orderBy('name')->get();
+            $countries = Country::whereHas('students')->orderBy('name')->get();
+            $allCountries = Country::orderBy('name')->get();
 
-            // --- 🟢 تطبيق الفلاتر والبحث من الـ Request (سيرفر سايد) ---
+            // 2. الاستعلام الموحد مع eager loading و counts بدون N+1
+            $query = $this->buildFilteredQuery($request, $now, true);
 
-            // أ. البحث المفتوح (الاسم، الإيميل، الهاتف)
-            if ($request->filled('search')) {
-                $search = $request->search;
-                $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', '%' . $search . '%')
-                      ->orWhere('email', 'like', '%' . $search . '%')
-                      ->orWhereHas('student', function ($sq) use ($search) {
-                          $sq->where('phone', 'like', '%' . $search . '%');
-                      });
-                });
-            }
-
-            // ب. فلتر الدولة
-            if ($request->filled('country') && $request->country !== 'all') {
-                $country = $request->country;
-                $query->whereHas('student.country', function ($q) use ($country) {
-                    $q->where('name', $country);
-                });
-            }
-
-            // ج. فلتر تاريخ الانضمام
-            if ($request->filled('date')) {
-                $query->whereDate('created_at', $request->date);
-            }
-
-            // د. فلتر الباقات والهدايا (من الأزرار العلوية)
-            if ($request->filled('filter') && $request->filter !== 'all') {
-                if ($request->filter === 'gift') {
-                    $query->whereHas('packages', function ($q) {
-                        $q->where('is_gift', true);
-                    });
-                } elseif (str_starts_with($request->filter, 'pkg-')) {
-                    $pkgName = str_replace('pkg-', '', $request->filter);
-                    $query->whereHas('packages.package', function ($q) use ($pkgName) {
-                        $q->where('name', $pkgName);
-                    });
-                }
-            }
-
-            // 3. الإحصائيات الشاملة (تظل كما هي)
+            // 3. الإحصائيات الشاملة الدقيقة (تستثني الباقات المنتهية أو المستنفدة وتفصل هدايا الإدارة عن الدقائق الترحيبية)
             $totalStudents = User::where('role', 'student')->count();
-            $totalMinutesRegistered = UserPackage::where('status', 'active')->sum('remaining_minutes');
-            $totalGifts = UserPackage::where('is_gift', true)->count();
-            $activePackagesCount = UserPackage::where('status', 'active')->count();
+            $newStudentsToday = User::where('role', 'student')
+                ->whereBetween('created_at', [$todayStart, $todayEnd])
+                ->count();
+            $newStudentsThisMonth = User::where('role', 'student')
+                ->whereBetween('created_at', [$monthStart, $monthEnd])
+                ->count();
 
-            // 4. جلب تواريخ تسجيل الطلاب (للجافاسكريبت)
-            $allStudentDates = User::where('role', 'student')
-                ->select('created_at')
-                ->pluck('created_at')
-                ->map(function($date) {
-                    return $date->format('Y-m-d');
-                })
-                ->toArray();
+            $activeUsablePackagesQuery = UserPackage::query();
+            $this->applyActiveUsablePackageConstraint($activeUsablePackagesQuery, $now);
 
-            // 5. الترقيم والمعالجة للعرض في الجدول
-            // 🟢 (مع الاحتفاظ بالبحث في الرابط -> withQueryString)
+            $totalMinutesRegistered = UserPackage::normalizeNumber(
+                (clone $activeUsablePackagesQuery)->sum('remaining_minutes')
+            );
+            $activePackagesCount = (clone $activeUsablePackagesQuery)->count();
+
+            $totalGifts = UserPackage::where('is_gift', true)
+                ->whereNotNull('package_id')
+                ->count();
+
+            // 4. تجميع تسجيلات الطلاب يومياً عبر SQL (بدلاً من تحميل كل التواريخ في الذاكرة)
+            $dailyRegistrationCounts = User::where('role', 'student')
+                ->selectRaw('DATE(created_at) as reg_date, COUNT(*) as total')
+                ->groupBy(DB::raw('DATE(created_at)'))
+                ->orderBy('reg_date')
+                ->pluck('total', 'reg_date')
+                ->map(fn ($count) => (int) $count)
+                ->all();
+
+            // 5. الترقيم والتحويل الآمن للعرض
             $studentsPaginated = $query->paginate(15)->withQueryString();
 
-            $studentsPaginated->getCollection()->transform(function ($user) {
-                $currentActive = $user->packages->where('status', 'active')->first() ?? $user->packages->first();
+            $studentsPaginated->getCollection()->transform(function (User $user) use ($now) {
+                $student = $user->student;
+                $activeUnexpiredPackages = $user->packages
+                    ->filter(fn (UserPackage $up) => $this->isActiveUsablePackage($up, $now))
+                    ->values();
 
-                return (object)[
-                    'id'              => $user->id,
-                    'name'            => $user->name,
-                    'email'           => $user->email,
-                    'phone'           => $user->student->phone ?? $user->phone ?? 'غير مسجل',
-                    'avatar_initials' => mb_substr($user->name, 0, 1, 'utf-8'),
-                    'created_at'      => $user->created_at->toDateTimeString(),
-                    'created_at_human'=> $user->created_at->format('Y/m/d'),
-                    'profile_image'   => ($user->student && $user->student->profile_photo_path) ? asset('storage/' . $user->student->profile_photo_path) : null,
-                    'package_name'    => ($currentActive && $currentActive->package) ? $currentActive->package->name : 'لا يوجد باقة',
-                    'country_name'    => $user->student->country->name ?? 'غير محدد',
-                    'total_minutes'   => $user->packages->where('status', 'active')->sum('remaining_minutes'),
-                    'gender'          => ($user->student->gender ?? '') == 'male' ? 'ذكر' : 'أنثى',
-                    'qualification'   => $user->student->qualification ?? 'غير محدد',
-                    'job'             => $user->student->professional_status ?? 'غير محدد',
-                    'all_packages'    => $user->packages->map(function ($up) {
+                $totalMinutes = UserPackage::normalizeNumber($activeUnexpiredPackages->sum('remaining_minutes'));
+
+                $primaryActive = $activeUnexpiredPackages->first(fn (UserPackage $up) => ! $up->isFreeMinutes() && $up->package !== null)
+                    ?? $activeUnexpiredPackages->first();
+
+                if ($primaryActive) {
+                    $packageName = $primaryActive->isFreeMinutes()
+                        ? 'دقائق ترحيبية مجانية'
+                        : ($primaryActive->package->name ?? 'باقة غير معروفة');
+                } else {
+                    $packageName = 'لا يوجد باقة';
+                }
+
+                $allPackagesData = $user->packages
+                    ->sortByDesc('created_at')
+                    ->values()
+                    ->map(function (UserPackage $up) use ($now) {
+                        $isFreeWelcome = $up->isFreeMinutes();
+                        $isAdminGift = ! $isFreeWelcome && (bool) $up->is_gift;
+                        $remain = UserPackage::normalizeNumber($up->remaining_minutes);
+                        $expiresAt = $up->expires_at ? Carbon::parse($up->expires_at) : null;
+                        $isExpired = strtolower((string) $up->status) === 'expired'
+                            || ($expiresAt !== null && $expiresAt->lessThanOrEqualTo($now));
+                        $isExhausted = ! $isExpired
+                            && (strtolower((string) $up->status) === 'exhausted' || (float) $up->remaining_minutes <= 0);
+
+                        if ($isExpired) {
+                            $statusLabel = 'منتهية الصلاحية';
+                            $statusBadge = 'expired';
+                        } elseif ($isExhausted) {
+                            $statusLabel = 'مستنفدة';
+                            $statusBadge = 'exhausted';
+                        } else {
+                            $statusLabel = 'نشطة';
+                            $statusBadge = 'active';
+                        }
+
                         return [
-                            'name'    => $up->package->name ?? 'باقة غير معروفة',
-                            'remain'  => $up->remaining_minutes,
-                            'is_gift' => (bool)$up->is_gift,
-                            'date'    => \Carbon\Carbon::parse($up->created_at)->format('Y/m/d'),
+                            'name' => $isFreeWelcome ? 'دقائق ترحيبية مجانية' : ($up->package->name ?? 'باقة غير معروفة'),
+                            'remain' => $remain,
+                            'is_gift' => $isAdminGift,
+                            'is_free_welcome' => $isFreeWelcome,
+                            'status_label' => $statusLabel,
+                            'status_badge' => $statusBadge,
+                            'expires_at' => $expiresAt ? $expiresAt->format('Y/m/d') : 'لا تنتهي',
+                            'date' => $up->created_at ? Carbon::parse($up->created_at)->format('Y/m/d') : '—',
                         ];
                     })
+                    ->all();
+
+                $rawPhone = $student?->phone;
+                $rawQualification = $student?->qualification;
+                $rawJob = $student?->professional_status;
+                $rawGender = $student?->gender;
+                $rawAddress = $student?->address;
+
+                return (object) [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $rawPhone ?: 'غير مسجل',
+                    'raw_phone' => $rawPhone ?? '',
+                    'avatar_initials' => mb_substr($user->name, 0, 1, 'utf-8'),
+                    'created_at' => $user->created_at ? $user->created_at->toDateTimeString() : null,
+                    'created_at_human' => $user->created_at ? $user->created_at->format('Y/m/d') : '—',
+                    'profile_image' => $this->formatProfilePhotoUrl($student?->getRawOriginal('profile_photo_path')),
+                    'package_name' => $packageName,
+                    'active_packages_count' => $activeUnexpiredPackages->count(),
+                    'country_id' => $student?->country_id,
+                    'country_name' => $student?->country?->name ?? 'غير محدد',
+                    'address' => $rawAddress ?: 'غير محدد',
+                    'raw_address' => $rawAddress ?? '',
+                    'total_minutes' => $totalMinutes,
+                    'gender' => $rawGender === 'male' ? 'ذكر' : ($rawGender === 'female' ? 'أنثى' : 'غير محدد'),
+                    'raw_gender' => in_array($rawGender, ['male', 'female'], true) ? $rawGender : 'male',
+                    'qualification' => $rawQualification ?: 'غير محدد',
+                    'raw_qualification' => $rawQualification ?? '',
+                    'job' => $rawJob ?: 'غير محدد',
+                    'raw_job' => $rawJob ?? '',
+                    'is_dependent' => ! is_null($user->parent_id),
+                    'parent_name' => $user->parent?->name,
+                    'dependents_count' => (int) ($user->dependents_count ?? 0),
+                    'completed_calls_count' => (int) ($user->completed_calls_count ?? 0),
+                    'completed_bookings_count' => (int) ($user->completed_bookings_count ?? 0),
+                    'all_packages' => $allPackagesData,
                 ];
             });
 
-            // 6. العرض
             return view('dashboard.students', [
-                'students'               => $studentsPaginated,
-                'allPackages'            => $allPackages,
-                'countries'              => $countries,
-                'totalStudents'          => $totalStudents,
+                'students' => $studentsPaginated,
+                'allPackages' => $allPackages,
+                'countries' => $countries,
+                'allCountries' => $allCountries,
+                'totalStudents' => $totalStudents,
+                'newStudentsToday' => $newStudentsToday,
+                'newStudentsThisMonth' => $newStudentsThisMonth,
                 'totalMinutesRegistered' => $totalMinutesRegistered,
-                'totalGifts'             => $totalGifts,
-                'activePackagesCount'    => $activePackagesCount,
-                'allStudentDates'        => $allStudentDates,
+                'totalGifts' => $totalGifts,
+                'activePackagesCount' => $activePackagesCount,
+                'dailyRegistrationCounts' => $dailyRegistrationCounts,
             ]);
-
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Admin Students Index Error: ' . $e->getMessage());
-            return redirect()->back()->with('error', 'حدث خطأ: ' . $e->getMessage());
+            Log::error('Admin Students Index Error: '.$e->getMessage());
+
+            return redirect()->back()->with('error', 'حدث خطأ أثناء تحميل قائمة الطلاب.');
         }
     }
+
     /**
-     * تحديث بيانات الطالب وتفاصيله الشخصية
+     * تحديث بيانات الطالب وتفاصيله الشخصية بدون الكتابة فوق الحقول الفارغة بقيم وهمية.
      */
     public function update(Request $request, $id)
     {
-        $request->validate([
-            'name'                => 'required|string|max:255',
-            'phone'               => 'nullable|string|max:20',
-            'qualification'       => 'nullable|string|max:255',
-            'professional_status' => 'nullable|string|max:255',
-            'gender'              => 'required|in:male,female',
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'qualification' => ['nullable', 'string', 'max:255'],
+            'professional_status' => ['nullable', 'string', 'max:255'],
+            'gender' => ['required', 'in:male,female'],
+            'country_id' => ['nullable', 'exists:countries,id'],
+            'address' => ['nullable', 'string', 'max:500'],
         ]);
 
+        // التحقق الصارم أن المعرّف يعود لطالب حقيقي (يرجع 404 للمعلمين أو المعرفات غير الموجودة)
+        $user = User::where('role', 'student')->findOrFail($id);
+
         try {
-            $user = User::findOrFail($id);
+            DB::transaction(function () use ($request, $user, $validated) {
+                $user->update(['name' => trim($validated['name'])]);
 
-            DB::beginTransaction();
+                $studentData = [
+                    'phone' => $this->normalizeNullableField($validated['phone'] ?? null),
+                    'qualification' => $this->normalizeNullableField($validated['qualification'] ?? null),
+                    'professional_status' => $this->normalizeNullableField($validated['professional_status'] ?? null),
+                    'gender' => $validated['gender'],
+                ];
 
-            $user->update(['name' => $request->name]);
+                if ($request->exists('country_id')) {
+                    $studentData['country_id'] = $validated['country_id'] ?? null;
+                }
 
-            $user->student()->updateOrCreate(
-                ['user_id' => $user->id],
-                [
-                    'phone'               => $request->phone,
-                    'qualification'       => $request->qualification,
-                    'professional_status' => $request->professional_status,
-                    'gender'              => $request->gender,
-                ]
-            );
+                if ($request->exists('address')) {
+                    $studentData['address'] = $this->normalizeNullableField($validated['address'] ?? null);
+                }
 
-            DB::commit();
+                $user->student()->updateOrCreate(
+                    ['user_id' => $user->id],
+                    $studentData
+                );
+            });
 
             return redirect()->route('admin.students')->with('success', 'تم تحديث بيانات الطالب بنجاح');
         } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::error('Update Student Error: ' . $e->getMessage());
+            Log::error('Update Student Error: '.$e->getMessage(), ['student_id' => $id]);
+
             return redirect()->back()->with('error', 'حدث خطأ أثناء التحديث.');
         }
     }
+
+    /**
+     * إهداء باقة لطالب من لوحة الإدارة مع حماية من التكرار النشط وإرسال إشعار معزول.
+     */
     public function giftPackage(Request $request, $id)
     {
         $request->validate([
             'package_id' => 'required|exists:packages,id',
         ]);
 
-        try {
-            // 1. التأكد من أن المستخدم ليس لديه نفس هذه الباقة بحالة "نشطة" حالياً
-            $alreadyHasActive = UserPackage::where('user_id', $id)
-                ->where('package_id', $request->package_id)
-                ->where('status', 'active')
-                ->exists();
+        // التحقق الصارم أن المستلم طالب وليس معلماً أو أدمن (يرجع 404)
+        $student = User::where('role', 'student')->findOrFail($id);
+        $package = Package::findOrFail($request->package_id);
 
-            if ($alreadyHasActive) {
+        try {
+            $now = Carbon::now();
+            $totalMinutes = (int) $package->base_minutes + (int) ($package->bonus_minutes ?? 0);
+
+            $outcome = DB::transaction(function () use ($student, $package, $now, $totalMinutes) {
+                // منع التكرار فقط إذا كانت الباقة نفسها ما زالت نشطة وغير منتهية وبها رصيد > 0
+                $alreadyHasActiveQuery = UserPackage::where('user_id', $student->id)
+                    ->where('package_id', $package->id)
+                    ->lockForUpdate();
+
+                $this->applyActiveUsablePackageConstraint($alreadyHasActiveQuery, $now);
+
+                if ($alreadyHasActiveQuery->exists()) {
+                    return ['outcome' => 'already_active'];
+                }
+
+                $userPackage = UserPackage::create([
+                    'user_id' => $student->id,
+                    'package_id' => $package->id,
+                    'remaining_minutes' => $totalMinutes,
+                    'expires_at' => $now->copy()->addDays((int) $package->validity_days),
+                    'status' => 'active',
+                    'is_gift' => true,
+                ]);
+
+                return [
+                    'outcome' => 'gifted',
+                    'user_package' => $userPackage,
+                ];
+            });
+
+            if ($outcome['outcome'] === 'already_active') {
                 return redirect()->back()->with('error', 'هذا الطالب يمتلك هذه الباقة بالفعل وهي لا تزال نشطة.');
             }
 
-            // 2. جلب بيانات الباقة
-            $package = Package::findOrFail($request->package_id);
+            /** @var UserPackage $userPackage */
+            $userPackage = $outcome['user_package'];
 
-            // 3. إنشاء الاشتراك الجديد كهدية
-            UserPackage::create([
-                'user_id'           => $id,
-                'package_id'        => $package->id,
-                'remaining_minutes' => $package->base_minutes + $package->bonus_minutes,
-                'expires_at'        => Carbon::now()->addDays($package->validity_days),
-                'status'            => 'active',
-                'is_gift'           => true,
-            ]);
+            try {
+                $student->notify(new DynamicNotification(
+                    'هدية جديدة من الإدارة 🎁',
+                    "أهدتك إدارة ورتل {$package->name} برصيد {$totalMinutes} دقيقة مجانية.",
+                    'admin_gift_package',
+                    [
+                        'user_package_id' => $userPackage->id,
+                        'package_id' => $package->id,
+                        'package_name' => $package->name,
+                        'minutes' => $totalMinutes,
+                    ]
+                ));
+            } catch (\Throwable $notifyException) {
+                Log::warning('Admin Gift Package Notification Error', [
+                    'student_id' => $student->id,
+                    'package_id' => $package->id,
+                    'error' => $notifyException->getMessage(),
+                ]);
+            }
 
             return redirect()->back()->with('success', 'تم إهداء الباقة بنجاح! 🎁');
         } catch (\Throwable $e) {
-            Log::error('Gift Package Error: ' . $e->getMessage());
+            Log::error('Gift Package Error: '.$e->getMessage(), [
+                'student_id' => $student->id,
+                'package_id' => $package->id,
+            ]);
+
             return redirect()->back()->with('error', 'حدث خطأ أثناء عملية الإهداء.');
         }
     }
 
     public function exportCsv(Request $request)
     {
-        $query = User::where('role', 'student')->with('student.country', 'packages.package');
+        $now = Carbon::now();
+        $students = $this->buildFilteredQuery($request, $now, false)->get();
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', '%' . $search . '%')
-                  ->orWhere('email', 'like', '%' . $search . '%')
-                  ->orWhereHas('student', function ($sq) use ($search) {
-                      $sq->where('phone', 'like', '%' . $search . '%');
-                  });
-            });
-        }
-
-        if ($request->filled('country') && $request->country !== 'all') {
-            $country = $request->country;
-            $query->whereHas('student.country', function ($q) use ($country) {
-                $q->where('name', $country);
-            });
-        }
-
-        if ($request->filled('date')) {
-            $query->whereDate('created_at', $request->date);
-        }
-
-        if ($request->filled('filter') && $request->filter !== 'all') {
-            if ($request->filter === 'gift') {
-                $query->whereHas('packages', function ($q) {
-                    $q->where('is_gift', true);
-                });
-            } elseif (str_starts_with($request->filter, 'pkg-')) {
-                $pkgName = str_replace('pkg-', '', $request->filter);
-                $query->whereHas('packages.package', function ($q) use ($pkgName) {
-                    $q->where('name', $pkgName);
-                });
-            }
-        }
-
-        $students = $query->get();
-
-        $filename = "students_export_" . date('Ymd') . ".csv";
+        $filename = 'students_export_'.date('Ymd').'.csv';
         $headers = [
-            "Content-type"        => "text/csv; charset=UTF-8",
-            "Content-Disposition" => "attachment; filename=$filename",
-            "Pragma"              => "no-cache",
-            "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
-            "Expires"             => "0"
+            'Content-type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=$filename",
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
         ];
 
         $columns = [
-            'المعرف (ID)', 
-            'اسم الطالب (Name)', 
-            'البريد الإلكتروني (Email)', 
-            'رقم الهاتف (Phone)', 
-            'النوع (Gender)', 
-            'البلد (Country)', 
+            'المعرف (ID)',
+            'اسم الطالب (Name)',
+            'البريد الإلكتروني (Email)',
+            'رقم الهاتف (Phone)',
+            'النوع (Gender)',
+            'البلد (Country)',
             'العنوان (Address)',
-            'رصيد الدقائق المتبقي (Remaining Minutes)', 
-            'تاريخ التسجيل (Join Date)'
+            'رصيد الدقائق المتبقي (Remaining Minutes)',
+            'تاريخ التسجيل (Join Date)',
         ];
 
-        $callback = function() use($students, $columns) {
+        $callback = function () use ($students, $columns, $now) {
             $file = fopen('php://output', 'w');
-            fputs($file, "\xEF\xBB\xBF");
+            fwrite($file, "\xEF\xBB\xBF");
             fputcsv($file, $columns);
 
             foreach ($students as $student) {
-                $gender = ($student->student->gender ?? '') == 'male' ? 'ذكر' : 'أنثى';
+                $rawGender = $student->student?->gender;
+                $gender = $rawGender === 'male' ? 'ذكر' : ($rawGender === 'female' ? 'أنثى' : '');
+                $remainingMinutes = UserPackage::normalizeNumber(
+                    $student->packages
+                        ->filter(fn (UserPackage $up) => $this->isActiveUsablePackage($up, $now))
+                        ->sum('remaining_minutes')
+                );
+
                 fputcsv($file, [
                     $student->id,
-                    $student->name,
-                    $student->email,
-                    $student->student->phone ?? '',
+                    $this->sanitizeCsvCell($student->name),
+                    $this->sanitizeCsvCell($student->email),
+                    $this->sanitizeCsvCell($student->student?->phone ?? ''),
                     $gender,
-                    $student->student->country->name ?? '',
-                    $student->student->address ?? '',
-                    $student->packages->where('status', 'active')->sum('remaining_minutes') ?? 0,
-                    $student->created_at ? $student->created_at->format('Y-m-d') : ''
+                    $this->sanitizeCsvCell($student->student?->country?->name ?? ''),
+                    $this->sanitizeCsvCell($student->student?->address ?? ''),
+                    $remainingMinutes,
+                    $student->created_at ? $student->created_at->format('Y-m-d') : '',
                 ]);
             }
+
             fclose($file);
         };
 
@@ -302,44 +377,16 @@ public function index(Request $request)
 
     public function exportPdf(Request $request)
     {
-        $query = User::where('role', 'student')->with('student.country', 'packages.package');
+        $now = Carbon::now();
+        $students = $this->buildFilteredQuery($request, $now, false)->get();
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', '%' . $search . '%')
-                  ->orWhere('email', 'like', '%' . $search . '%')
-                  ->orWhereHas('student', function ($sq) use ($search) {
-                      $sq->where('phone', 'like', '%' . $search . '%');
-                  });
-            });
-        }
-
-        if ($request->filled('country') && $request->country !== 'all') {
-            $country = $request->country;
-            $query->whereHas('student.country', function ($q) use ($country) {
-                $q->where('name', $country);
-            });
-        }
-
-        if ($request->filled('date')) {
-            $query->whereDate('created_at', $request->date);
-        }
-
-        if ($request->filled('filter') && $request->filter !== 'all') {
-            if ($request->filter === 'gift') {
-                $query->whereHas('packages', function ($q) {
-                    $q->where('is_gift', true);
-                });
-            } elseif (str_starts_with($request->filter, 'pkg-')) {
-                $pkgName = str_replace('pkg-', '', $request->filter);
-                $query->whereHas('packages.package', function ($q) use ($pkgName) {
-                    $q->where('name', $pkgName);
-                });
-            }
-        }
-
-        $students = $query->latest()->get();
+        $students->each(function (User $student) use ($now) {
+            $student->active_unexpired_minutes = UserPackage::normalizeNumber(
+                $student->packages
+                    ->filter(fn (UserPackage $up) => $this->isActiveUsablePackage($up, $now))
+                    ->sum('remaining_minutes')
+            );
+        });
 
         $pdf = \PDF::loadView('dashboard.exports.students_pdf', compact('students'), [], [
             'title' => 'قائمة الطلاب',
@@ -347,9 +394,166 @@ public function index(Request $request)
             'orientation' => 'L',
             'autoArabic' => true,
             'autoLangToFont' => true,
-            'autoScriptToLang' => true
+            'autoScriptToLang' => true,
         ]);
 
-        return $pdf->download('students_list_' . date('Y-m-d') . '.pdf');
+        return $pdf->download('students_list_'.date('Y-m-d').'.pdf');
+    }
+
+    /**
+     * مصدر الحقيقة الموحد لفلترة وترتيب الطلاب في العرض والتصدير.
+     */
+    private function buildFilteredQuery(Request $request, Carbon $now, bool $includeActivityCounts = false): Builder
+    {
+        $activePackageConstraint = function (Builder $q) use ($now) {
+            $this->applyActiveUsablePackageConstraint($q, $now);
+        };
+
+        $relations = ['student.country', 'packages.package'];
+        if ($includeActivityCounts) {
+            $relations[] = 'parent:id,name';
+        }
+
+        $query = User::where('role', 'student')
+            ->with($relations);
+
+        if ($includeActivityCounts) {
+            $query->withCount([
+                'dependents',
+                'callSessions as completed_calls_count' => fn (Builder $q) => $q->where('status', 'ended'),
+                'slotBookings as completed_bookings_count' => fn (Builder $q) => $q->where('status', 'completed'),
+            ]);
+        }
+
+        // أ. البحث المفتوح (الاسم، الإيميل، الهاتف)
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            if ($search !== '') {
+                $query->where(function (Builder $q) use ($search) {
+                    $q->where('users.name', 'like', '%'.$search.'%')
+                        ->orWhere('users.email', 'like', '%'.$search.'%')
+                        ->orWhereHas('student', function (Builder $sq) use ($search) {
+                            $sq->where('phone', 'like', '%'.$search.'%');
+                        });
+                });
+            }
+        }
+
+        // ب. فلتر الدولة
+        if ($request->filled('country') && $request->input('country') !== 'all') {
+            $country = (string) $request->input('country');
+            $query->whereHas('student.country', function (Builder $q) use ($country) {
+                $q->where('name', $country);
+            });
+        }
+
+        // ج. فلتر تاريخ الانضمام
+        if ($request->filled('date')) {
+            $query->whereDate('users.created_at', (string) $request->input('date'));
+        }
+
+        // د. فلتر الباقات وهدايا الإدارة
+        if ($request->filled('filter') && $request->input('filter') !== 'all') {
+            $filter = (string) $request->input('filter');
+            if ($filter === 'gift') {
+                $query->whereHas('packages', function (Builder $q) {
+                    $q->where('is_gift', true)
+                        ->whereNotNull('package_id');
+                });
+            } elseif (str_starts_with($filter, 'pkg-')) {
+                $pkgName = substr($filter, 4);
+                $query->whereHas('packages.package', function (Builder $q) use ($pkgName) {
+                    $q->where('name', $pkgName);
+                });
+            }
+        }
+
+        // هـ. فلتر حالة الرصيد النشط غير المنتهي
+        $balanceStatus = (string) $request->input('balance_status', 'all');
+        if ($balanceStatus === 'has_balance') {
+            $query->whereHas('packages', $activePackageConstraint);
+        } elseif ($balanceStatus === 'zero_balance') {
+            $query->whereDoesntHave('packages', $activePackageConstraint);
+        }
+
+        // و. فلتر نوع الحساب (مستقل / ولي أمر / تابع)
+        $accountType = (string) $request->input('account_type', 'all');
+        if ($accountType === 'independent') {
+            $query->whereNull('users.parent_id')
+                ->whereDoesntHave('dependents');
+        } elseif ($accountType === 'parent') {
+            $query->whereHas('dependents');
+        } elseif ($accountType === 'dependent') {
+            $query->whereNotNull('users.parent_id');
+        }
+
+        // ز. الترتيب المرن
+        $sort = (string) $request->input('sort', 'latest');
+        if ($sort === 'most_minutes') {
+            $query->withSum(['packages as active_minutes_sum' => $activePackageConstraint], 'remaining_minutes')
+                ->orderByDesc('active_minutes_sum')
+                ->orderByDesc('users.id');
+        } elseif ($sort === 'oldest') {
+            $query->orderBy('users.created_at', 'asc')
+                ->orderBy('users.id', 'asc');
+        } elseif ($sort === 'name_asc') {
+            $query->orderBy('users.name', 'asc')
+                ->orderBy('users.id', 'asc');
+        } else {
+            $query->orderBy('users.created_at', 'desc')
+                ->orderBy('users.id', 'desc');
+        }
+
+        return $query;
+    }
+
+    private function applyActiveUsablePackageConstraint(Builder $query, Carbon $now): void
+    {
+        $query->whereIn('status', ['active', 'Active'])
+            ->where('remaining_minutes', '>', 0)
+            ->where(function (Builder $q) use ($now) {
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', $now);
+            });
+    }
+
+    private function isActiveUsablePackage(UserPackage $package, Carbon $now): bool
+    {
+        return $package->isCurrentlyActive($now) && (float) $package->remaining_minutes > 0;
+    }
+
+    private function formatProfilePhotoUrl(?string $rawPath): ?string
+    {
+        if (! $rawPath) {
+            return null;
+        }
+
+        if (filter_var($rawPath, FILTER_VALIDATE_URL)) {
+            return $rawPath;
+        }
+
+        return asset('storage/'.ltrim($rawPath, '/'));
+    }
+
+    private function normalizeNullableField(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string) ($value ?? '');
+
+        if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$str;
+        }
+
+        return $str;
     }
 }
