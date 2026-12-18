@@ -4,25 +4,26 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Models\UserPackage;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SettingController extends Controller
 {
     public function toggleTeacherRegistration(Request $request)
     {
-        // 1. استدعاء أو إنشاء الإعدادات
-        $setting = Setting::firstOrCreate([]);
+        $raw = $request->input('teacher_application_status');
+        $isOpen = $request->boolean('teacher_application_status')
+            || (is_string($raw) && strtolower(trim($raw)) === 'open');
+        $status = $isOpen ? 'open' : 'close';
 
-        // 2. التحقق من الـ Checkbox وتحويله للنص المناسب
-        // إذا تم تحديد المربع (true) -> القيمة تصبح 'open'
-        // إذا لم يتم تحديده (false) -> القيمة تصبح 'close'
-        $status = $request->has('teacher_application_status') ? 'open' : 'close';
+        DB::transaction(function () use ($status) {
+            $setting = Setting::firstOrCreate([]);
+            $setting->teacher_application_status = $status;
+            $setting->save();
+        });
 
-        // 3. الحفظ
-        $setting->teacher_application_status = $status;
-        $setting->save();
-
-        // 4. رسالة النجاح
         $message = ($status === 'open')
             ? 'تم فتح باب التسجيل بنجاح'
             : 'تم إغلاق باب التسجيل بنجاح';
@@ -33,21 +34,73 @@ class SettingController extends Controller
     public function freeMinutes()
     {
         $setting = Setting::firstOrCreate([]);
-        return view('dashboard.settings.free_minutes', compact('setting'));
+        $now = Carbon::now();
+
+        $welcomeQuery = UserPackage::query()
+            ->whereNull('package_id')
+            ->where('is_gift', true);
+
+        $totalGrantsCount = (clone $welcomeQuery)->count();
+
+        $activeAggregates = (clone $welcomeQuery)
+            ->whereIn('status', ['active', 'Active'])
+            ->where('remaining_minutes', '>', 0)
+            ->where(function ($q) use ($now) {
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', $now);
+            })
+            ->selectRaw('COUNT(*) as active_count, COALESCE(SUM(remaining_minutes), 0) as total_remaining')
+            ->first();
+
+        $activeGrantsCount = (int) ($activeAggregates->active_count ?? 0);
+        $totalRemainingMinutes = UserPackage::normalizeNumber(round((float) ($activeAggregates->total_remaining ?? 0), 2));
+        $expiredOrUsedCount = max(0, $totalGrantsCount - $activeGrantsCount);
+
+        $stats = [
+            'total_grants_count' => $totalGrantsCount,
+            'active_grants_count' => $activeGrantsCount,
+            'total_remaining_minutes' => $totalRemainingMinutes,
+            'expired_or_used_count' => $expiredOrUsedCount,
+        ];
+
+        return view('dashboard.settings.free_minutes', compact('setting', 'stats'));
     }
 
     public function updateFreeMinutes(Request $request)
     {
-        $request->validate([
-            'free_minutes_amount' => 'required|numeric|min:0',
-            'free_minutes_validity_days' => 'required|integer|min:0',
+        $validated = $request->validate([
+            'free_minutes_amount' => ['required', 'integer', 'min:0', 'max:10000'],
+            'free_minutes_validity_days' => ['required', 'integer', 'min:0', 'max:3650'],
+        ], [
+            'free_minutes_amount.required' => 'عدد الدقائق المجانية مطلوب.',
+            'free_minutes_amount.integer' => 'عدد الدقائق المجانية يجب أن يكون رقماً صحيحاً.',
+            'free_minutes_amount.min' => 'عدد الدقائق المجانية يجب أن يكون 0 أو أكثر.',
+            'free_minutes_amount.max' => 'عدد الدقائق المجانية لا يمكن أن يتجاوز 10,000 دقيقة.',
+            'free_minutes_validity_days.required' => 'فترة الصلاحية مطلوبة.',
+            'free_minutes_validity_days.integer' => 'فترة الصلاحية يجب أن تكون رقماً صحيحاً بالأيام.',
+            'free_minutes_validity_days.min' => 'فترة الصلاحية يجب أن تكون 0 أو أكثر.',
+            'free_minutes_validity_days.max' => 'فترة الصلاحية لا يمكن أن تتجاوز 3,650 يوماً.',
         ]);
 
-        $setting = Setting::firstOrCreate([]);
-        $setting->free_minutes_enabled = $request->has('free_minutes_enabled');
-        $setting->free_minutes_amount = $request->free_minutes_amount;
-        $setting->free_minutes_validity_days = $request->free_minutes_validity_days;
-        $setting->save();
+        $enabled = $request->boolean('free_minutes_enabled');
+        $amount = (int) $validated['free_minutes_amount'];
+        $validityDays = (int) $validated['free_minutes_validity_days'];
+
+        if ($enabled && $amount <= 0) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors([
+                    'free_minutes_amount' => 'عند تفعيل الميزة يجب أن يكون عدد الدقائق المجانية أكبر من 0.',
+                ]);
+        }
+
+        DB::transaction(function () use ($enabled, $amount, $validityDays) {
+            $setting = Setting::firstOrCreate([]);
+            $setting->free_minutes_enabled = $enabled;
+            $setting->free_minutes_amount = $amount;
+            $setting->free_minutes_validity_days = $validityDays;
+            $setting->save();
+        });
 
         return redirect()->back()->with('success', 'تم حفظ إعدادات الدقائق المجانية بنجاح.');
     }

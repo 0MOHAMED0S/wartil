@@ -1,191 +1,633 @@
 @extends('dashboard.layouts.master')
 
+@section('styles')
+    <style>
+        :root {
+            --fm-primary: #0d9488;
+            --fm-dark: #1a4d2e;
+            --fm-soft: #f0fdfa;
+            --fm-border: #e2e8f0;
+            --fm-muted: #64748b;
+        }
+
+        /* --- Executive Toasts --- */
+        .fixed-alert-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 10000;
+            width: 100%;
+            max-width: 360px;
+            pointer-events: none;
+        }
+
+        .custom-toast {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            overflow: hidden;
+            position: relative;
+            border-left: 5px solid transparent;
+            animation: slideInRight 0.4s ease;
+            direction: rtl;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.1);
+        }
+
+        .custom-toast.success { border-left-color: #0d9488; }
+        .custom-toast.error { border-left-color: #ef4444; }
+        .toast-content { padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+        .toast-title { font-weight: 800; font-size: 0.88rem; color: #1e293b; display: block; }
+        .toast-message { margin: 0; font-size: 0.8rem; color: #64748b; }
+
+        @keyframes slideInRight { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOutRight { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
+
+        /* --- Executive 4-Card KPI Row --- */
+        .kpi-card {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 18px 20px;
+            border: 1px solid #edf2f7;
+            box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            height: 100%;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 14px 24px -8px rgba(15, 23, 42, 0.08);
+            border-color: rgba(13, 148, 136, 0.32);
+        }
+
+        .kpi-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+
+        .status-active-pulse {
+            width: 8px;
+            height: 8px;
+            background: #16a34a;
+            border-radius: 50%;
+            display: inline-block;
+            animation: pulseGreen 1.6s infinite;
+        }
+
+        @keyframes pulseGreen {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.65); }
+            70% { transform: scale(1); box-shadow: 0 0 0 7px rgba(22, 163, 74, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+        }
+
+        /* --- Settings Card --- */
+        .settings-card {
+            border-radius: 20px;
+            border: 1px solid var(--fm-border);
+            box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.06);
+            overflow: hidden;
+            background: #ffffff;
+        }
+
+        .settings-card-header {
+            background: linear-gradient(135deg, var(--fm-dark) 0%, var(--fm-primary) 100%);
+            color: #ffffff;
+            padding: 22px 26px;
+        }
+
+        .header-icon-badge {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.16);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+            flex-shrink: 0;
+        }
+
+        .toggle-panel {
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 15px;
+            padding: 18px 20px;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+        }
+
+        .toggle-panel.is-enabled {
+            background: #f0fdfa;
+            border-color: #99f6e4;
+        }
+
+        .form-control-pro {
+            border: 1.5px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 11px 14px;
+            background: #f8fafc;
+            font-size: 0.96rem;
+            font-weight: 700;
+            color: #0f172a;
+            transition: all 0.2s ease;
+        }
+
+        .form-control-pro:focus {
+            background: #ffffff;
+            border-color: var(--fm-primary);
+            box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+        }
+
+        .fields-section {
+            transition: opacity 0.2s ease;
+        }
+
+        .fields-section.is-muted {
+            opacity: 0.72;
+        }
+
+        .preset-chip {
+            border-radius: 999px;
+            padding: 5px 12px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .preset-chip:hover {
+            border-color: var(--fm-primary);
+            color: var(--fm-primary);
+            background: var(--fm-soft);
+        }
+
+        .preset-chip.active {
+            background: var(--fm-primary);
+            border-color: var(--fm-primary);
+            color: #ffffff;
+            box-shadow: 0 3px 8px rgba(13, 148, 136, 0.22);
+        }
+
+        .btn-save-wartil {
+            background: linear-gradient(135deg, var(--fm-dark) 0%, var(--fm-primary) 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 999px;
+            padding: 11px 28px;
+            font-weight: 700;
+            font-size: 0.92rem;
+            box-shadow: 0 6px 14px rgba(13, 148, 136, 0.25);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-save-wartil:hover:not(:disabled) {
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(13, 148, 136, 0.34);
+        }
+
+        /* --- Live Student Wallet Preview Card --- */
+        .preview-card {
+            border-radius: 20px;
+            border: 1px solid var(--fm-border);
+            background: #ffffff;
+            box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.06);
+            overflow: hidden;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .wallet-mock-banner {
+            border-radius: 16px;
+            padding: 22px;
+            color: #ffffff;
+            background: linear-gradient(135deg, #1a4d2e 0%, #0d9488 70%, #14b8a6 100%);
+            box-shadow: 0 10px 22px -6px rgba(13, 148, 136, 0.35);
+            transition: all 0.25s ease;
+        }
+
+        .wallet-mock-banner.is-disabled {
+            background: linear-gradient(135deg, #475569 0%, #64748b 100%);
+            box-shadow: 0 8px 18px -6px rgba(71, 85, 105, 0.28);
+        }
+
+        .wallet-mock-banner.is-warning {
+            background: linear-gradient(135deg, #b45309 0%, #d97706 100%);
+            box-shadow: 0 8px 18px -6px rgba(180, 83, 9, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            .fixed-alert-container { right: 10px; left: 10px; top: 10px; width: auto; max-width: none; }
+        }
+    </style>
+@endsection
+
+@section('title')
+    <h5 class="m-0 fw-bold fs-5 text-dark">إعدادات الدقائق المجانية</h5>
+@endsection
+
 @section('content')
-<!-- Import SweetAlert2 for modern alerts -->
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    @php
+        $isEnabled = old('_token') !== null
+            ? (bool) old('free_minutes_enabled')
+            : (bool) $setting->free_minutes_enabled;
+        $initialAmount = (int) old('free_minutes_amount', (int) round((float) ($setting->free_minutes_amount ?? 0)));
+        $initialValidity = (int) old('free_minutes_validity_days', (int) ($setting->free_minutes_validity_days ?? 0));
+    @endphp
 
-<style>
-    .gift-settings-card {
-        border-radius: 15px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
-        border: none;
-        overflow: hidden;
-    }
-    .gift-header {
-        background: linear-gradient(135deg, #6f42c1 0%, #8965cd 100%);
-        color: white;
-        padding: 25px;
-        border-radius: 15px 15px 0 0;
-    }
-    .gift-icon-container {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 60px;
-        height: 60px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.2);
-        margin-bottom: 15px;
-    }
-    .gift-icon-container i {
-        font-size: 28px;
-        color: white;
-    }
-    .settings-wrapper {
-        padding: 30px;
-        background: #ffffff;
-    }
-    .switch-container {
-        background: #f8f9fa;
-        border: 1px solid #edf2f9;
-        border-radius: 12px;
-        padding: 20px;
-        transition: all 0.3s ease;
-    }
-    .switch-container:hover {
-        box-shadow: 0 5px 15px rgba(0,0,0,0.03);
-    }
-    .form-control-custom {
-        border: 2px solid #e9ecef;
-        border-radius: 8px;
-        padding: 12px 15px;
-        transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
-        width: 100%;
-        background-color: #fff;
-    }
-    .form-control-custom:focus {
-        border-color: #6f42c1;
-        box-shadow: 0 0 0 0.2rem rgba(111, 66, 193, 0.25);
-        outline: 0;
-    }
-    .btn-save {
-        background: linear-gradient(135deg, #6f42c1 0%, #8965cd 100%);
-        color: white;
-        border: none;
-        padding: 12px 30px;
-        border-radius: 8px;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-        transition: all 0.3s;
-    }
-    .btn-save:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 15px rgba(111, 66, 193, 0.3);
-        color: white;
-    }
-</style>
-
-<div class="container-fluid py-5">
-    <div class="row justify-content-center">
-        <div class="col-xl-8 col-lg-10">
-            
-            <div class="card gift-settings-card">
-                <!-- Header -->
-                <div class="gift-header text-center">
-                    <div class="gift-icon-container">
-                        <i class="fas fa-gift"></i>
+    {{-- Executive Toast Container --}}
+    <div class="fixed-alert-container" id="toastContainer">
+        @if (session('success'))
+            <div class="custom-toast success shadow-lg" role="alert">
+                <div class="toast-content">
+                    <i class="fa-solid fa-circle-check text-success fs-4"></i>
+                    <div class="flex-grow-1">
+                        <span class="toast-title">تم الحفظ بنجاح</span>
+                        <p class="toast-message">{{ session('success') }}</p>
                     </div>
-                    <h3 class="text-white mb-2 fw-bold">إعدادات الدقائق المجانية</h3>
-                    <p class="text-white-50 mb-0">تحكم في الهدايا الترحيبية للطلاب الجدد عند التسجيل في المنصة</p>
-                </div>
-                
-                <!-- Body -->
-                <div class="settings-wrapper">
-                    
-                    <!-- Alerts -->
-                    @if(session('success'))
-                        <div class="alert alert-success alert-dismissible fade show" role="alert" style="background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; border-radius: 8px;">
-                            <i class="fas fa-check-circle me-2"></i> <strong>نجاح!</strong> {{ session('success') }}
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                        </div>
-                    @endif
-
-                    @if($errors->any())
-                        <div class="alert alert-danger alert-dismissible fade show" role="alert" style="background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; border-radius: 8px;">
-                            <i class="fas fa-exclamation-triangle me-2"></i> <strong>تنبيه!</strong>
-                            <ul class="mb-0 mt-2">
-                                @foreach($errors->all() as $error)
-                                    <li>{{ $error }}</li>
-                                @endforeach
-                            </ul>
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                        </div>
-                    @endif
-
-                    <form action="{{ route('settings.updateFreeMinutes') }}" method="POST">
-                        @csrf
-                        
-                        <!-- Toggle Switch -->
-                        <div class="switch-container mb-4 d-flex justify-content-between align-items-center">
-                            <div>
-                                <h5 class="mb-1 fw-bold" style="color: #2b3445;">تفعيل الميزة</h5>
-                                <p class="text-muted mb-0 font-size-sm">عند تفعيل هذا الخيار، سيحصل الطلاب الجدد على الرصيد المجاني بمجرد إكمال التسجيل.</p>
-                            </div>
-                            <div class="form-check form-switch ps-0 m-0">
-                                <input class="form-check-input float-end" type="checkbox" id="free_minutes_enabled" name="free_minutes_enabled" value="1" {{ $setting->free_minutes_enabled ? 'checked' : '' }} style="width: 50px; height: 25px; cursor: pointer;">
-                            </div>
-                        </div>
-
-                        <!-- Inputs Grid -->
-                        <div class="row g-4 mb-4">
-                            <!-- Minutes Amount -->
-                            <div class="col-md-6">
-                                <div class="form-group mb-0">
-                                    <label class="form-label fw-bold" style="color: #495057;">عدد الدقائق المجانية <span class="text-danger">*</span></label>
-                                    <input type="number" class="form-control-custom" name="free_minutes_amount" value="{{ old('free_minutes_amount', $setting->free_minutes_amount ?? 0) }}" min="0" step="1" required placeholder="مثال: 30">
-                                    <small class="text-muted mt-2 d-block"><i class="fas fa-info-circle ms-1 text-primary"></i> الرصيد الذي سيتم إضافته لمحفظة الطالب.</small>
-                                </div>
-                            </div>
-                            
-                            <!-- Validity Days -->
-                            <div class="col-md-6">
-                                <div class="form-group mb-0">
-                                    <label class="form-label fw-bold" style="color: #495057;">فترة الصلاحية (بالأيام) <span class="text-danger">*</span></label>
-                                    <input type="number" class="form-control-custom" name="free_minutes_validity_days" value="{{ old('free_minutes_validity_days', $setting->free_minutes_validity_days ?? 0) }}" min="0" step="1" required placeholder="مثال: 7">
-                                    <small class="text-muted mt-2 d-block"><i class="fas fa-info-circle ms-1 text-primary"></i> اكتب <strong class="text-dark">0</strong> لتكون الدقائق بدون تاريخ انتهاء.</small>
-                                </div>
-                            </div>
-                        </div>
-
-                        <hr style="background-color: #e9ecef; height: 2px; margin: 30px 0;">
-
-                        <!-- Submit Button -->
-                        <div class="d-flex justify-content-end">
-                            <button type="submit" class="btn-save">
-                                <i class="fas fa-save me-2"></i> حفظ الإعدادات
-                            </button>
-                        </div>
-                    </form>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
                 </div>
             </div>
-            
+        @endif
+
+        @if ($errors->any())
+            <div class="custom-toast error shadow-lg" role="alert">
+                <div class="toast-content">
+                    <i class="fa-solid fa-triangle-exclamation text-danger fs-4"></i>
+                    <div class="flex-grow-1">
+                        <span class="toast-title">يرجى التحقق من المدخلات</span>
+                        <p class="toast-message">{{ $errors->first() }}</p>
+                    </div>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
+                </div>
+            </div>
+        @endif
+    </div>
+
+    <div class="container-fluid p-3 p-md-4">
+
+        {{-- Page Header --}}
+        <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-3">
+            <div>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item small">
+                            @if (Route::has('admin.dashboard'))
+                                <a href="{{ route('admin.dashboard') }}" class="text-decoration-none text-muted">الرئيسية</a>
+                            @else
+                                <span class="text-muted">الرئيسية</span>
+                            @endif
+                        </li>
+                        <li class="breadcrumb-item small active text-success fw-bold">إعدادات الدقائق المجانية</li>
+                    </ol>
+                </nav>
+                <h4 class="fw-bold text-dark m-0">إعدادات الدقائق الترحيبية المجانية</h4>
+                <p class="text-muted small mt-1 mb-0">
+                    التحكم الكامل في الرصيد الترحيبي الممنوح تلقائياً للطلاب الجدد فور إكمال التسجيل.
+                </p>
+            </div>
+        </div>
+
+        {{-- 1. Executive 4-Card KPI Row --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">حالة الميزة الآن</small>
+                        <span class="kpi-icon" style="background: {{ $setting->free_minutes_enabled ? '#f0fdf4' : '#f1f5f9' }}; color: {{ $setting->free_minutes_enabled ? '#16a34a' : '#64748b' }};">
+                            <i class="fa-solid fa-power-off"></i>
+                        </span>
+                    </div>
+                    <div>
+                        @if ($setting->free_minutes_enabled)
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2">
+                                <span class="status-active-pulse"></span> مفعّلة حالياً
+                            </span>
+                        @else
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-2 fw-bold">
+                                معطّلة حالياً
+                            </span>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">إجمالي الطلاب المستفيدين</small>
+                        <span class="kpi-icon" style="background: #f0fdfa; color: #0d9488;">
+                            <i class="fa-solid fa-user-graduate"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">
+                            {{ number_format($stats['total_grants_count']) }} <small class="fs-6 fw-normal text-muted">طالب</small>
+                        </h3>
+                        <small class="text-muted" style="font-size: 0.72rem;">
+                            مستخدمة / منتهية: {{ number_format($stats['expired_or_used_count']) }}
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">منح نشطة حالياً</small>
+                        <span class="kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                            <i class="fa-solid fa-gift"></i>
+                        </span>
+                    </div>
+                    <h3 class="m-0 fw-bold text-dark">
+                        {{ number_format($stats['active_grants_count']) }} <small class="fs-6 fw-normal text-muted">منحة</small>
+                    </h3>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">الدقائق الترحيبية المتبقية</small>
+                        <span class="kpi-icon" style="background: #fef3c7; color: #d97706;">
+                            <i class="fa-regular fa-clock"></i>
+                        </span>
+                    </div>
+                    <h3 class="m-0 fw-bold text-success">
+                        {{ number_format($stats['total_remaining_minutes']) }} <small class="fs-6 fw-normal text-muted">دقيقة</small>
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        {{-- 2. 2-Column Responsive Layout (Settings Form + Live Student Preview) --}}
+        <div class="row g-4 align-items-stretch">
+            {{-- Settings Form Card --}}
+            <div class="col-12 col-lg-7">
+                <div class="settings-card h-100">
+                    <div class="settings-card-header d-flex align-items-center gap-3">
+                        <div class="header-icon-badge">
+                            <i class="fa-solid fa-gift"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold m-0 text-white">تكوين الهدية الترحيبية للطلاب الجدد</h5>
+                            <p class="small text-white text-opacity-75 mb-0 mt-1">
+                                تُضاف تلقائياً لمحفظة الطالب فور إكمال التسجيل دون الحاجة لشراء باقة.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="p-4">
+                        @if ($errors->any())
+                            <div class="alert alert-danger rounded-3 border-0 small mb-4">
+                                <div class="fw-bold mb-1"><i class="fa-solid fa-circle-exclamation me-1"></i> تعذر حفظ الإعدادات:</div>
+                                <ul class="mb-0 ps-3">
+                                    @foreach ($errors->all() as $error)
+                                        <li>{{ $error }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+
+                        <form action="{{ route('settings.updateFreeMinutes') }}" method="POST" id="freeMinutesForm">
+                            @csrf
+
+                            {{-- Master Enable Toggle --}}
+                            <div class="toggle-panel mb-4 d-flex justify-content-between align-items-center gap-3 {{ $isEnabled ? 'is-enabled' : '' }}" id="togglePanelBox">
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <h6 class="m-0 fw-bold text-dark">تفعيل منح الدقائق المجانية</h6>
+                                        <span class="badge rounded-pill px-2 py-1 fw-bold {{ $isEnabled ? 'bg-success text-white' : 'bg-secondary-subtle text-secondary' }}" id="toggleStatusPill">
+                                            {{ $isEnabled ? 'مفعّلة' : 'معطّلة' }}
+                                        </span>
+                                    </div>
+                                    <p class="text-muted small mb-0">
+                                        عند التفعيل، يحصل كل طالب جديد على الرصيد المحدد أدناه تلقائياً بمجرد إكمال التسجيل.
+                                    </p>
+                                </div>
+                                <div class="form-check form-switch m-0 p-0">
+                                    <input class="form-check-input m-0" type="checkbox" role="switch"
+                                        id="free_minutes_enabled" name="free_minutes_enabled" value="1"
+                                        {{ $isEnabled ? 'checked' : '' }}
+                                        style="width: 3.1rem; height: 1.6rem; cursor: pointer;">
+                                </div>
+                            </div>
+
+                            <div class="alert alert-secondary border-0 rounded-3 small py-2 px-3 mb-3 {{ $isEnabled ? 'd-none' : '' }}" id="disabledHelperHint">
+                                <i class="fa-solid fa-circle-info me-1"></i>
+                                الميزة معطّلة حالياً؛ يمكنك تعديل القيم وحفظها مسبقاً ليتم تطبيقها فور إعادة التفعيل.
+                            </div>
+
+                            {{-- Amount & Validity Fields --}}
+                            <div class="row g-4 fields-section {{ $isEnabled ? '' : 'is-muted' }}" id="fieldsSection">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-bold small text-dark" for="freeMinutesAmount">
+                                        عدد الدقائق المجانية <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="number" id="freeMinutesAmount" name="free_minutes_amount"
+                                        class="form-control form-control-pro @error('free_minutes_amount') is-invalid @enderror"
+                                        value="{{ $initialAmount }}" min="0" max="10000" step="1" required placeholder="مثال: 30">
+                                    <div class="d-flex flex-wrap gap-1 mt-2">
+                                        @foreach ([15, 30, 45, 60] as $presetMin)
+                                            <button type="button" class="preset-chip js-minute-preset" data-value="{{ $presetMin }}">
+                                                {{ $presetMin }} دقيقة
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                    <small class="text-muted mt-2 d-block">
+                                        <i class="fa-solid fa-circle-info text-success me-1"></i>
+                                        الرصيد الذي يُضاف مباشرة لمحفظة الطالب الجديد (الحد الأقصى 10,000 دقيقة).
+                                    </small>
+                                </div>
+
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-bold small text-dark" for="freeMinutesValidity">
+                                        فترة الصلاحية (بالأيام) <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="number" id="freeMinutesValidity" name="free_minutes_validity_days"
+                                        class="form-control form-control-pro @error('free_minutes_validity_days') is-invalid @enderror"
+                                        value="{{ $initialValidity }}" min="0" max="3650" step="1" required placeholder="مثال: 7">
+                                    <div class="d-flex flex-wrap gap-1 mt-2">
+                                        @foreach ([0 => 'بدون انتهاء (0)', 7 => '7 أيام', 14 => '14 يوم', 30 => '30 يوم'] as $days => $label)
+                                            <button type="button" class="preset-chip js-validity-preset" data-value="{{ $days }}">
+                                                {{ $label }}
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                    <small class="text-muted mt-2 d-block">
+                                        <i class="fa-solid fa-circle-info text-success me-1"></i>
+                                        القيمة <strong class="text-dark">0</strong> تعني صلاحية مفتوحة بدون تاريخ انتهاء.
+                                    </small>
+                                </div>
+                            </div>
+
+                            <hr class="my-4 border-secondary-subtle">
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <small class="text-muted">
+                                    <i class="fa-regular fa-clock me-1"></i>
+                                    آخر تحديث: <strong>{{ $setting->updated_at ? $setting->updated_at->format('Y-m-d h:i A') : 'لم يتم التعديل بعد' }}</strong>
+                                </small>
+                                <button type="submit" class="btn btn-save-wartil" id="saveSettingsBtn">
+                                    <span class="js-btn-label"><i class="fa-solid fa-floppy-disk me-2"></i> حفظ الإعدادات</span>
+                                    <span class="js-btn-loading d-none"><span class="spinner-border spinner-border-sm me-2"></span> جاري الحفظ...</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Live Student Experience Preview Card --}}
+            <div class="col-12 col-lg-5">
+                <div class="preview-card p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h6 class="fw-bold text-dark m-0"><i class="fa-solid fa-mobile-screen-button text-success me-1"></i> معاينة تجربة الطالب الجديد</h6>
+                            <small class="text-muted">تتحدث تلقائياً أثناء تعديلك للإعدادات</small>
+                        </div>
+                        <span class="badge bg-light text-dark border rounded-pill px-2 py-1 small">معاينة حية</span>
+                    </div>
+
+                    <div class="wallet-mock-banner mb-4" id="previewBanner">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <span class="badge bg-white bg-opacity-25 text-white rounded-pill px-3 py-1 fw-bold" id="previewBadge">
+                                هدية ترحيبية 🎁
+                            </span>
+                            <i class="fa-solid fa-wallet fs-4 text-white text-opacity-75"></i>
+                        </div>
+                        <h4 class="fw-bold text-white mb-2" id="previewHeadline"></h4>
+                        <p class="small text-white text-opacity-90 mb-0" id="previewSubtext"></p>
+                    </div>
+
+                    <div class="bg-light rounded-4 p-3 border mt-auto">
+                        <div class="fw-bold small text-dark mb-2">
+                            <i class="fa-solid fa-shield-check text-success me-1"></i> ملخص التأثير الفعلي عند التسجيل
+                        </div>
+                        <ul class="small text-muted mb-0 ps-3 d-flex flex-column gap-2">
+                            <li>تُطبق التغييرات فوراً على <strong>الطلاب الجدد فقط</strong> ولا تؤثر على المنح الصادرة سابقاً.</li>
+                            <li>عند ضبط الصلاحية على <strong>0</strong> يُحفظ تاريخ الانتهاء كـ <code>null</code> (رصيد دائم).</li>
+                            <li>عدد المنح المنتهية أو المستهلكة حتى الآن: <strong class="text-dark">{{ number_format($stats['expired_or_used_count']) }}</strong> منحة.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
-</div>
+@endsection
 
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const toggleSwitch = document.getElementById('free_minutes_enabled');
-        
-        toggleSwitch.addEventListener('change', function() {
-            if(this.checked) {
-                Swal.fire({
-                    title: 'تم التفعيل!',
-                    text: 'سيتم الآن منح الدقائق المجانية للطلاب الجدد، لا تنسَ حفظ الإعدادات.',
-                    icon: 'success',
-                    confirmButtonText: 'حسناً',
-                    confirmButtonColor: '#198754'
+@section('scripts')
+    <script>
+        (function () {
+            function syncPreviewAndPresets() {
+                const toggle = document.getElementById('free_minutes_enabled');
+                const amountInput = document.getElementById('freeMinutesAmount');
+                const validityInput = document.getElementById('freeMinutesValidity');
+                if (!toggle || !amountInput || !validityInput) return;
+
+                const enabled = toggle.checked;
+                const amount = Math.max(0, parseInt(amountInput.value || '0', 10) || 0);
+                const validity = Math.max(0, parseInt(validityInput.value || '0', 10) || 0);
+
+                // Toggle panel visual state
+                const panel = document.getElementById('togglePanelBox');
+                const pill = document.getElementById('toggleStatusPill');
+                const fields = document.getElementById('fieldsSection');
+                const hint = document.getElementById('disabledHelperHint');
+
+                panel.classList.toggle('is-enabled', enabled);
+                fields.classList.toggle('is-muted', !enabled);
+                hint.classList.toggle('d-none', enabled);
+
+                pill.textContent = enabled ? 'مفعّلة' : 'معطّلة';
+                pill.className = `badge rounded-pill px-2 py-1 fw-bold ${enabled ? 'bg-success text-white' : 'bg-secondary-subtle text-secondary'}`;
+
+                // Active chip highlights
+                document.querySelectorAll('.js-minute-preset').forEach(btn => {
+                    btn.classList.toggle('active', Number(btn.dataset.value) === amount);
                 });
-            } else {
-                Swal.fire({
-                    title: 'تم التعطيل!',
-                    text: 'لن يحصل الطلاب الجدد على دقائق مجانية بعد الآن، لا تنسَ حفظ الإعدادات.',
-                    icon: 'warning',
-                    confirmButtonText: 'حسناً',
-                    confirmButtonColor: '#fd7e14'
+                document.querySelectorAll('.js-validity-preset').forEach(btn => {
+                    btn.classList.toggle('active', Number(btn.dataset.value) === validity);
                 });
+
+                // Live Student Wallet Preview
+                const banner = document.getElementById('previewBanner');
+                const badge = document.getElementById('previewBadge');
+                const headline = document.getElementById('previewHeadline');
+                const subtext = document.getElementById('previewSubtext');
+
+                banner.classList.remove('is-disabled', 'is-warning');
+
+                if (!enabled) {
+                    banner.classList.add('is-disabled');
+                    badge.textContent = 'الميزة معطّلة';
+                    headline.textContent = 'بدون رصيد ترحيبي حالياً';
+                    subtext.textContent = 'الميزة معطّلة حالياً — لن يحصل الطلاب الجدد على دقائق مجانية عند التسجيل.';
+                } else if (amount <= 0) {
+                    banner.classList.add('is-warning');
+                    badge.textContent = 'يلزم تحديد الدقائق';
+                    headline.textContent = 'أدخل عدداً أكبر من 0 دقيقة';
+                    subtext.textContent = 'تنبيه: عند تفعيل الميزة يجب أن يكون عدد الدقائق المجانية أكبر من 0 ليتم الحفظ.';
+                } else {
+                    badge.textContent = 'هدية ترحيبية مفعّلة 🎁';
+                    headline.textContent = `+${amount.toLocaleString()} دقيقة ترحيبية مجانية`;
+                    subtext.textContent = validity > 0
+                        ? `صلاحية لمدة ${validity} ${validity === 1 ? 'يوم' : 'أيام'} من تاريخ إكمال التسجيل في محفظة الطالب.`
+                        : 'بدون تاريخ انتهاء — تبقى الدقائق متاحة في محفظة الطالب حتى استهلاكها.';
+                }
             }
-        });
-    });
-</script>
+
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => {
+                    document.querySelectorAll('.custom-toast').forEach(toast => {
+                        toast.style.animation = 'slideOutRight 0.4s ease forwards';
+                        setTimeout(() => toast.remove(), 400);
+                    });
+                }, 5000);
+
+                const toggle = document.getElementById('free_minutes_enabled');
+                const amountInput = document.getElementById('freeMinutesAmount');
+                const validityInput = document.getElementById('freeMinutesValidity');
+
+                toggle?.addEventListener('change', syncPreviewAndPresets);
+                amountInput?.addEventListener('input', syncPreviewAndPresets);
+                validityInput?.addEventListener('input', syncPreviewAndPresets);
+
+                document.querySelectorAll('.js-minute-preset').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        amountInput.value = btn.dataset.value;
+                        syncPreviewAndPresets();
+                    });
+                });
+
+                document.querySelectorAll('.js-validity-preset').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        validityInput.value = btn.dataset.value;
+                        syncPreviewAndPresets();
+                    });
+                });
+
+                const form = document.getElementById('freeMinutesForm');
+                const saveBtn = document.getElementById('saveSettingsBtn');
+                form?.addEventListener('submit', () => {
+                    if (!saveBtn) return;
+                    saveBtn.disabled = true;
+                    saveBtn.querySelector('.js-btn-label')?.classList.add('d-none');
+                    saveBtn.querySelector('.js-btn-loading')?.classList.remove('d-none');
+                });
+
+                syncPreviewAndPresets();
+            });
+        })();
+    </script>
 @endsection
