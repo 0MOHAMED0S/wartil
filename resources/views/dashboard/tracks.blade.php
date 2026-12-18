@@ -1,911 +1,1633 @@
 @extends('dashboard.layouts.master')
 
 @section('styles')
-    <link rel="stylesheet" href="{{ asset('dashboard/css/tracks.css') }}">
     <style>
         :root {
-            --primary-color: #1cc6a4;
-            --primary-dark: #0d9488;
-            --surface-color: #ffffff;
-            --bg-light: #f8fafc;
-            --text-main: #1e293b;
-            --text-muted: #64748b;
-            --border-color: #e2e8f0;
+            --trk-primary: #0d9488;
+            --trk-dark: #1a4d2e;
+            --trk-soft: #f0fdfa;
+            --trk-border: #e2e8f0;
+            --trk-muted: #64748b;
         }
 
-        /* --- نظام التنبيهات (Responsive Toasts) --- */
-        .fixed-alert-container { position: fixed; top: 25px; right: 25px; z-index: 10000; width: 100%; max-width: 350px; pointer-events: none; }
+        /* --- Executive Toasts (Includes slideOutRight) --- */
+        .fixed-alert-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 10000;
+            width: 100%;
+            max-width: 360px;
+            pointer-events: none;
+        }
+
         .custom-toast {
-            pointer-events: auto; background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); border-radius: 14px; margin-bottom: 15px; overflow: hidden; position: relative; border-left: 5px solid transparent; animation: slideInRight 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55); direction: rtl; box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            overflow: hidden;
+            position: relative;
+            border-left: 5px solid transparent;
+            animation: slideInRight 0.4s ease;
+            direction: rtl;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.1);
         }
-        .custom-toast.success { border-left-color: var(--primary-color); }
+
+        .custom-toast.success { border-left-color: #0d9488; }
         .custom-toast.error { border-left-color: #ef4444; }
-        .toast-content { padding: 16px 20px; display: flex; align-items: center; gap: 14px; }
-        .toast-icon { font-size: 1.6rem; }
-        .success .toast-icon { color: var(--primary-color); }
-        .error .toast-icon { color: #ef4444; }
-        .toast-body { flex-grow: 1; text-align: right; }
-        .toast-title { display: block; font-weight: 800; font-size: 0.95rem; color: var(--text-main); }
-        .toast-message { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
-        .toast-close { background: none; border: none; font-size: 1.3rem; color: #94a3b8; cursor: pointer; order: -1; }
-        .toast-progress { height: 3px; width: 100%; background: #f1f5f9; position: absolute; bottom: 0; right: 0; }
-        .toast-progress::before { content: ""; position: absolute; bottom: 0; right: 0; height: 100%; width: 100%; }
-        .success .toast-progress::before { background: var(--primary-color); animation: progressRun 5s linear forwards; }
-        .error .toast-progress::before { background: #ef4444; animation: progressRun 5s linear forwards; }
+        .toast-content { padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+        .toast-title { font-weight: 800; font-size: 0.88rem; color: #1e293b; display: block; }
+        .toast-message { margin: 0; font-size: 0.8rem; color: #64748b; }
 
-        @keyframes progressRun { from { width: 100%; } to { width: 0%; } }
         @keyframes slideInRight { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOutRight { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
 
-        /* --- Scrollbars --- */
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
-        /* --- الفلاتر وأدوات البحث (متجاوبة) --- */
-        .filter-scroll-wrapper { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-        .filter-scroll-wrapper::-webkit-scrollbar { display: none; }
-        .filter-btn { padding: 8px 22px; border-radius: 50px; background: #fff; border: 1px solid var(--border-color); font-size: 0.9rem; font-weight: 700; color: var(--text-muted); cursor: pointer; transition: 0.3s; white-space: nowrap; }
-        .filter-btn.active { background: var(--primary-color); color: #fff; border-color: var(--primary-color); box-shadow: 0 4px 15px rgba(28, 198, 164, 0.25); }
-        .filter-btn:hover:not(.active) { border-color: var(--primary-color); color: var(--primary-color); }
-
-        .search-box { position: relative; flex-grow: 1; min-width: 250px; max-width: 400px; }
-        .search-input { border-radius: 50px; border: 1px solid var(--border-color); padding: 10px 20px 10px 45px; width: 100%; transition: all 0.3s; background: #fff; font-size: 0.95rem; }
-        .search-input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 4px rgba(28, 198, 164, 0.1); outline: none; }
-        .search-icon { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
-
-        /* --- كروت المسارات --- */
-        .track-item { transition: opacity 0.4s ease, transform 0.4s ease; }
-        .track-card { background: #fff; border-radius: 28px; border: 1px solid var(--border-color); display: flex; flex-direction: column; height: 100%; position: relative; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 4px 15px rgba(0,0,0,0.02); padding: 25px; z-index: 1; }
-        .track-card:hover { transform: translateY(-8px); box-shadow: 0 20px 40px rgba(28, 198, 164, 0.1); border-color: var(--primary-color); z-index: 5; }
-        .track-card.stopped { opacity: 0.75; filter: grayscale(40%); }
-        .track-card.stopped:hover { opacity: 1; filter: grayscale(0%); }
-
-        .track-icon-wrapper { width: 70px; height: 70px; border-radius: 20px; background: var(--bg-light); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--primary-color); margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.03); overflow: hidden; }
-        .track-icon-wrapper img { width: 100%; height: 100%; object-fit: cover; }
-        .track-title { font-weight: 800; font-size: 1.25rem; color: var(--text-main); margin-bottom: 10px; }
-        .track-desc { font-size: 0.9rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px; flex-grow: 1; }
-
-        .audience-info { display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; color: #475569; padding: 5px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; margin-bottom: 15px; }
-        .marketing-badge { position: absolute; top: 20px; right: 20px; background: #f59e0b; color: #fff; padding: 4px 12px; border-radius: 50px; font-size: 0.75rem; font-weight: 800; box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3); z-index: 2; }
-
-        .track-stats { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; }
-        .ts-item { display: flex; align-items: center; gap: 5px; font-size: 0.9rem; font-weight: 700; color: var(--text-main); }
-        .ts-item i { color: var(--primary-color); }
-
-        .track-actions { position: absolute; top: 15px; left: 15px; z-index: 10; }
-        .track-actions .btn-dots { width: 35px; height: 35px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--text-muted); transition: 0.2s; }
-        .track-actions .btn-dots:hover { background: var(--bg-light); color: var(--primary-color); }
-        .track-actions .dropdown-toggle::after { display: none; }
-        .dropdown-menu-custom { border: none; box-shadow: 0 15px 35px rgba(0,0,0,0.1); border-radius: 16px; padding: 8px; min-width: 160px; z-index: 1050; }
-        .dropdown-item-custom { border-radius: 10px; padding: 8px 15px; font-size: 0.85rem; font-weight: 700; color: var(--text-main); transition: 0.2s; display: flex; align-items: center; }
-        .dropdown-item-custom:hover { background-color: var(--bg-light); color: var(--primary-color); }
-        .dropdown-item-custom.text-danger:hover { background-color: #fef2f2; color: #ef4444; }
-
-        .track-footer { padding-top: 15px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
-        .status-badge { padding: 5px 12px; border-radius: 50px; font-size: 0.8rem; font-weight: 700; }
-        .form-switch .form-check-input { width: 2.8em; height: 1.4em; cursor: pointer; }
-        .form-switch .form-check-input:checked { background-color: var(--primary-color); border-color: var(--primary-color); }
-
-        .add-track-btn { border: 2px dashed #cbd5e1; background: transparent; color: #94a3b8; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; min-height: 100%; transition: all 0.3s ease; text-align: center; padding: 40px 20px; border-radius: 28px; }
-        .add-track-btn:hover { border-color: var(--primary-color); background: rgba(28, 198, 164, 0.02); color: var(--primary-color); transform: translateY(-5px); }
-        .add-icon-circle { width: 70px; height: 70px; border-radius: 50%; background: #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; font-size: 2rem; margin-bottom: 15px; color: inherit; transition: 0.3s; }
-        .add-track-btn:hover .add-icon-circle { background: var(--primary-color); color: #fff; box-shadow: 0 8px 20px rgba(28, 198, 164, 0.3); }
-
-        /* --- جدول المعلمين (Professional Table) --- */
-        .table-card { border-radius: 24px; overflow: hidden; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.02); background: #fff; }
-        .table-custom th { padding: 18px 20px; font-size: 0.85rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; background: #f8fafc; border-bottom: 2px solid var(--border-color); letter-spacing: 0.5px; }
-        .table-custom td { padding: 18px 20px; vertical-align: middle; border-bottom: 1px solid #f1f5f9; }
-        .table-custom tr:last-child td { border-bottom: none; }
-        .table-custom tbody tr { transition: background-color 0.2s ease; }
-        .table-custom tbody tr:hover { background-color: #fcfcfc; }
-
-        .teacher-avatar { width: 50px; height: 50px; object-fit: cover; border-radius: 14px; border: 2px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.08); background: var(--bg-light); display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--primary-color); font-size: 1.2rem; flex-shrink: 0; }
-
-        .teacher-id-badge { font-family: 'Monaco', monospace; background: #f1f5f9; color: #475569; padding: 4px 10px; border-radius: 8px; font-size: 0.75rem; font-weight: 700; display: inline-block; margin-top: 4px; }
-        .salary-badge { color: #059669; font-weight: 800; font-size: 1rem; }
-        .minutes-badge { background: #e0e7ff; color: #4f46e5; padding: 6px 14px; border-radius: 50px; font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
-
-        .table-btn { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #fff; border: 1px solid var(--border-color); color: var(--text-muted); transition: 0.3s; box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
-        .table-btn:hover { background: var(--primary-color); color: #fff; border-color: var(--primary-color); transform: translateY(-2px); box-shadow: 0 5px 15px rgba(28, 198, 164, 0.2); }
-
-        /* زر تعديل المسار في الجدول */
-        .table-btn.edit-tracks { color: #f59e0b; border-color: #fef3c7; background: #fffbeb; }
-        .table-btn.edit-tracks:hover { background: #f59e0b; color: #fff; border-color: #f59e0b; box-shadow: 0 5px 15px rgba(245, 158, 11, 0.2); }
-
-        /* --- مودال تفاصيل المعلم (Premium Profile Modal) --- */
-        .modal-profile-header { background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-color) 100%); height: 140px; border-radius: 24px 24px 0 0; position: relative; }
-        .avatar-overlap { margin-top: 55px; text-align: center; margin-bottom: 25px; position: relative; z-index: 2; }
-        .avatar-overlap img, .avatar-overlap .fallback-avatar {
-            width: 120px; height: 120px; border-radius: 50%; border: 6px solid #fff;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.12); object-fit: cover; background: #fff;
-            display: inline-flex; align-items: center; justify-content: center;
-            font-size: 3.5rem; font-weight: 800; color: var(--primary-color);
+        /* --- Executive 4-Card KPI Row --- */
+        .kpi-card {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 18px 20px;
+            border: 1px solid #edf2f7;
+            box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            height: 100%;
         }
 
-        .profile-id-tag { background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.05); color: var(--text-muted); font-family: monospace; font-size: 0.85rem; padding: 4px 12px; border-radius: 50px; font-weight: bold; }
-
-        .stat-box-mini { background: #fff; border: 1px solid var(--border-color); border-radius: 16px; padding: 15px; text-align: center; transition: 0.3s; box-shadow: 0 4px 6px rgba(0,0,0,0.02); height: 100%; }
-        .stat-box-mini:hover { transform: translateY(-3px); box-shadow: 0 8px 15px rgba(0,0,0,0.05); }
-        .stat-box-icon { width: 45px; height: 45px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 10px; }
-
-        .detail-card { background: var(--bg-light); border-radius: 20px; padding: 20px; height: 100%; border: 1px solid var(--border-color); }
-        .detail-card-title { font-size: 0.9rem; font-weight: 800; color: var(--text-main); margin-bottom: 18px; display: flex; align-items: center; gap: 8px; border-bottom: 2px solid var(--border-color); padding-bottom: 10px; }
-
-        .info-row { margin-bottom: 14px; display: flex; flex-direction: column; }
-        .info-row:last-child { margin-bottom: 0; }
-        .info-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
-        .info-value { font-size: 0.95rem; color: var(--text-main); font-weight: 600; word-break: break-word; }
-
-        .custom-input { border: 1px solid var(--border-color); border-radius: 14px !important; padding: 12px 18px; font-size: 0.95rem; background: var(--bg-light); transition: all 0.3s ease; }
-        .custom-input:focus { background: #fff; border-color: var(--primary-color); box-shadow: 0 0 0 4px rgba(28, 198, 164, 0.1); }
-        .form-label { font-weight: 700; color: var(--text-main); font-size: 0.85rem; margin-bottom: 8px; }
-        .modal-header-custom { background: linear-gradient(135deg, var(--bg-light) 0%, #ffffff 100%); border-bottom: 1px solid var(--border-color); padding: 25px; border-radius: 24px 24px 0 0; }
-
-        /* Image Preview Box */
-        .image-preview-box { width: 100px; height: 100px; border-radius: 20px; border: 2px dashed #cbd5e1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; position: relative; margin: 0 auto 15px; }
-        .image-preview-box img { width: 100%; height: 100%; object-fit: cover; }
-        .image-preview-box i { font-size: 2rem; color: #cbd5e1; }
-
-        /* --- تصميم اختيار المسارات (Checkbox Grid) --- */
-        .track-checkbox-wrapper { display: block; position: relative; cursor: pointer; height: 100%; }
-        .track-checkbox-input { position: absolute; opacity: 0; cursor: pointer; height: 0; width: 0; }
-        .track-checkbox-box { border: 2px solid var(--border-color); border-radius: 14px; padding: 15px; display: flex; align-items: center; gap: 12px; transition: all 0.2s; background: #fff; height: 100%; }
-        .track-checkbox-input:checked ~ .track-checkbox-box { border-color: var(--primary-color); background: rgba(28, 198, 164, 0.05); box-shadow: 0 4px 10px rgba(28, 198, 164, 0.1); }
-        .track-checkbox-box i.check-icon { color: #cbd5e1; font-size: 1.2rem; transition: 0.2s; }
-        .track-checkbox-input:checked ~ .track-checkbox-box i.check-icon { color: var(--primary-color); }
-
-        /* --- Responsive Fixes --- */
-        @media (max-width: 992px) {
-            .filter-container-wrapper { flex-direction: column; align-items: stretch !important; gap: 15px; }
-            .filter-container-wrapper .search-box, .filter-container-wrapper select { width: 100% !important; max-width: none; }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 14px 24px -8px rgba(15, 23, 42, 0.08);
+            border-color: rgba(13, 148, 136, 0.32);
         }
+
+        .kpi-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+
+        .online-pulse-dot {
+            width: 8px;
+            height: 8px;
+            background: #16a34a;
+            border-radius: 50%;
+            display: inline-block;
+            animation: pulseOnline 1.6s infinite;
+        }
+
+        @keyframes pulseOnline {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.65); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(22, 163, 74, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+        }
+
+        .btn-premium {
+            background: linear-gradient(135deg, var(--trk-dark) 0%, var(--trk-primary) 100%);
+            color: #ffffff;
+            border: none;
+            font-weight: 700;
+            padding: 10px 22px;
+            border-radius: 999px;
+            box-shadow: 0 6px 14px rgba(13, 148, 136, 0.25);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-premium:hover {
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(13, 148, 136, 0.34);
+        }
+
+        /* --- Track Filter Pills --- */
+        .pills-wrap {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+            scrollbar-width: none;
+        }
+
+        .pills-wrap::-webkit-scrollbar { display: none; }
+
+        .pill-btn {
+            border-radius: 999px;
+            padding: 6px 15px;
+            font-weight: 700;
+            font-size: 0.82rem;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .pill-btn:hover:not(.active) {
+            border-color: var(--trk-primary);
+            color: var(--trk-primary);
+            background: var(--trk-soft);
+        }
+
+        .pill-btn.active {
+            background: linear-gradient(135deg, var(--trk-dark), var(--trk-primary));
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 4px 10px rgba(13, 148, 136, 0.22);
+        }
+
+        .pill-count {
+            background: rgba(15, 23, 42, 0.08);
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 0.72rem;
+            font-weight: 800;
+        }
+
+        .pill-btn.active .pill-count {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        /* --- Track Cards --- */
+        .track-card {
+            background: #ffffff;
+            border-radius: 20px;
+            border: 1px solid var(--trk-border);
+            padding: 20px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+        }
+
+        .track-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 16px 28px -8px rgba(13, 148, 136, 0.14);
+            border-color: rgba(13, 148, 136, 0.4);
+        }
+
+        .track-card.is-stopped {
+            background: #f8fafc;
+            opacity: 0.85;
+        }
+
+        .track-icon-box {
+            width: 58px;
+            height: 58px;
+            border-radius: 16px;
+            background: var(--trk-soft);
+            color: var(--trk-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            overflow: hidden;
+            border: 1px solid #ccfbf1;
+            flex-shrink: 0;
+        }
+
+        .track-icon-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .marketing-pill {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #ffffff;
+            font-size: 0.7rem;
+            font-weight: 800;
+            padding: 3px 10px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .teachers-count-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: #f0fdfa;
+            color: #0f766e;
+            border: 1px solid #99f6e4;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-decoration: none;
+            transition: all 0.18s ease;
+        }
+
+        .teachers-count-link:hover {
+            background: #0d9488;
+            color: #ffffff;
+            border-color: #0d9488;
+        }
+
+        .add-track-card {
+            border: 2px dashed #cbd5e1;
+            border-radius: 20px;
+            background: #ffffff;
+            min-height: 240px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 24px;
+            text-align: center;
+            transition: all 0.22s ease;
+        }
+
+        .add-track-card:hover {
+            border-color: var(--trk-primary);
+            background: var(--trk-soft);
+            transform: translateY(-4px);
+        }
+
+        /* --- Teachers Filter Panel & Table --- */
+        .filter-panel {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 18px 20px;
+            border: 1px solid var(--trk-border);
+            box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+            margin-bottom: 18px;
+        }
+
+        .filter-input {
+            border-radius: 11px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            font-size: 0.84rem;
+            font-weight: 600;
+            padding: 8px 12px;
+        }
+
+        .filter-input:focus {
+            background: #ffffff;
+            border-color: var(--trk-primary);
+            box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+        }
+
+        .table-card {
+            border-radius: 18px;
+            overflow: hidden;
+            border: 1px solid var(--trk-border);
+            box-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.05);
+            background: #ffffff;
+        }
+
+        .teachers-table {
+            width: 100%;
+            margin-bottom: 0;
+        }
+
+        .teachers-table th {
+            padding: 15px 16px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .teachers-table td {
+            padding: 15px 16px;
+            vertical-align: middle;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .teachers-table tbody tr:hover td {
+            background-color: #f8fafc;
+        }
+
+        .avatar-wrapper {
+            position: relative;
+            display: inline-flex;
+            flex-shrink: 0;
+        }
+
+        .teacher-avatar-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #ffffff;
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+            background: linear-gradient(135deg, #ccfbf1, #99f6e4);
+            color: #115e59;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1rem;
+        }
+
+        .teacher-avatar-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .presence-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            border: 2px solid #ffffff;
+            position: absolute;
+            bottom: -2px;
+            left: -2px;
+        }
+
+        .presence-dot.online { background: #16a34a; }
+        .presence-dot.offline { background: #94a3b8; }
+
+        .icon-action-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.18s ease;
+            cursor: pointer;
+        }
+
+        .icon-action-btn:hover {
+            background: var(--trk-soft);
+            border-color: var(--trk-primary);
+            color: var(--trk-primary);
+            transform: translateY(-1px);
+        }
+
+        .icon-action-btn.btn-del { color: #ef4444; }
+        .icon-action-btn.btn-del:hover { background: #fef2f2; border-color: #ef4444; color: #dc2626; }
+
+        /* --- Mobile Teacher Cards --- */
+        .mobile-teacher-card {
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid var(--trk-border);
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+
+        /* --- Modals --- */
+        .exec-modal-header {
+            background: linear-gradient(135deg, #1a4d2e 0%, #0d9488 75%, #14b8a6 100%);
+            color: #ffffff;
+            padding: 20px 24px;
+            border-radius: 20px 20px 0 0;
+            position: relative;
+        }
+
+        .form-control-pro {
+            border-radius: 11px;
+            padding: 10px 14px;
+            border: 1.5px solid #e2e8f0;
+            background-color: #f8fafc;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .form-control-pro:focus {
+            background-color: #ffffff;
+            border-color: var(--trk-primary);
+            box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+        }
+
+        .image-preview-box {
+            width: 86px;
+            height: 86px;
+            border-radius: 16px;
+            border: 2px dashed #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            background: #f8fafc;
+            margin: 0 auto 10px;
+        }
+
+        .image-preview-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .track-checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 11px 14px;
+            cursor: pointer;
+            background: #ffffff;
+            transition: all 0.18s ease;
+            height: 100%;
+        }
+
+        .track-checkbox-label:has(input:checked) {
+            border-color: var(--trk-primary);
+            background: var(--trk-soft);
+        }
+
+        .modal-avatar-lg {
+            width: 92px;
+            height: 92px;
+            border-radius: 50%;
+            border: 4px solid #ffffff;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+            background: linear-gradient(135deg, #ccfbf1, #99f6e4);
+            color: #115e59;
+            margin: -46px auto 12px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 2rem;
+            position: relative;
+            z-index: 2;
+        }
+
+        .modal-avatar-lg img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .detail-card {
+            background: #f8fafc;
+            border-radius: 14px;
+            padding: 16px;
+            border: 1px solid #e2e8f0;
+            height: 100%;
+        }
+
+        .rate-pill-box {
+            background: #ffffff;
+            border: 1px solid #ccfbf1;
+            border-radius: 12px;
+            padding: 10px 12px;
+            text-align: center;
+        }
+
         @media (max-width: 768px) {
             .fixed-alert-container { right: 10px; left: 10px; top: 10px; width: auto; max-width: none; }
-            .table-responsive { border-radius: 20px; }
-            .modal-body { padding: 15px !important; }
-            .detail-card { padding: 15px; }
-            .avatar-overlap img, .avatar-overlap .fallback-avatar { width: 100px; height: 100px; font-size: 2.5rem; }
-            .avatar-overlap { margin-top: 50px; }
         }
     </style>
 @endsection
 
 @section('title')
-<div class="d-flex justify-content-between align-items-center w-100">
-    <h5 class="m-0 fw-bold text-dark">إدارة المسارات </h5>
-</div>
+    <h5 class="m-0 fw-bold fs-5 text-dark">إدارة المسارات وطاقم المعلمين</h5>
 @endsection
 
 @section('content')
+    @php
+        $currentTrackFilter = request('track_id', 'all');
+        $currentCategoryFilter = request('category_id', 'all');
+        $currentOnlineFilter = request('online', 'all');
+        $hasActiveTeacherFilters = ($currentTrackFilter !== 'all')
+            || ($currentCategoryFilter !== 'all')
+            || ($currentOnlineFilter !== 'all')
+            || request()->filled('search')
+            || ((int) request('per_page', 15) !== 15);
+    @endphp
 
-<div class="container-fluid p-3 p-md-4">
-
-    {{-- نظام التنبيهات --}}
-    <div class="fixed-alert-container">
-        @if(session('success'))
-            <div class="custom-toast success shadow-lg">
+    {{-- Executive Toast Container (Success + Error + Validation Errors) --}}
+    <div class="fixed-alert-container" id="toastContainer">
+        @if (session('success'))
+            <div class="custom-toast success shadow-lg" role="alert">
                 <div class="toast-content">
-                    <div class="toast-icon"><i class="fa-solid fa-circle-check"></i></div>
-                    <div class="toast-body">
+                    <i class="fa-solid fa-circle-check text-success fs-4"></i>
+                    <div class="flex-grow-1">
                         <span class="toast-title">تم بنجاح</span>
                         <p class="toast-message">{{ session('success') }}</p>
                     </div>
-                    <button type="button" class="toast-close" onclick="this.closest('.custom-toast').remove()">&times;</button>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
                 </div>
-                <div class="toast-progress"></div>
             </div>
         @endif
 
-        @if($errors->any())
-            @foreach($errors->all() as $error)
-                <div class="custom-toast error shadow-lg">
+        @if (session('error'))
+            <div class="custom-toast error shadow-lg" role="alert">
+                <div class="toast-content">
+                    <i class="fa-solid fa-circle-exclamation text-danger fs-4"></i>
+                    <div class="flex-grow-1">
+                        <span class="toast-title">تنبيه</span>
+                        <p class="toast-message">{{ session('error') }}</p>
+                    </div>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
+                </div>
+            </div>
+        @endif
+
+        @if ($errors->any())
+            @foreach ($errors->all() as $error)
+                <div class="custom-toast error shadow-lg" role="alert">
                     <div class="toast-content">
-                        <div class="toast-icon"><i class="fa-solid fa-circle-exclamation"></i></div>
-                        <div class="toast-body">
-                            <span class="toast-title">خطأ</span>
+                        <i class="fa-solid fa-triangle-exclamation text-danger fs-4"></i>
+                        <div class="flex-grow-1">
+                            <span class="toast-title">تحقق من البيانات</span>
                             <p class="toast-message">{{ $error }}</p>
                         </div>
-                        <button type="button" class="toast-close" onclick="this.closest('.custom-toast').remove()">&times;</button>
+                        <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
                     </div>
-                    <div class="toast-progress"></div>
                 </div>
             @endforeach
         @endif
     </div>
 
-    {{-- الإحصائيات وفلاتر المسارات --}}
-    <div class="row align-items-center mb-4 g-3">
-        <div class="col-md-5">
-            <div class="d-flex align-items-center gap-3">
-                <div class="bg-primary bg-opacity-10 text-primary rounded-4 p-3 d-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
-                    <i class="fa-solid fa-layer-group fs-3"></i>
+    <div class="container-fluid p-3 p-md-4">
+
+        {{-- Page Header --}}
+        <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-3">
+            <div>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item small">
+                            @if (Route::has('admin.dashboard'))
+                                <a href="{{ route('admin.dashboard') }}" class="text-decoration-none text-muted">الرئيسية</a>
+                            @else
+                                <span class="text-muted">الرئيسية</span>
+                            @endif
+                        </li>
+                        <li class="breadcrumb-item small active text-success fw-bold">المسارات التعليمية</li>
+                    </ol>
+                </nav>
+                <h4 class="fw-bold text-dark m-0">المسارات التعليمية وتوزيع طاقم المعلمين</h4>
+                <p class="text-muted small mt-1 mb-0">
+                    إدارة مناهج التلاوة والحفظ، متابعة فئات التسعير بالجنيه المصري، وإسناد المسارات للمعلمين.
+                </p>
+            </div>
+            <button type="button" class="btn btn-premium" data-bs-toggle="modal" data-bs-target="#addTrackModal">
+                <i class="fa-solid fa-plus me-2"></i> إضافة مسار جديد
+            </button>
+        </div>
+
+        {{-- 1. Executive 4-Card KPI Row --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">المسارات التعليمية</small>
+                        <span class="kpi-icon" style="background: #f0fdfa; color: #0d9488;">
+                            <i class="fa-solid fa-layer-group"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">{{ number_format($stats['total_tracks']) }} <small class="fs-6 fw-normal text-muted">مسار</small></h3>
+                        <small class="text-muted" style="font-size: 0.74rem;">
+                            <span class="text-success fw-bold">{{ $stats['active_tracks'] }} نشط</span> &bull; {{ $stats['stopped_tracks'] }} متوقف
+                        </small>
+                    </div>
                 </div>
-                <div>
-                    <h4 class="m-0 fw-bold text-dark">{{ $tracks->count() }} مسار تعليمي</h4>
-                    <small class="text-muted fw-bold">{{ $tracks->where('status', 'active')->count() }} نشط حالياً</small>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">طاقم المعلمين</small>
+                        <span class="kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                            <i class="fa-solid fa-chalkboard-user"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">{{ number_format($stats['total_teachers']) }} <small class="fs-6 fw-normal text-muted">معلم</small></h3>
+                        <small class="text-success fw-bold d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                            @if ($stats['online_teachers'] > 0)
+                                <span class="online-pulse-dot"></span>
+                            @endif
+                            <span>{{ number_format($stats['online_teachers']) }} متصل الآن</span>
+                        </small>
+                    </div>
                 </div>
             </div>
-        </div>
-        <div class="col-md-7 d-flex justify-content-md-end">
-            <div class="filter-scroll-wrapper">
-                <button type="button" class="filter-btn track-filter-btn active" data-filter="all">عرض الكل</button>
-                <button type="button" class="filter-btn track-filter-btn" data-filter="active">المسارات النشطة</button>
-                <button type="button" class="filter-btn track-filter-btn" data-filter="stopped">المتوقفة</button>
-            </div>
-        </div>
-    </div>
 
-    {{-- القسم الأول: شبكة المسارات (Track Cards) --}}
-    <div class="row g-4 mb-5" id="tracksGrid">
-        {{-- كرت إضافة مسار جديد --}}
-        <div class="col-12 col-md-6 col-lg-4 col-xl-3">
-            <div class="add-track-btn shadow-sm" data-bs-toggle="modal" data-bs-target="#addTrackModal">
-                <div class="add-icon-circle"><i class="fa-solid fa-plus"></i></div>
-                <h5 class="fw-bold text-dark m-0">إضافة مسار جديد</h5>
-                <span class="small text-muted mt-2">انقر هنا لإنشاء منهج</span>
-            </div>
-        </div>
-
-        @foreach ($tracks as $track)
-        <div class="col-12 col-md-6 col-lg-4 col-xl-3 track-item" data-status="{{ $track->status }}">
-            <div class="track-card {{ $track->status == 'stopped' ? 'stopped' : '' }}">
-
-                @if($track->marketing_value)
-                    <div class="marketing-badge"><i class="fa-solid fa-bolt me-1"></i> {{ $track->marketing_value }}</div>
-                @endif
-
-                {{-- القائمة المنسدلة للكرت --}}
-                <div class="track-actions dropdown">
-                    <button class="btn-dots dropdown-toggle" type="button" data-bs-toggle="dropdown">
-                        <i class="fa-solid fa-ellipsis-vertical"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-custom text-end shadow-lg">
-                        <li>
-                            <a class="dropdown-item dropdown-item-custom" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#editTrack{{ $track->id }}">
-                                <i class="fa-solid fa-pen-to-square me-2 text-primary" style="width: 15px;"></i> تعديل المسار
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">توزيع الفئات</small>
+                        <span class="kpi-icon" style="background: #faf5ff; color: #7c3aed;">
+                            <i class="fa-solid fa-tags"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">{{ number_format($stats['categorized_teachers']) }} <small class="fs-6 fw-normal text-muted">مصنّف</small></h3>
+                        @if ($stats['unassigned_category_teachers'] > 0)
+                            <a href="{{ route('tracks.index', ['category_id' => 'unassigned']) }}#teachersSection"
+                                class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill text-decoration-none mt-1"
+                                style="font-size: 0.7rem;">
+                                <i class="fa-solid fa-triangle-exclamation me-1"></i> {{ $stats['unassigned_category_teachers'] }} بدون فئة
                             </a>
-                        </li>
-                        <li><hr class="dropdown-divider my-1"></li>
-                        <li>
-                            <button type="button" class="dropdown-item dropdown-item-custom text-danger" data-bs-toggle="modal" data-bs-target="#deleteTrack{{ $track->id }}">
-                                <i class="fa-solid fa-trash-can me-2" style="width: 15px;"></i> حذف نهائي
-                            </button>
-                        </li>
-                    </ul>
-                </div>
-
-                <div class="track-icon-wrapper mt-3">
-                    @if($track->icon)
-                        <img src="{{ asset('storage/' . $track->icon) }}" alt="{{ $track->name }}">
-                    @else
-                        <i class="fa-solid fa-book-open-reader"></i>
-                    @endif
-                </div>
-
-                <h5 class="track-title">{{ $track->name }}</h5>
-
-                @if($track->target_group)
-                    <div class="mb-2">
-                        <span class="audience-info"><i class="fa-solid fa-users-viewfinder text-primary"></i> {{ $track->target_group }}</span>
-                    </div>
-                @endif
-
-                <p class="track-desc">{{ Str::limit($track->description, 70, '...') }}</p>
-
-                <div class="track-stats">
-                    <div class="ts-item" title="عدد المعلمين">
-                        <i class="fa-solid fa-chalkboard-user bg-primary bg-opacity-10 p-2 rounded-circle text-primary"></i>
-                        <span>{{ $track->teachers_count ?? 0 }} معلم مسجل</span>
+                        @else
+                            <small class="text-success fw-bold" style="font-size: 0.74rem;">جميع المعلمين مصنّفون</small>
+                        @endif
                     </div>
                 </div>
+            </div>
 
-                <div class="track-footer">
-                    <span class="badge {{ $track->status == 'active' ? 'bg-success text-success' : 'bg-secondary text-secondary' }} bg-opacity-10 status-badge px-3 py-2">
-                        {{ $track->status == 'active' ? 'نشط' : 'متوقف' }}
-                    </span>
-
-                    <form action="{{ route('tracks.update', $track->id) }}" method="POST" class="m-0">
-                        @csrf @method('PUT')
-                        <input type="hidden" name="name" value="{{ $track->name }}">
-                        <input type="hidden" name="description" value="{{ $track->description }}">
-                        <input type="hidden" name="status" value="{{ $track->status == 'active' ? 'stopped' : 'active' }}">
-                        <div class="form-check form-switch m-0 p-0" title="تغيير حالة المسار">
-                            <input class="form-check-input m-0 shadow-none" type="checkbox" onchange="this.form.submit()" {{ $track->status == 'active' ? 'checked' : '' }}>
-                        </div>
-                    </form>
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">محافظ وأرصدة المعلمين</small>
+                        <span class="kpi-icon" style="background: #fef3c7; color: #d97706;">
+                            <i class="fa-solid fa-wallet"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-success">
+                            {{ number_format($stats['total_teachers_balance'], 2) }} <small class="fs-6 fw-normal text-muted">ج.م</small>
+                        </h3>
+                        <small class="text-muted fw-bold" style="font-size: 0.74rem;">
+                            <i class="fa-regular fa-clock me-1"></i> {{ number_format($stats['total_teachers_minutes']) }} دقيقة
+                        </small>
+                    </div>
                 </div>
             </div>
         </div>
 
-        {{-- موديول التعديل للمسار --}}
-        <div class="modal fade" id="editTrack{{ $track->id }}" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-                <form method="POST" action="{{ route('tracks.update', $track->id) }}" enctype="multipart/form-data" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                    @csrf @method('PUT')
-                    <div class="modal-header-custom d-flex justify-content-between align-items-center">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex justify-content-center align-items-center" style="width: 45px; height: 45px;"><i class="fa-solid fa-pen-to-square fs-5"></i></div>
-                            <div><h5 class="fw-bold m-0 text-dark">تعديل المسار</h5><small class="text-muted">{{ $track->name }}</small></div>
-                        </div>
-                        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+        {{-- 2. Track Cards Section --}}
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h5 class="fw-bold m-0 text-dark">
+                <i class="fa-solid fa-book-quran text-success me-2"></i> شبكة المسارات التعليمية
+            </h5>
+            <div class="pills-wrap">
+                <button type="button" class="pill-btn js-track-status-pill active" data-filter="all">
+                    <span>الكل</span>
+                    <span class="pill-count">{{ $stats['total_tracks'] }}</span>
+                </button>
+                <button type="button" class="pill-btn js-track-status-pill" data-filter="active">
+                    <span>النشطة</span>
+                    <span class="pill-count">{{ $stats['active_tracks'] }}</span>
+                </button>
+                <button type="button" class="pill-btn js-track-status-pill" data-filter="stopped">
+                    <span>المتوقفة</span>
+                    <span class="pill-count">{{ $stats['stopped_tracks'] }}</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-5" id="tracksGrid">
+            <div class="col-12 col-md-6 col-lg-4 col-xl-3">
+                <div class="add-track-card" data-bs-toggle="modal" data-bs-target="#addTrackModal">
+                    <div class="kpi-icon mb-3" style="width: 56px; height: 56px; border-radius: 50%; background: #f0fdfa; color: #0d9488; font-size: 1.4rem;">
+                        <i class="fa-solid fa-plus"></i>
                     </div>
-                    <div class="modal-body p-4">
-                        <div class="text-center mb-4">
-                            <label class="form-label d-block text-muted">أيقونة المسار (اختياري)</label>
-                            <div class="image-preview-box">
-                                @if($track->icon)
-                                    <img id="preview-edit-{{ $track->id }}" src="{{ asset('storage/' . $track->icon) }}">
+                    <h6 class="fw-bold text-dark mb-1">إضافة مسار جديد</h6>
+                    <small class="text-muted">إنشاء منهج تعليمي جديد للمنصة</small>
+                </div>
+            </div>
+
+            @foreach ($tracks as $track)
+                <div class="col-12 col-md-6 col-lg-4 col-xl-3 js-track-item" data-status="{{ $track->status }}">
+                    <div class="track-card {{ $track->status === 'stopped' ? 'is-stopped' : '' }}">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                            <div class="track-icon-box">
+                                @if ($track->resolved_icon_url)
+                                    <img src="{{ $track->resolved_icon_url }}" alt="{{ $track->name }}" class="js-icon-img">
+                                    <i class="fa-solid fa-book-open-reader d-none"></i>
                                 @else
-                                    <i id="icon-placeholder-edit-{{ $track->id }}" class="fa-solid fa-image text-muted"></i>
-                                    <img id="preview-edit-{{ $track->id }}" src="" style="display: none;">
+                                    <i class="fa-solid fa-book-open-reader"></i>
                                 @endif
                             </div>
-                            <input type="file" class="form-control custom-input form-control-sm mx-auto w-75" name="icon" accept="image/*" onchange="previewImage(event, 'preview-edit-{{ $track->id }}', 'icon-placeholder-edit-{{ $track->id }}')">
-                        </div>
 
-                        <div class="mb-3">
-                            <label class="form-label">اسم المسار <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control custom-input" name="name" value="{{ $track->name }}" required>
-                        </div>
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">الفئة المستهدفة</label>
-                                <input type="text" class="form-control custom-input" name="target_group" value="{{ $track->target_group }}" placeholder="مثال: المبتدئين">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">بطاقة التسويق</label>
-                                <input type="text" class="form-control custom-input" name="marketing_value" value="{{ $track->marketing_value }}" placeholder="مثال: الأكثر طلباً">
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="icon-action-btn js-open-edit-track"
+                                    data-track-id="{{ $track->id }}" title="تعديل المسار">
+                                    <i class="fa-solid fa-pen"></i>
+                                </button>
+                                <button type="button" class="icon-action-btn btn-del js-open-delete-track"
+                                    data-track-id="{{ $track->id }}" title="حذف المسار">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">الوصف <span class="text-danger">*</span></label>
-                            <textarea class="form-control custom-input" name="description" rows="3" required>{{ $track->description }}</textarea>
-                        </div>
-                        <input type="hidden" name="status" value="{{ $track->status }}">
-                    </div>
-                    <div class="modal-footer border-0 p-4 pt-0 bg-white">
-                        <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
-                        <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm">حفظ التعديلات</button>
-                    </div>
-                </form>
-            </div>
-        </div>
 
-        {{-- موديول الحذف التحذيري للمسار --}}
-        <div class="modal fade" id="deleteTrack{{ $track->id }}" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-sm">
-                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                    <div class="modal-header border-0 p-4 pb-0">
-                        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body p-4 text-center">
-                        <div class="mb-3 text-danger opacity-75"><i class="fa-solid fa-circle-exclamation fa-4x"></i></div>
-                        <h5 class="fw-bold mb-2 text-dark">تأكيد الحذف؟</h5>
-                        <p class="text-muted small">هل أنت متأكد أنك تريد حذف مسار <strong>{{ $track->name }}</strong> نهائياً؟</p>
-                        <div class="mt-4">
-                            <form action="{{ route('tracks.destroy', $track->id) }}" method="POST" class="m-0 w-100">
-                                @csrf @method('DELETE')
-                                <div class="d-flex flex-column gap-2">
-                                    <button type="submit" class="btn btn-danger rounded-pill w-100 fw-bold shadow-sm py-2">نعم، احذف المسار</button>
-                                    <button type="button" class="btn btn-light rounded-pill w-100 fw-bold border py-2" data-bs-dismiss="modal">تراجع</button>
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            @if ($track->marketing_value)
+                                <span class="marketing-pill"><i class="fa-solid fa-bolt"></i> {{ $track->marketing_value }}</span>
+                            @endif
+                            @if ($track->target_group)
+                                <span class="badge bg-light text-secondary border rounded-pill px-2 py-1" style="font-size: 0.7rem;">
+                                    <i class="fa-solid fa-users-viewfinder me-1 text-success"></i>{{ $track->target_group }}
+                                </span>
+                            @endif
+                        </div>
+
+                        <h6 class="fw-bold text-dark mb-2">{{ $track->name }}</h6>
+                        <p class="text-muted small mb-3 flex-grow-1">{{ \Illuminate\Support\Str::limit($track->description, 85, '...') }}</p>
+
+                        <div class="mb-3">
+                            <a href="{{ route('tracks.index', ['track_id' => $track->id]) }}#teachersSection"
+                                class="teachers-count-link" title="تصفية جدول المعلمين حسب هذا المسار">
+                                <i class="fa-solid fa-chalkboard-user"></i>
+                                <span>{{ $track->teachers_count ?? 0 }} معلم مسجل</span>
+                            </a>
+                        </div>
+
+                        <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                            <span class="badge rounded-pill px-3 py-1 fw-bold {{ $track->status === 'active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle' }}">
+                                {{ $track->status === 'active' ? 'نشط' : 'متوقف' }}
+                            </span>
+
+                            <form action="{{ route('tracks.update', $track->id) }}" method="POST" class="m-0">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="name" value="{{ $track->name }}">
+                                <input type="hidden" name="description" value="{{ $track->description }}">
+                                <input type="hidden" name="target_group" value="{{ $track->target_group }}">
+                                <input type="hidden" name="marketing_value" value="{{ $track->marketing_value }}">
+                                <input type="hidden" name="status" value="{{ $track->status === 'active' ? 'stopped' : 'active' }}">
+                                <div class="form-check form-switch m-0 p-0" title="تبديل حالة المسار">
+                                    <input class="form-check-input m-0 shadow-none" type="checkbox" role="switch"
+                                        onchange="this.form.submit()" {{ $track->status === 'active' ? 'checked' : '' }}
+                                        style="width: 2.6rem; height: 1.35rem; cursor: pointer;">
                                 </div>
                             </form>
                         </div>
                     </div>
                 </div>
+            @endforeach
+        </div>
+
+        {{-- 3. Server-Side Filtered & Paginated Teachers Section --}}
+        <div id="teachersSection" class="pt-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold m-0 text-dark">
+                    <i class="fa-solid fa-chalkboard-user text-success me-2"></i> طاقم المعلمين والمسارات المسندة
+                </h5>
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-bold">
+                    {{ number_format($teachers->total()) }} معلم مطابق
+                </span>
             </div>
-        </div>
-        @endforeach
-    </div>
 
-    {{-- القسم الثاني: جدول المعلمين (Teachers Table) --}}
-    <div class="mt-5 mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3 filter-container-wrapper">
-        <div class="d-flex align-items-center gap-3">
-            <h4 class="fw-bold m-0 text-dark"><i class="fa-solid fa-chalkboard-user text-primary me-2"></i>طاقم المعلمين</h4>
-            <span class="badge bg-primary text-white rounded-pill px-3 py-2 fs-6 shadow-sm" id="teachersCount">{{ $teachers->count() }} معلم</span>
-        </div>
+            {{-- Server-Side Filter Bar --}}
+            <form action="{{ route('tracks.index') }}#teachersSection" method="GET" id="teachersFilterForm" class="filter-panel">
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <label class="form-label small fw-bold text-muted mb-1" for="teacherSearchInput">بحث سريع</label>
+                        <input type="text" name="search" id="teacherSearchInput" class="form-control filter-input"
+                            placeholder="الاسم، البريد، الهاتف، أو #المعرف..." value="{{ request('search') }}">
+                    </div>
 
-        <div class="d-flex gap-2 flex-wrap flex-md-nowrap w-100 w-lg-50">
-            <select id="teacherTrackFilter" class="form-select border-light bg-white rounded-pill shadow-sm px-4 py-2 fw-bold text-muted" style="min-width: 180px;" onchange="filterTeachersTable()">
-                <option value="all">كل المسارات</option>
-                @foreach($tracks as $t)
-                    <option value="{{ $t->name }}">{{ $t->name }}</option>
-                @endforeach
-            </select>
-            <div class="search-box flex-grow-1">
-                <i class="fa-solid fa-search search-icon"></i>
-                <input type="text" id="teacherSearch" class="search-input shadow-sm" placeholder="ابحث باسم المعلم، الإيميل، أو المعرف..." onkeyup="filterTeachersTable()">
-            </div>
-        </div>
-    </div>
+                    <div class="col-6 col-md-3 col-xl-2">
+                        <label class="form-label small fw-bold text-muted mb-1" for="trackFilter">المسار</label>
+                        <select name="track_id" id="trackFilter" class="form-select filter-input js-auto-submit">
+                            <option value="all" {{ $currentTrackFilter === 'all' ? 'selected' : '' }}>كل المسارات</option>
+                            @foreach ($tracks as $t)
+                                <option value="{{ $t->id }}" {{ (string) $currentTrackFilter === (string) $t->id ? 'selected' : '' }}>
+                                    {{ $t->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
 
-    <div class="table-card shadow-sm mb-5">
-        <div class="table-responsive">
-            <table class="table table-custom table-hover align-middle mb-0 text-center" style="min-width: 1000px;">
-                <thead>
-                    <tr>
-                        <th class="text-start">المعلم / المعرف</th>
-                        <th class="text-start">الراتب المتفق عليه</th>
-                        <th class="text-start">الرصيد الزمني</th>
-                        <th class="text-start" style="width: 25%">المسارات المسندة</th>
-                        <th class="text-end">إجراءات</th>
-                    </tr>
-                </thead>
-                <tbody id="teachersTableBody">
-                    @forelse($teachers as $teacher)
-                    @php
-                        // تجهيز مسار الصورة
-                        $avatar = null;
-                        if(isset($teacher->profile_photo_path) && $teacher->profile_photo_path) {
-                            $avatar = asset('storage/' . $teacher->profile_photo_path);
-                        } elseif (isset($teacher->user->image) && $teacher->user->image) {
-                            $avatar = $teacher->user->image;
-                        }
-                    @endphp
-                    <tr class="teacher-row"
-                        data-search="{{ strtolower(($teacher->user->name ?? '') . ' ' . ($teacher->user->email ?? '') . ' ' . $teacher->id) }}"
-                        data-tracks="{{ implode(',', $teacher->tracks->pluck('name')->toArray()) }}">
+                    <div class="col-6 col-md-3 col-xl-2">
+                        <label class="form-label small fw-bold text-muted mb-1" for="categoryFilter">فئة التسعير</label>
+                        <select name="category_id" id="categoryFilter" class="form-select filter-input js-auto-submit">
+                            <option value="all" {{ $currentCategoryFilter === 'all' ? 'selected' : '' }}>كل الفئات</option>
+                            @foreach ($categories as $cat)
+                                <option value="{{ $cat->id }}" {{ (string) $currentCategoryFilter === (string) $cat->id ? 'selected' : '' }}>
+                                    {{ $cat->name }}
+                                </option>
+                            @endforeach
+                            <option value="unassigned" {{ $currentCategoryFilter === 'unassigned' ? 'selected' : '' }}>بدون فئة</option>
+                        </select>
+                    </div>
 
-                        {{-- بيانات المعلم --}}
-                        <td class="text-start">
-                            <div class="d-flex align-items-center">
-                                @if($avatar)
-                                    <img src="{{ $avatar }}" class="teacher-avatar me-3">
-                                @else
-                                    <div class="teacher-avatar me-3">{{ mb_substr($teacher->user->name ?? 'م', 0, 1) }}</div>
-                                @endif
-                                <div>
-                                    <h6 class="m-0 fw-bold text-dark mb-1">{{ $teacher->user->name ?? 'غير معروف' }}</h6>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="teacher-id-badge">ID: #{{ $teacher->id }}</span>
-                                        <small class="text-muted d-none d-md-inline" style="font-size: 0.75rem;">{{ $teacher->user->email ?? '' }}</small>
-                                    </div>
-                                </div>
-                            </div>
-                        </td>
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <label class="form-label small fw-bold text-muted mb-1" for="onlineFilter">حالة الاتصال</label>
+                        <select name="online" id="onlineFilter" class="form-select filter-input js-auto-submit">
+                            <option value="all" {{ $currentOnlineFilter === 'all' ? 'selected' : '' }}>الكل</option>
+                            <option value="online" {{ $currentOnlineFilter === 'online' ? 'selected' : '' }}>متصل الآن</option>
+                            <option value="offline" {{ $currentOnlineFilter === 'offline' ? 'selected' : '' }}>غير متصل</option>
+                        </select>
+                    </div>
 
-                        {{-- الراتب --}}
-                        <td class="text-start">
-                            <div class="d-flex align-items-center gap-2">
-                                <i class="fa-solid fa-sack-dollar text-success fs-5 opacity-75"></i>
-                                <span class="salary-badge">${{ number_format($teacher->salary ?? 0, 2) }}</span>
-                            </div>
-                        </td>
+                    <div class="col-6 col-md-4 col-xl-1" style="min-width: 92px;">
+                        <label class="form-label small fw-bold text-muted mb-1" for="perPageFilter">لكل صفحة</label>
+                        <select name="per_page" id="perPageFilter" class="form-select filter-input js-auto-submit">
+                            @foreach ($allowedPerPage as $size)
+                                <option value="{{ $size }}" {{ $perPage === $size ? 'selected' : '' }}>{{ $size }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                        {{-- الدقائق --}}
-                        <td class="text-start">
-                            <div class="minutes-badge">
-                                <i class="fa-regular fa-clock"></i> {{ $teacher->minutes ?? 0 }} دقيقة
-                            </div>
-                        </td>
+                    <div class="col-12 col-md-4 col-xl-auto d-flex gap-2">
+                        <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                            <i class="fa-solid fa-filter me-1"></i> تطبيق
+                        </button>
+                        @if ($hasActiveTeacherFilters)
+                            <a href="{{ route('tracks.index') }}#teachersSection" class="btn btn-outline-secondary rounded-pill px-3 fw-bold">
+                                <i class="fa-solid fa-rotate-left me-1"></i> إعادة ضبط الفلاتر
+                            </a>
+                        @endif
+                    </div>
+                </div>
+            </form>
 
-                        {{-- المسارات --}}
-                        <td class="text-start">
-                            <div class="d-flex flex-wrap gap-2">
-                                @foreach($teacher->tracks as $t)
-                                    <span class="badge bg-light text-dark border border-secondary border-opacity-25 rounded-pill px-2 py-1 fw-bold shadow-sm" style="font-size: 0.7rem;">{{ $t->name }}</span>
-                                @endforeach
-                            </div>
-                        </td>
-
-                        {{-- الإجراءات --}}
-                        <td class="text-end">
-                            <div class="d-flex justify-content-end gap-2">
-                                {{-- نمرر كائن المعلم كـ JSON للجافاسكريبت --}}
-                                @php $teacher->computed_avatar = $avatar; @endphp
-
-                                {{-- زر تعديل المسارات --}}
-                                <button class="table-btn edit-tracks" data-bs-toggle="modal" data-bs-target="#editTeacherTracksModal{{ $teacher->id }}" title="تعديل مسارات المعلم">
-                                    <i class="fa-solid fa-layer-group"></i>
-                                </button>
-
-                                {{-- زر عرض التفاصيل --}}
-                                <button class="table-btn" onclick="showTeacherDetails({{ json_encode($teacher) }})" title="عرض التفاصيل الكاملة">
-                                    <i class="fa-solid fa-id-card fs-5"></i>
-                                </button>
-                            </div>
-                        </td>
-                    </tr>
-
-                    {{-- مودال تعديل مسارات المعلم (متجاوب ومزود بسكرولبار داخلي) --}}
-                    <div class="modal fade" id="editTeacherTracksModal{{ $teacher->id }}" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-                            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                                <form action="{{ route('teachers.tracks.update', $teacher->id) }}" method="POST">
-                                    @csrf @method('PUT')
-                                    <div class="modal-header-custom d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%);">
-                                        <div class="d-flex align-items-center gap-3">
-                                            <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-flex justify-content-center align-items-center" style="width: 45px; height: 45px;"><i class="fa-solid fa-layer-group fs-5"></i></div>
-                                            <div><h5 class="fw-bold m-0 text-dark">تعديل مسارات المعلم</h5><small class="text-muted">{{ $teacher->user->name ?? 'المعلم' }}</small></div>
-                                        </div>
-                                        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
-                                    </div>
-
-                                    <div class="modal-body p-4">
-                                        <p class="text-muted small mb-3">قم بتحديد المسارات التي يُسمح لهذا المعلم بتدريسها، يمكنك اختيار أكثر من مسار:</p>
-
-                                        {{-- منطقة التمرير لعدد المسارات الكبير --}}
-                                        <div class="tracks-checkbox-container custom-scrollbar" style="max-height: 350px; overflow-y: auto; padding-right: 5px;">
-                                            <div class="row g-3">
-                                                @foreach($tracks as $t)
-                                                <div class="col-12 col-sm-6">
-                                                    <label class="track-checkbox-wrapper">
-                                                        <input type="checkbox" name="tracks[]" value="{{ $t->id }}" class="track-checkbox-input"
-                                                        {{ $teacher->tracks->contains('id', $t->id) ? 'checked' : '' }}>
-                                                        <div class="track-checkbox-box">
-                                                            <i class="fa-solid fa-circle-check check-icon"></i>
-                                                            <span class="fw-bold text-dark" style="font-size: 0.9rem;">{{ $t->name }}</span>
-                                                        </div>
-                                                    </label>
+            {{-- Dual Responsive Teachers Table / Mobile Cards --}}
+            <div class="table-card mb-5">
+                @if ($teachers->isEmpty())
+                    <div class="text-center py-5 px-3 text-muted">
+                        <i class="fa-solid fa-user-slash fs-1 opacity-25 mb-3 d-block"></i>
+                        <h6 class="fw-bold text-dark">لا يوجد معلمون يطابقون الفلاتر الحالية</h6>
+                        <p class="small mb-3">جرب تغيير خيارات البحث أو الفئة أو المسار.</p>
+                        @if ($hasActiveTeacherFilters)
+                            <a href="{{ route('tracks.index') }}#teachersSection" class="btn btn-outline-success btn-sm rounded-pill px-4 fw-bold">
+                                عرض جميع المعلمين
+                            </a>
+                        @endif
+                    </div>
+                @else
+                    {{-- Desktop Table (d-none d-lg-block) --}}
+                    <div class="d-none d-lg-block table-responsive">
+                        <table class="table teachers-table align-middle">
+                            <thead>
+                                <tr>
+                                    <th class="text-start">المعلم والمعرف</th>
+                                    <th class="text-start">الفئة والتسعير (ج.م)</th>
+                                    <th class="text-center">المحفظة والرصيد الزمني</th>
+                                    <th class="text-start" style="width: 26%;">المسارات المسندة</th>
+                                    <th class="text-end">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($teachers as $teacher)
+                                    @php
+                                        $item = $teacher->display;
+                                        $cat = $item->category;
+                                    @endphp
+                                    <tr>
+                                        {{-- Teacher Real Photo + Online Dot --}}
+                                        <td class="text-start">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="avatar-wrapper">
+                                                    <div class="teacher-avatar-box">
+                                                        @if ($item->photo_url)
+                                                            <img src="{{ $item->photo_url }}" alt="{{ $item->name }}" class="js-avatar-img">
+                                                            <span class="d-none">{{ $item->initials }}</span>
+                                                        @else
+                                                            <span>{{ $item->initials }}</span>
+                                                        @endif
+                                                    </div>
+                                                    <span class="presence-dot {{ $item->is_online ? 'online' : 'offline' }}"
+                                                        title="{{ $item->is_online ? 'متصل الآن' : 'غير متصل' }}"></span>
                                                 </div>
-                                                @endforeach
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold text-dark small text-truncate" style="max-width: 185px;">
+                                                        {{ $item->name }}
+                                                    </div>
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.68rem;">#{{ $item->id }}</span>
+                                                        <small class="text-muted text-truncate" style="max-width: 145px; font-size: 0.72rem;">{{ $item->email }}</small>
+                                                    </div>
+                                                </div>
                                             </div>
+                                        </td>
+
+                                        {{-- Teacher Category & EGP Pricing (Replaces Legacy USD Salary) --}}
+                                        <td class="text-start">
+                                            @if ($cat)
+                                                <div class="mb-1">
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 fw-bold">
+                                                        <i class="fa-solid fa-award me-1"></i> {{ $cat['name'] }}
+                                                    </span>
+                                                </div>
+                                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted fw-bold js-open-teacher-details"
+                                                    data-teacher-id="{{ $item->id }}" style="font-size: 0.72rem;">
+                                                    <i class="fa-solid fa-coins text-success me-1"></i>
+                                                    {{ number_format($cat['egypt_rate'], 0) }} / {{ number_format($cat['arab_rate'], 0) }} / {{ number_format($cat['foreign_rate'], 0) }} ج.م — تفاصيل التسعير
+                                                </button>
+                                            @else
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 fw-bold">
+                                                    بدون فئة
+                                                </span>
+                                            @endif
+                                        </td>
+
+                                        {{-- Actual EGP Wallet Balance & Minutes --}}
+                                        <td class="text-center">
+                                            <div class="fw-bold text-success small">{{ $item->balance_formatted }} ج.م</div>
+                                            <span class="badge bg-primary-subtle text-primary rounded-pill mt-1 px-2" style="font-size: 0.72rem;">
+                                                <i class="fa-regular fa-clock me-1"></i> {{ number_format($item->minutes) }} دقيقة
+                                            </span>
+                                        </td>
+
+                                        {{-- Assigned Tracks --}}
+                                        <td class="text-start">
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @forelse ($item->tracks as $t)
+                                                    <span class="badge bg-light text-dark border rounded-pill px-2 py-1 fw-bold" style="font-size: 0.7rem;">
+                                                        {{ $t['name'] }}
+                                                    </span>
+                                                @empty
+                                                    <span class="text-muted small">غير مسند</span>
+                                                @endforelse
+                                            </div>
+                                        </td>
+
+                                        {{-- Actions --}}
+                                        <td class="text-end">
+                                            <div class="d-inline-flex align-items-center gap-1">
+                                                <button type="button" class="icon-action-btn text-warning js-open-teacher-tracks"
+                                                    data-teacher-id="{{ $item->id }}" title="تعديل المسارات">
+                                                    <i class="fa-solid fa-layer-group"></i>
+                                                </button>
+                                                <button type="button" class="icon-action-btn text-success js-open-teacher-details"
+                                                    data-teacher-id="{{ $item->id }}" title="عرض الملف الكامل">
+                                                    <i class="fa-solid fa-id-card"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {{-- Mobile Responsive Stacked Cards (d-block d-lg-none) --}}
+                    <div class="d-block d-lg-none p-3 bg-light bg-opacity-50">
+                        @foreach ($teachers as $teacher)
+                            @php
+                                $item = $teacher->display;
+                                $cat = $item->category;
+                            @endphp
+                            <div class="mobile-teacher-card">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <div class="avatar-wrapper">
+                                            <div class="teacher-avatar-box">
+                                                @if ($item->photo_url)
+                                                    <img src="{{ $item->photo_url }}" alt="{{ $item->name }}" class="js-avatar-img">
+                                                    <span class="d-none">{{ $item->initials }}</span>
+                                                @else
+                                                    <span>{{ $item->initials }}</span>
+                                                @endif
+                                            </div>
+                                            <span class="presence-dot {{ $item->is_online ? 'online' : 'offline' }}"></span>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="fw-bold text-dark small text-truncate">{{ $item->name }}</div>
+                                            <small class="text-muted d-block text-truncate">#{{ $item->id }} &bull; {{ $item->email }}</small>
                                         </div>
                                     </div>
+                                    @if ($cat)
+                                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 fw-bold" style="font-size: 0.7rem;">
+                                            {{ $cat['name'] }}
+                                        </span>
+                                    @else
+                                        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1 fw-bold" style="font-size: 0.7rem;">
+                                            بدون فئة
+                                        </span>
+                                    @endif
+                                </div>
 
-                                    <div class="modal-footer border-0 p-4 pt-0 bg-white">
-                                        <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
-                                        <button type="submit" class="btn btn-warning text-dark rounded-pill px-5 fw-bold shadow-sm">حفظ التغييرات</button>
-                                    </div>
-                                </form>
+                                <div class="d-flex justify-content-between align-items-center bg-light rounded-3 px-3 py-2 mb-2 small">
+                                    <span class="fw-bold text-success">{{ $item->balance_formatted }} ج.م</span>
+                                    <span class="fw-bold text-primary">{{ number_format($item->minutes) }} دقيقة</span>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-1 mb-3">
+                                    @forelse ($item->tracks as $t)
+                                        <span class="badge bg-light text-dark border rounded-pill px-2 py-1" style="font-size: 0.68rem;">{{ $t['name'] }}</span>
+                                    @empty
+                                        <span class="text-muted small">لا توجد مسارات مسندة</span>
+                                    @endforelse
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill flex-grow-1 fw-bold js-open-teacher-tracks"
+                                        data-teacher-id="{{ $item->id }}">
+                                        <i class="fa-solid fa-layer-group me-1"></i> تعديل المسارات
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill flex-grow-1 fw-bold js-open-teacher-details"
+                                        data-teacher-id="{{ $item->id }}">
+                                        <i class="fa-solid fa-id-card me-1"></i> الملف الكامل
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                    @empty
-                    <tr><td colspan="5" class="text-center py-5 text-muted"><i class="fa-solid fa-folder-open fs-1 mb-3 opacity-25"></i><br>لا يوجد معلمين مرتبطين بأي مسار حالياً</td></tr>
-                    @endforelse
-                    <tr id="noTeacherResults" style="display: none;"><td colspan="5" class="text-center py-5 text-muted"><i class="fa-solid fa-magnifying-glass fs-2 mb-3 opacity-25"></i><h6 class="fw-bold">لا توجد نتائج تطابق بحثك</h6></td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-</div>
-
-{{-- MODALS الإضافية --}}
-
-{{-- مودال إضافة مسار --}}
-<div class="modal fade" id="addTrackModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ route('tracks.store') }}" enctype="multipart/form-data" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            @csrf
-            <div class="modal-header-custom d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%);">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="bg-success bg-opacity-10 text-success rounded-circle d-flex justify-content-center align-items-center" style="width: 45px; height: 45px;"><i class="fa-solid fa-plus fs-5"></i></div>
-                    <div><h5 class="fw-bold m-0 text-dark">إنشاء مسار جديد</h5><small class="text-muted">إضافة منهج تلاوة للمنصة</small></div>
-                </div>
-                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4">
-                <div class="text-center mb-4">
-                    <label class="form-label d-block text-muted">أيقونة المسار (اختياري)</label>
-                    <div class="image-preview-box">
-                        <i id="icon-placeholder-add" class="fa-solid fa-image text-muted"></i>
-                        <img id="preview-add" src="" style="display: none;">
-                    </div>
-                    <input type="file" class="form-control custom-input form-control-sm mx-auto w-75" name="icon" accept="image/*" onchange="previewImage(event, 'preview-add', 'icon-placeholder-add')">
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">اسم المسار <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control custom-input" name="name" placeholder="مثال: التجويد المتقدم" required>
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label">الفئة المستهدفة</label>
-                        <input type="text" class="form-control custom-input" name="target_group" placeholder="مثال: كافة الأعمار">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">بطاقة التسويق</label>
-                        <input type="text" class="form-control custom-input" name="marketing_value" placeholder="مثال: أساسي للإجازة">
-                    </div>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">الوصف <span class="text-danger">*</span></label>
-                    <textarea class="form-control custom-input" name="description" rows="3" placeholder="اشرح تفاصيل وماهية هذا المسار..." required></textarea>
-                </div>
-                <input type="hidden" name="status" value="active">
-            </div>
-            <div class="modal-footer border-0 p-4 pt-0 bg-white">
-                <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
-                <button type="submit" class="btn btn-success rounded-pill px-5 fw-bold shadow-sm">تأكيد ونشر المسار</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-{{-- مودال تفاصيل المعلم الشامل (Premium Profile Modal) --}}
-<div class="modal fade" id="teacherDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; overflow: hidden;">
-            <div class="modal-profile-header">
-                <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-4" data-bs-dismiss="modal"></button>
-            </div>
-
-            <div class="modal-body p-0 pb-5 bg-white">
-                <div class="avatar-overlap">
-                    <img src="" id="mt-avatar-img" style="display:none;" alt="Teacher Avatar">
-                    <div class="fallback-avatar" id="mt-avatar-initials" style="display:none;"></div>
-                    <h3 class="fw-bold mt-3 mb-1 text-dark" id="mt-name"></h3>
-                    <div class="profile-id-tag mt-2">معرف المعلم: #<span id="mt-id"></span></div>
-                </div>
-
-                <div class="px-3 px-md-4 px-lg-5 mt-2">
-
-                    {{-- الإحصائيات المالية والتشغيلية --}}
-                    <div class="row justify-content-center g-3 mb-4">
-                        <div class="col-12 col-sm-6 col-md-4">
-                            <div class="stat-box-mini">
-                                <div class="stat-box-icon bg-success bg-opacity-10 text-success"><i class="fa-solid fa-sack-dollar"></i></div>
-                                <div class="text-muted small fw-bold mb-1">الراتب المتفق عليه</div>
-                                <h4 class="m-0 fw-bold text-dark" id="mt-salary"></h4>
-                            </div>
-                        </div>
-                        <div class="col-12 col-sm-6 col-md-4">
-                            <div class="stat-box-mini">
-                                <div class="stat-box-icon bg-primary bg-opacity-10 text-primary"><i class="fa-solid fa-clock-rotate-left"></i></div>
-                                <div class="text-muted small fw-bold mb-1">دقائق الرصيد الحالية</div>
-                                <h4 class="m-0 fw-bold text-dark" id="mt-minutes"></h4>
-                            </div>
-                        </div>
+                        @endforeach
                     </div>
 
-                    <div class="row g-4">
-
-                        {{-- 1. البيانات الشخصية والتواصل --}}
-                        <div class="col-12 col-lg-4">
-                            <div class="detail-card">
-                                <h6 class="detail-card-title"><i class="fa-solid fa-address-card text-primary fs-5"></i> البيانات الشخصية والتواصل</h6>
-                                <div class="info-row">
-                                    <span class="info-label">البريد الإلكتروني</span>
-                                    <span class="info-value text-primary" id="mt-email" style="word-break: break-all;"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">رقم الهاتف</span>
-                                    <span class="info-value" id="mt-phone" dir="ltr"></span>
-                                </div>
-                                <div class="info-row mt-3 pt-3 border-top">
-                                    <span class="info-label">الجنس</span>
-                                    <span class="info-value" id="mt-gender"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">بلد الأصل (الجنسية)</span>
-                                    <span class="info-value fw-bold text-dark" id="mt-origin"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">بلد الإقامة الحالي</span>
-                                    <span class="info-value fw-bold text-dark" id="mt-residence"></span>
-                                </div>
-                            </div>
+                    {{-- Professional Pagination Footer --}}
+                    <div class="p-3 border-top bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="small text-muted fw-bold">
+                            عرض {{ number_format($teachers->firstItem()) }} - {{ number_format($teachers->lastItem()) }}
+                            من إجمالي {{ number_format($teachers->total()) }} معلم
+                            <span class="badge bg-light text-dark border rounded-pill ms-2">{{ $perPage }} / صفحة</span>
                         </div>
-
-                        {{-- 2. المؤهلات والخبرات --}}
-                        <div class="col-12 col-lg-4">
-                            <div class="detail-card">
-                                <h6 class="detail-card-title"><i class="fa-solid fa-graduation-cap text-primary fs-5"></i> المؤهلات والخبرات</h6>
-                                <div class="info-row">
-                                    <span class="info-label">المؤهل الأكاديمي</span>
-                                    <span class="info-value" id="mt-qualification"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">اللغات المتقنة</span>
-                                    <span class="info-value" id="mt-languages"></span>
-                                </div>
-                                <div class="info-row mt-3 pt-3 border-top">
-                                    <span class="info-label">سنوات الخبرة (تعليم)</span>
-                                    <span class="info-value"><span id="mt-exp-years" class="text-primary fs-5"></span> سنوات</span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">ساعات التفرغ الأسبوعية</span>
-                                    <span class="info-value"><span id="mt-work-hours" class="text-primary fs-5"></span> ساعة / أسبوعياً</span>
-                                </div>
-                            </div>
+                        <div class="laravel-pagination">
+                            {{ $teachers->fragment('teachersSection')->links('pagination::bootstrap-5') }}
                         </div>
-
-                        {{-- 3. القدرات التقنية والمرفقات --}}
-                        <div class="col-12 col-lg-4">
-                            <div class="detail-card">
-                                <h6 class="detail-card-title"><i class="fa-solid fa-laptop text-primary fs-5"></i> القدرات التقنية والمرفقات</h6>
-                                <div class="info-row">
-                                    <span class="info-label">الخبرة في التعليم عن بعد</span>
-                                    <span class="info-value" id="mt-online-exp"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">المهارات التقنية (الحاسوب)</span>
-                                    <span class="info-value" id="mt-tech-skills"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">جودة وموثوقية الإنترنت</span>
-                                    <span class="info-value" id="mt-internet"></span>
-                                </div>
-
-                                <div class="info-row mt-3 pt-3 border-top" id="mt-cv-container">
-                                    <span class="info-label">السيرة الذاتية (CV)</span>
-                                    </div>
-                            </div>
-                        </div>
-
-                        {{-- 4. المسارات والإجازات (عرض كامل) --}}
-                        <div class="col-12">
-                            <div class="detail-card border-start border-4 border-primary shadow-sm bg-white">
-                                <div class="row g-4">
-                                    <div class="col-md-5 border-end-md">
-                                        <h6 class="detail-card-title"><i class="fa-solid fa-layer-group text-primary fs-5"></i> المسارات المسندة للمعلم</h6>
-                                        <div class="d-flex flex-wrap gap-2 mt-3" id="mt-tracks-container-modal">
-                                            </div>
-                                    </div>
-                                    <div class="col-md-7">
-                                        <h6 class="detail-card-title"><i class="fa-solid fa-certificate text-primary fs-5"></i> تفاصيل الإجازات والأسانيد</h6>
-                                        <div class="p-3 bg-light rounded-3 border small text-dark fw-bold" id="mt-ijazas" style="white-space: pre-wrap; max-height: 180px; overflow-y: auto; line-height: 1.8;">
-                                            </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
                     </div>
-                </div>
-            </div>
-            <div class="modal-footer border-0 p-4 pt-0 bg-white justify-content-center">
-                <button type="button" class="btn btn-light rounded-pill px-5 fw-bold border shadow-sm" data-bs-dismiss="modal">إغلاق الملف</button>
+                @endif
             </div>
         </div>
     </div>
-</div>
+@endsection
 
+{{-- ONLY 5 CLEAN REUSABLE MODALS STRICTLY OUTSIDE ALL LOOPS / TABLES --}}
+@section('modals')
+    {{-- 1. Add Track Modal --}}
+    <div class="modal fade" id="addTrackModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form method="POST" action="{{ route('tracks.store') }}" enctype="multipart/form-data"
+                class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+                @csrf
+                <div class="exec-modal-header">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <h5 class="fw-bold m-0"><i class="fa-solid fa-plus-circle me-2"></i> إنشاء مسار تعليمي جديد</h5>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="text-center mb-3">
+                        <label class="form-label small fw-bold text-muted d-block">أيقونة المسار (اختياري)</label>
+                        <div class="image-preview-box">
+                            <i id="addIconPlaceholder" class="fa-solid fa-image fs-2 text-muted opacity-50"></i>
+                            <img id="addIconPreview" src="" alt="Preview" class="d-none">
+                        </div>
+                        <input type="file" name="icon" id="addIconInput" class="form-control form-control-sm form-control-pro mx-auto w-75" accept="image/*">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small" for="addTrackName">اسم المسار <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="addTrackName" class="form-control form-control-pro"
+                            value="{{ old('name') }}" placeholder="مثال: مسار التجويد المتقدم" required>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small" for="addTargetGroup">الفئة المستهدفة</label>
+                            <input type="text" name="target_group" id="addTargetGroup" class="form-control form-control-pro"
+                                value="{{ old('target_group') }}" placeholder="مثال: كافة الأعمار">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small" for="addMarketingValue">بطاقة التسويق</label>
+                            <input type="text" name="marketing_value" id="addMarketingValue" class="form-control form-control-pro"
+                                value="{{ old('marketing_value') }}" placeholder="مثال: الأكثر طلباً">
+                        </div>
+                    </div>
+
+                    <div class="mb-0">
+                        <label class="form-label fw-bold small" for="addTrackDesc">الوصف <span class="text-danger">*</span></label>
+                        <textarea name="description" id="addTrackDesc" class="form-control form-control-pro" rows="3"
+                            placeholder="اشرح تفاصيل وأهداف هذا المسار..." required>{{ old('description') }}</textarea>
+                    </div>
+                    <input type="hidden" name="status" value="active">
+                </div>
+                <div class="modal-footer border-0 bg-light px-4 py-3">
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-premium px-4">حفظ ونشر المسار</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- 2. Reusable Edit Track Modal --}}
+    <div class="modal fade" id="editTrackModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form method="POST" action="" id="editTrackForm" enctype="multipart/form-data"
+                class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+                @csrf
+                @method('PUT')
+                <div class="exec-modal-header">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <h5 class="fw-bold m-0"><i class="fa-solid fa-pen-to-square me-2"></i> تعديل المسار</h5>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="text-center mb-3">
+                        <label class="form-label small fw-bold text-muted d-block">تحديث الأيقونة (اختياري)</label>
+                        <div class="image-preview-box">
+                            <i id="editIconPlaceholder" class="fa-solid fa-image fs-2 text-muted opacity-50"></i>
+                            <img id="editIconPreview" src="" alt="Preview" class="d-none">
+                        </div>
+                        <input type="file" name="icon" id="editIconInput" class="form-control form-control-sm form-control-pro mx-auto w-75" accept="image/*">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small" for="editTrackName">اسم المسار <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="editTrackName" class="form-control form-control-pro" required>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small" for="editTargetGroup">الفئة المستهدفة</label>
+                            <input type="text" name="target_group" id="editTargetGroup" class="form-control form-control-pro">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small" for="editMarketingValue">بطاقة التسويق</label>
+                            <input type="text" name="marketing_value" id="editMarketingValue" class="form-control form-control-pro">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small" for="editTrackDesc">الوصف <span class="text-danger">*</span></label>
+                        <textarea name="description" id="editTrackDesc" class="form-control form-control-pro" rows="3" required></textarea>
+                    </div>
+
+                    <div class="mb-0">
+                        <label class="form-label fw-bold small" for="editTrackStatus">الحالة</label>
+                        <select name="status" id="editTrackStatus" class="form-select form-control-pro">
+                            <option value="active">نشط</option>
+                            <option value="stopped">متوقف</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 bg-light px-4 py-3">
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-premium px-4">حفظ التعديلات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- 3. Reusable Delete Track Modal --}}
+    <div class="modal fade" id="deleteTrackModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow-lg text-center" style="border-radius: 20px;">
+                <div class="modal-body p-4">
+                    <i class="fa-solid fa-triangle-exclamation text-danger mb-3" style="font-size: 3rem;"></i>
+                    <h5 class="fw-bold mb-2">حذف المسار</h5>
+                    <p class="text-muted small mb-3">
+                        هل أنت متأكد من حذف مسار <strong class="text-dark" id="deleteTrackName"></strong> نهائياً؟
+                    </p>
+                    <div class="alert alert-warning small rounded-3 text-start d-none mb-3" id="deleteTrackBlockedNotice">
+                        <i class="fa-solid fa-lock me-1"></i>
+                        لا يمكن حذف هذا المسار لارتباطه بـ <strong id="deleteTrackTeachersCount">0</strong> معلم نشط. يمكنك إيقافه بدلاً من الحذف.
+                    </div>
+                    <form action="" method="POST" id="deleteTrackForm">
+                        @csrf
+                        @method('DELETE')
+                        <div class="d-flex justify-content-center gap-2">
+                            <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold" data-bs-dismiss="modal">تراجع</button>
+                            <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold" id="deleteTrackConfirmBtn">تأكيد الحذف</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- 4. Reusable Edit Teacher Tracks Modal --}}
+    <div class="modal fade" id="editTeacherTracksModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form action="" method="POST" id="editTeacherTracksForm"
+                class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+                @csrf
+                @method('PUT')
+                <div class="exec-modal-header">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="d-flex align-items-center justify-content-between pe-4 flex-wrap gap-2">
+                        <div>
+                            <h5 class="fw-bold m-0"><i class="fa-solid fa-layer-group me-2"></i> تعديل مسارات المعلم</h5>
+                            <small class="text-white text-opacity-90" id="ettTeacherName"></small>
+                        </div>
+                        <span class="badge bg-white text-success rounded-pill px-3 py-1 fw-bold" id="ettSelectedCounter">تم تحديد 0 مسارات</span>
+                    </div>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">اختر المسارات المسموح للمعلم بتدريسها (مسار واحد على الأقل):</p>
+                    <div class="row g-2" style="max-height: 320px; overflow-y: auto;" id="ettCheckboxesContainer">
+                        @foreach ($tracks as $t)
+                            <div class="col-12 col-sm-6">
+                                <label class="track-checkbox-label">
+                                    <input type="checkbox" name="tracks[]" value="{{ $t->id }}" class="form-check-input m-0 js-ett-checkbox">
+                                    <span class="fw-bold small text-dark">{{ $t->name }}</span>
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="modal-footer border-0 bg-light px-4 py-3">
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-premium px-4">حفظ المسارات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- 5. Reusable 360° Teacher Details & Category Pricing Modal (Zero USD $) --}}
+    <div class="modal fade" id="teacherDetailsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 22px; overflow: hidden;">
+                <div class="exec-modal-header" style="height: 98px;">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <span class="badge rounded-pill px-3 py-1 fw-bold" id="tdOnlineBadge"></span>
+                </div>
+
+                <div class="modal-body p-0 pb-4 bg-white">
+                    <div class="text-center px-3">
+                        <div class="modal-avatar-lg" id="tdAvatarBox"></div>
+                        <h4 class="fw-bold text-dark mb-1" id="tdName"></h4>
+                        <span class="badge bg-light text-secondary border rounded-pill font-monospace px-3 py-1" id="tdId"></span>
+                    </div>
+
+                    <div class="px-4 mt-4">
+                        {{-- Financial & Category Pricing Strip (100% EGP) --}}
+                        <div class="row g-3 mb-4">
+                            <div class="col-12 col-lg-6">
+                                <div class="detail-card" style="background: #f0fdfa; border-color: #99f6e4;">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-bold text-success"><i class="fa-solid fa-award me-1"></i> فئة التسعير (ج.م / ساعة)</span>
+                                        <span class="badge bg-success text-white rounded-pill px-3 py-1" id="tdCategoryName">بدون فئة</span>
+                                    </div>
+                                    <div class="row g-2" id="tdCategoryRatesRow"></div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-lg-3">
+                                <div class="detail-card text-center d-flex flex-column justify-content-center">
+                                    <small class="text-muted fw-bold mb-1">الرصيد المتاح</small>
+                                    <h4 class="m-0 fw-bold text-success" id="tdBalance">0.00 ج.م</h4>
+                                </div>
+                            </div>
+                            <div class="col-6 col-lg-3">
+                                <div class="detail-card text-center d-flex flex-column justify-content-center">
+                                    <small class="text-muted fw-bold mb-1">الرصيد الزمني</small>
+                                    <h4 class="m-0 fw-bold text-primary" id="tdMinutes">0 دقيقة</h4>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-12 col-lg-4">
+                                <div class="detail-card">
+                                    <h6 class="fw-bold text-dark border-bottom pb-2 mb-3"><i class="fa-solid fa-address-card text-success me-1"></i> البيانات الشخصية والتواصل</h6>
+                                    <div class="mb-2"><small class="text-muted d-block">البريد الإلكتروني</small><strong class="small text-dark" id="tdEmail">—</strong></div>
+                                    <div class="mb-2"><small class="text-muted d-block">رقم الهاتف</small><strong class="small text-dark" id="tdPhone" dir="ltr">—</strong></div>
+                                    <div class="mb-2"><small class="text-muted d-block">الجنس</small><strong class="small text-dark" id="tdGender">—</strong></div>
+                                    <div class="mb-2"><small class="text-muted d-block">بلد الأصل</small><strong class="small text-dark" id="tdOrigin">—</strong></div>
+                                    <div><small class="text-muted d-block">الإقامة الحالية</small><strong class="small text-dark" id="tdResidence">—</strong></div>
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-lg-4">
+                                <div class="detail-card">
+                                    <h6 class="fw-bold text-dark border-bottom pb-2 mb-3"><i class="fa-solid fa-graduation-cap text-success me-1"></i> المؤهلات والخبرات</h6>
+                                    <div class="mb-2"><small class="text-muted d-block">المؤهل الأكاديمي</small><strong class="small text-dark" id="tdQualification">—</strong></div>
+                                    <div class="mb-2"><small class="text-muted d-block">اللغات</small><strong class="small text-dark" id="tdLanguages">—</strong></div>
+                                    <div class="mb-2"><small class="text-muted d-block">سنوات الخبرة</small><strong class="small text-dark" id="tdExpYears">0 سنوات</strong></div>
+                                    <div><small class="text-muted d-block">ساعات التفرغ</small><strong class="small text-dark" id="tdWorkHours">0 ساعة / أسبوع</strong></div>
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-lg-4">
+                                <div class="detail-card">
+                                    <h6 class="fw-bold text-dark border-bottom pb-2 mb-3"><i class="fa-solid fa-laptop text-success me-1"></i> القدرات التقنية والسيرة الذاتية</h6>
+                                    <div class="mb-2"><small class="text-muted d-block">التعليم عن بعد</small><strong class="small text-dark" id="tdOnlineExp">—</strong></div>
+                                    <div class="mb-2"><small class="text-muted d-block">المهارات التقنية</small><strong class="small text-dark" id="tdTechSkills">—</strong></div>
+                                    <div class="mb-3"><small class="text-muted d-block">جودة الإنترنت</small><strong class="small text-dark" id="tdInternet">—</strong></div>
+                                    <div id="tdCvWrap"></div>
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <div class="detail-card bg-white">
+                                    <div class="row g-3">
+                                        <div class="col-md-5 border-end">
+                                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-layer-group text-success me-1"></i> المسارات المسندة</h6>
+                                            <div class="d-flex flex-wrap gap-2" id="tdTracksList"></div>
+                                        </div>
+                                        <div class="col-md-7">
+                                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-certificate text-success me-1"></i> الإجازات والأسانيد</h6>
+                                            <div class="bg-light rounded-3 p-3 small text-dark border" id="tdIjazas" style="white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 bg-light px-4 py-3 d-flex justify-content-between flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-success rounded-pill px-4 fw-bold" id="tdJumpToTracksBtn">
+                        <i class="fa-solid fa-layer-group me-1"></i> تعديل مسارات المعلم
+                    </button>
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إغلاق الملف</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('scripts')
-<script>
-    // --- معاينة الصورة ---
-    function previewImage(event, previewId, placeholderId) {
-        var reader = new FileReader();
-        reader.onload = function() {
-            var output = document.getElementById(previewId);
-            var placeholder = document.getElementById(placeholderId);
-            if(placeholder) placeholder.style.display = 'none';
-            output.src = reader.result;
-            output.style.display = 'block';
-        }
-        if(event.target.files[0]) reader.readAsDataURL(event.target.files[0]);
-    }
+    <script>
+        (function () {
+            const TRACKS_MAP = @js($tracksPayload ?? []);
+            const TEACHERS_MAP = @js($teachersPayload ?? []);
+            const UPDATE_TRACK_URL = @js(route('tracks.update', ['track' => '__ID__']));
+            const DESTROY_TRACK_URL = @js(route('tracks.destroy', ['track' => '__ID__']));
+            const UPDATE_TEACHER_TRACKS_URL = @js(route('teachers.tracks.update', ['teacher' => '__ID__']));
 
-    // --- فلترة كروت المسارات ---
-    document.addEventListener('DOMContentLoaded', function() {
-        const filterButtons = document.querySelectorAll('.track-filter-btn');
-        const trackItems = document.querySelectorAll('.track-item');
+            const DICT_GENDER = { male: 'ذكر', female: 'أنثى' };
+            const DICT_LEVELS = { beginner: 'مبتدئ', intermediate: 'متوسط', advanced: 'متقدم', expert: 'خبير' };
+            const DICT_NET = { weak: 'ضعيف', acceptable: 'مقبول', good: 'جيد', excellent: 'ممتاز' };
 
-        filterButtons.forEach(button => {
-            button.addEventListener('click', () => {
-                filterButtons.forEach(btn => btn.classList.remove('active'));
-                button.classList.add('active');
+            let activeDetailsTeacherId = null;
 
-                const filterValue = button.getAttribute('data-filter');
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
 
-                trackItems.forEach(item => {
-                    if (filterValue === 'all' || item.getAttribute('data-status') === filterValue) {
-                        item.style.display = 'block';
-                        setTimeout(() => { item.style.opacity = '1'; item.style.transform = 'scale(1)'; }, 10);
-                    } else {
-                        item.style.opacity = '0';
-                        item.style.transform = 'scale(0.95)';
-                        setTimeout(() => { item.style.display = 'none'; }, 300);
-                    }
+            function getTrack(id) {
+                return TRACKS_MAP[String(id)] || TRACKS_MAP[Number(id)] || null;
+            }
+
+            function getTeacher(id) {
+                return TEACHERS_MAP[String(id)] || TEACHERS_MAP[Number(id)] || null;
+            }
+
+            function attachImageFallbacks(root) {
+                root.querySelectorAll('.js-avatar-img, .js-icon-img').forEach(img => {
+                    img.addEventListener('error', () => {
+                        img.classList.add('d-none');
+                        const next = img.nextElementSibling;
+                        if (next) next.classList.remove('d-none');
+                    });
+                });
+            }
+
+            function bindFilePreview(inputId, previewId, placeholderId) {
+                const input = document.getElementById(inputId);
+                if (!input) return;
+                input.addEventListener('change', () => {
+                    const file = input.files && input.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        const img = document.getElementById(previewId);
+                        const ph = document.getElementById(placeholderId);
+                        if (ph) ph.classList.add('d-none');
+                        if (img) {
+                            img.src = reader.result;
+                            img.classList.remove('d-none');
+                        }
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            // --- Reusable Edit Track Modal ---
+            function openEditTrackModal(trackId) {
+                const t = getTrack(trackId);
+                if (!t) return;
+
+                document.getElementById('editTrackForm').action = UPDATE_TRACK_URL.replace('__ID__', encodeURIComponent(t.id));
+                document.getElementById('editTrackName').value = t.name;
+                document.getElementById('editTargetGroup').value = t.target_group;
+                document.getElementById('editMarketingValue').value = t.marketing_value;
+                document.getElementById('editTrackDesc').value = t.description;
+                document.getElementById('editTrackStatus').value = t.status === 'stopped' ? 'stopped' : 'active';
+                document.getElementById('editIconInput').value = '';
+
+                const preview = document.getElementById('editIconPreview');
+                const placeholder = document.getElementById('editIconPlaceholder');
+                if (t.icon_url) {
+                    preview.src = t.icon_url;
+                    preview.classList.remove('d-none');
+                    placeholder.classList.add('d-none');
+                } else {
+                    preview.src = '';
+                    preview.classList.add('d-none');
+                    placeholder.classList.remove('d-none');
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('editTrackModal')).show();
+            }
+
+            // --- Reusable Delete Track Modal ---
+            function openDeleteTrackModal(trackId) {
+                const t = getTrack(trackId);
+                if (!t) return;
+
+                document.getElementById('deleteTrackForm').action = DESTROY_TRACK_URL.replace('__ID__', encodeURIComponent(t.id));
+                document.getElementById('deleteTrackName').textContent = t.name;
+
+                const notice = document.getElementById('deleteTrackBlockedNotice');
+                const confirmBtn = document.getElementById('deleteTrackConfirmBtn');
+                if (t.teachers_count > 0) {
+                    document.getElementById('deleteTrackTeachersCount').textContent = t.teachers_count;
+                    notice.classList.remove('d-none');
+                    confirmBtn.disabled = true;
+                } else {
+                    notice.classList.add('d-none');
+                    confirmBtn.disabled = false;
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteTrackModal')).show();
+            }
+
+            // --- Reusable Edit Teacher Tracks Modal ---
+            function updateSelectedTracksCounter() {
+                const count = document.querySelectorAll('#ettCheckboxesContainer .js-ett-checkbox:checked').length;
+                document.getElementById('ettSelectedCounter').textContent = `تم تحديد ${count} مسارات`;
+            }
+
+            function openEditTeacherTracksModal(teacherId) {
+                const teacher = getTeacher(teacherId);
+                if (!teacher) return;
+
+                document.getElementById('editTeacherTracksForm').action =
+                    UPDATE_TEACHER_TRACKS_URL.replace('__ID__', encodeURIComponent(teacher.id));
+                document.getElementById('ettTeacherName').textContent = teacher.name;
+
+                const assignedSet = new Set((teacher.track_ids || []).map(Number));
+                document.querySelectorAll('#ettCheckboxesContainer .js-ett-checkbox').forEach(cb => {
+                    cb.checked = assignedSet.has(Number(cb.value));
+                });
+
+                updateSelectedTracksCounter();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('editTeacherTracksModal')).show();
+            }
+
+            // --- Reusable 360° Teacher Details Modal ---
+            function openTeacherDetailsModal(teacherId) {
+                const teacher = getTeacher(teacherId);
+                if (!teacher) return;
+                activeDetailsTeacherId = teacher.id;
+
+                const onlineBadge = document.getElementById('tdOnlineBadge');
+                if (teacher.is_online) {
+                    onlineBadge.className = 'badge rounded-pill px-3 py-1 fw-bold bg-white text-success';
+                    onlineBadge.innerHTML = '<span class="online-pulse-dot me-1"></span> متصل الآن';
+                } else {
+                    onlineBadge.className = 'badge rounded-pill px-3 py-1 fw-bold bg-dark bg-opacity-25 text-white';
+                    onlineBadge.textContent = 'غير متصل';
+                }
+
+                const avatarBox = document.getElementById('tdAvatarBox');
+                if (teacher.photo_url) {
+                    avatarBox.innerHTML = `<img src="${escapeHtml(teacher.photo_url)}" alt="${escapeHtml(teacher.name)}" class="js-avatar-img"><span class="d-none">${escapeHtml(teacher.initials)}</span>`;
+                    attachImageFallbacks(avatarBox);
+                } else {
+                    avatarBox.innerHTML = `<span>${escapeHtml(teacher.initials)}</span>`;
+                }
+
+                document.getElementById('tdName').textContent = teacher.name;
+                document.getElementById('tdId').textContent = `معرف المعلم: #${teacher.id}`;
+                document.getElementById('tdBalance').textContent = `${teacher.balance_formatted} ج.م`;
+                document.getElementById('tdMinutes').textContent = `${Number(teacher.minutes || 0).toLocaleString()} دقيقة`;
+
+                // Category & Regional EGP Rates
+                const catNameEl = document.getElementById('tdCategoryName');
+                const ratesRow = document.getElementById('tdCategoryRatesRow');
+                if (teacher.category) {
+                    const c = teacher.category;
+                    catNameEl.textContent = c.name;
+                    catNameEl.className = 'badge bg-success text-white rounded-pill px-3 py-1';
+                    ratesRow.innerHTML = `
+                        <div class="col-4">
+                            <div class="rate-pill-box">
+                                <small class="text-muted d-block fw-bold">مصري</small>
+                                <div class="fw-bold text-dark small">${Number(c.egypt_rate).toFixed(2)} ج.م</div>
+                                <small class="text-success" style="font-size:0.68rem;">30 د: ${Number(c.egypt_30m).toFixed(2)} ج.م</small>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="rate-pill-box">
+                                <small class="text-muted d-block fw-bold">عربي</small>
+                                <div class="fw-bold text-dark small">${Number(c.arab_rate).toFixed(2)} ج.م</div>
+                                <small class="text-success" style="font-size:0.68rem;">30 د: ${Number(c.arab_30m).toFixed(2)} ج.م</small>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="rate-pill-box">
+                                <small class="text-muted d-block fw-bold">غير عربي</small>
+                                <div class="fw-bold text-dark small">${Number(c.foreign_rate).toFixed(2)} ج.م</div>
+                                <small class="text-success" style="font-size:0.68rem;">30 د: ${Number(c.foreign_30m).toFixed(2)} ج.م</small>
+                            </div>
+                        </div>`;
+                } else {
+                    catNameEl.textContent = 'بدون فئة';
+                    catNameEl.className = 'badge bg-warning-subtle text-warning-emphasis rounded-pill px-3 py-1';
+                    ratesRow.innerHTML = '<div class="col-12 small text-muted">لم يتم تعيين فئة تسعير لهذا المعلم بعد.</div>';
+                }
+
+                // Application details
+                const app = teacher.application || {};
+                document.getElementById('tdEmail').textContent = teacher.email || '—';
+                document.getElementById('tdPhone').textContent = teacher.phone || 'غير مسجل';
+                document.getElementById('tdGender').textContent = DICT_GENDER[app.gender] || '—';
+                document.getElementById('tdOrigin').textContent = app.origin_country || '—';
+                document.getElementById('tdResidence').textContent = app.residence_location || '—';
+                document.getElementById('tdQualification').textContent = app.qualification || '—';
+                document.getElementById('tdLanguages').textContent = Array.isArray(app.languages) && app.languages.length ? app.languages.join('، ') : '—';
+                document.getElementById('tdExpYears').textContent = `${app.experience_years || 0} سنوات`;
+                document.getElementById('tdWorkHours').textContent = `${app.work_hours || 0} ساعة / أسبوع`;
+                document.getElementById('tdOnlineExp').textContent = DICT_LEVELS[app.online_experience] || '—';
+                document.getElementById('tdTechSkills').textContent = DICT_LEVELS[app.tech_skills] || '—';
+                document.getElementById('tdInternet').textContent = DICT_NET[app.internet_quality] || '—';
+                document.getElementById('tdIjazas').textContent = app.ijazas_text || 'لم يتم إرفاق تفاصيل إجازات.';
+
+                const cvWrap = document.getElementById('tdCvWrap');
+                if (app.cv_url) {
+                    cvWrap.innerHTML = `<a href="${escapeHtml(app.cv_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold"><i class="fa-solid fa-file-pdf me-1"></i> عرض السيرة الذاتية (CV)</a>`;
+                } else {
+                    cvWrap.innerHTML = '<span class="text-muted small">لم يتم إرفاق ملف PDF</span>';
+                }
+
+                const tracksList = document.getElementById('tdTracksList');
+                if (Array.isArray(teacher.tracks) && teacher.tracks.length > 0) {
+                    tracksList.innerHTML = teacher.tracks.map(t =>
+                        `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-bold"><i class="fa-solid fa-check me-1"></i>${escapeHtml(t.name)}</span>`
+                    ).join('');
+                } else {
+                    tracksList.innerHTML = '<span class="text-muted small">لا توجد مسارات مسندة حالياً.</span>';
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('teacherDetailsModal')).show();
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => {
+                    document.querySelectorAll('.custom-toast').forEach(toast => {
+                        toast.style.animation = 'slideOutRight 0.4s ease forwards';
+                        setTimeout(() => toast.remove(), 400);
+                    });
+                }, 5000);
+
+                attachImageFallbacks(document);
+                bindFilePreview('addIconInput', 'addIconPreview', 'addIconPlaceholder');
+                bindFilePreview('editIconInput', 'editIconPreview', 'editIconPlaceholder');
+
+                // Client-side Track status pills
+                document.querySelectorAll('.js-track-status-pill').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        document.querySelectorAll('.js-track-status-pill').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                        const filter = btn.dataset.filter || 'all';
+                        document.querySelectorAll('.js-track-item').forEach(card => {
+                            const match = filter === 'all' || card.dataset.status === filter;
+                            card.classList.toggle('d-none', !match);
+                        });
+                    });
+                });
+
+                // Server-side teachers auto-submit dropdowns
+                document.querySelectorAll('.js-auto-submit').forEach(el => {
+                    el.addEventListener('change', () => document.getElementById('teachersFilterForm').submit());
+                });
+
+                // Modal triggers
+                document.querySelectorAll('.js-open-edit-track').forEach(btn => {
+                    btn.addEventListener('click', () => openEditTrackModal(btn.dataset.trackId));
+                });
+
+                document.querySelectorAll('.js-open-delete-track').forEach(btn => {
+                    btn.addEventListener('click', () => openDeleteTrackModal(btn.dataset.trackId));
+                });
+
+                document.querySelectorAll('.js-open-teacher-tracks').forEach(btn => {
+                    btn.addEventListener('click', () => openEditTeacherTracksModal(btn.dataset.teacherId));
+                });
+
+                document.querySelectorAll('.js-open-teacher-details').forEach(btn => {
+                    btn.addEventListener('click', () => openTeacherDetailsModal(btn.dataset.teacherId));
+                });
+
+                document.querySelectorAll('#ettCheckboxesContainer .js-ett-checkbox').forEach(cb => {
+                    cb.addEventListener('change', updateSelectedTracksCounter);
+                });
+
+                document.getElementById('tdJumpToTracksBtn')?.addEventListener('click', () => {
+                    if (!activeDetailsTeacherId) return;
+                    const teacherId = activeDetailsTeacherId;
+                    const detailsModalEl = document.getElementById('teacherDetailsModal');
+                    detailsModalEl.addEventListener('hidden.bs.modal', () => {
+                        openEditTeacherTracksModal(teacherId);
+                    }, { once: true });
+                    bootstrap.Modal.getOrCreateInstance(detailsModalEl).hide();
                 });
             });
-        });
-
-        // --- إخفاء التنبيهات تلقائياً ---
-        setTimeout(() => {
-            document.querySelectorAll('.custom-toast').forEach(toast => {
-                toast.style.animation = "slideOutRight 0.5s ease-in forwards";
-                setTimeout(() => toast.remove(), 500);
-            });
-        }, 5000);
-    });
-
-    // --- فلترة وبحث جدول المعلمين ---
-    function filterTeachersTable() {
-        const searchInput = document.getElementById('teacherSearch').value.toLowerCase();
-        const trackFilter = document.getElementById('teacherTrackFilter').value;
-        const rows = document.querySelectorAll('.teacher-row');
-        const noResults = document.getElementById('noTeacherResults');
-        let visibleCount = 0;
-
-        rows.forEach(row => {
-            const rowSearch = row.getAttribute('data-search');
-            const rowTracks = row.getAttribute('data-tracks');
-
-            const matchesSearch = rowSearch.includes(searchInput);
-            const matchesTrack = trackFilter === 'all' || rowTracks.includes(trackFilter);
-
-            if (matchesSearch && matchesTrack) {
-                row.style.display = '';
-                visibleCount++;
-            } else {
-                row.style.display = 'none';
-            }
-        });
-
-        noResults.style.display = visibleCount === 0 ? '' : 'none';
-        document.getElementById('teachersCount').innerText = `${visibleCount} معلم`;
-    }
-
-    // --- قواميس الترجمة ---
-    const dictGender = { 'male': 'ذكر', 'female': 'أنثى' };
-    const dictLevels = { 'beginner': 'مبتدئ', 'intermediate': 'متوسط', 'advanced': 'متقدم', 'expert': 'خبير' };
-    const dictNet    = { 'weak': 'ضعيف', 'acceptable': 'مقبول', 'good': 'جيد', 'excellent': 'ممتاز' };
-
-    // --- فتح مودال تفاصيل المعلم (الاحترافي الشامل) ---
-    function showTeacherDetails(teacher) {
-        // --- 1. البيانات الأساسية ---
-        const name = teacher.user?.name || 'غير معروف';
-        document.getElementById('mt-id').innerText = teacher.id;
-        document.getElementById('mt-name').innerText = name;
-        document.getElementById('mt-email').innerText = teacher.user?.email || 'لا يوجد بريد مسجل';
-        document.getElementById('mt-phone').innerText = teacher.user?.phone || 'غير متوفر';
-
-        const salary = parseFloat(teacher.salary) || 0;
-        document.getElementById('mt-salary').innerText = '$' + salary.toLocaleString(undefined, {minimumFractionDigits: 2});
-        document.getElementById('mt-minutes').innerText = (teacher.minutes || 0) + ' دقيقة';
-
-        // الصورة الرمزية
-        const imgEl = document.getElementById('mt-avatar-img');
-        const initEl = document.getElementById('mt-avatar-initials');
-        if (teacher.computed_avatar) {
-            imgEl.src = teacher.computed_avatar;
-            imgEl.style.display = 'inline-flex';
-            initEl.style.display = 'none';
-        } else {
-            imgEl.style.display = 'none';
-            initEl.innerText = name.charAt(0);
-            initEl.style.display = 'inline-flex';
-        }
-
-        // المسارات
-        const tracksContainer = document.getElementById('mt-tracks-container-modal');
-        tracksContainer.innerHTML = '';
-        if (teacher.tracks && teacher.tracks.length > 0) {
-            teacher.tracks.forEach(t => {
-                tracksContainer.innerHTML += `<span class="badge bg-light text-dark border border-primary border-opacity-50 px-3 py-2 rounded-pill shadow-sm fs-6"><i class="fa-solid fa-check text-primary me-2"></i> ${t.name}</span>`;
-            });
-        } else {
-            tracksContainer.innerHTML = '<span class="text-muted small">لا يوجد مسارات مرتبطة حالياً.</span>';
-        }
-
-        // --- 2. البيانات التفصيلية من Application ---
-        const app = teacher.application || {};
-
-        document.getElementById('mt-gender').innerText = dictGender[app.gender] || '-';
-        document.getElementById('mt-origin').innerText = app.origin_country || '-';
-        document.getElementById('mt-residence').innerText = app.residence_location || '-';
-        document.getElementById('mt-qualification').innerText = app.qualification || '-';
-
-        let langs = '-';
-        if(app.languages) {
-            try {
-                const parsedLangs = typeof app.languages === 'string' ? JSON.parse(app.languages) : app.languages;
-                langs = Array.isArray(parsedLangs) ? parsedLangs.join('، ') : parsedLangs;
-            } catch(e) { langs = app.languages; }
-        }
-        document.getElementById('mt-languages').innerText = langs;
-
-        document.getElementById('mt-exp-years').innerText = app.experience_years || '0';
-        document.getElementById('mt-work-hours').innerText = app.work_hours || '0';
-        document.getElementById('mt-online-exp').innerText = dictLevels[app.online_experience] || '-';
-        document.getElementById('mt-tech-skills').innerText = dictLevels[app.tech_skills] || '-';
-        document.getElementById('mt-internet').innerText = dictNet[app.internet_quality] || '-';
-        document.getElementById('mt-ijazas').innerText = app.ijazas_text || 'لم يتم إرفاق تفاصيل الأسانيد والإجازات.';
-
-        const cvContainer = document.getElementById('mt-cv-container');
-        if(app.cv_pdf_path) {
-            cvContainer.innerHTML = `<a href="/storage/${app.cv_pdf_path}" target="_blank" class="btn btn-sm btn-primary rounded-pill px-4 shadow-sm mt-2 fw-bold"><i class="fa-solid fa-file-pdf me-2"></i> عرض ملف السيرة الذاتية</a>`;
-        } else {
-            cvContainer.innerHTML = `<span class="info-value text-muted small mt-2">لم يتم إرفاق ملف PDF</span>`;
-        }
-
-        new bootstrap.Modal(document.getElementById('teacherDetailsModal')).show();
-    }
-</script>
+        })();
+    </script>
 @endsection
