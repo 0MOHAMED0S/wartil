@@ -341,6 +341,7 @@
             width: 100%;
             height: 100%;
             object-fit: cover;
+            object-position: center top;
         }
 
         .presence-dot {
@@ -451,21 +452,27 @@
             background: var(--trk-soft);
         }
 
+        .profile-cover-strip {
+            height: 76px;
+            background: linear-gradient(135deg, #1a4d2e 0%, #0d9488 70%, #14b8a6 100%);
+            position: relative;
+        }
+
         .modal-avatar-lg {
-            width: 92px;
-            height: 92px;
+            width: 104px;
+            height: 104px;
             border-radius: 50%;
             border: 4px solid #ffffff;
-            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
             background: linear-gradient(135deg, #ccfbf1, #99f6e4);
             color: #115e59;
-            margin: -46px auto 12px;
+            margin: -52px auto 12px;
             overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: 800;
-            font-size: 2rem;
+            font-size: 2.1rem;
             position: relative;
             z-index: 2;
         }
@@ -474,6 +481,7 @@
             width: 100%;
             height: 100%;
             object-fit: cover;
+            object-position: center top;
         }
 
         .detail-card {
@@ -494,6 +502,8 @@
 
         @media (max-width: 768px) {
             .fixed-alert-container { right: 10px; left: 10px; top: 10px; width: auto; max-width: none; }
+            .profile-cover-strip { height: 64px; }
+            .modal-avatar-lg { width: 88px; height: 88px; margin-top: -44px; font-size: 1.8rem; }
         }
     </style>
 @endsection
@@ -1234,13 +1244,17 @@
     <div class="modal fade" id="teacherDetailsModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
             <div class="modal-content border-0 shadow-lg" style="border-radius: 22px; overflow: hidden;">
-                <div class="exec-modal-header" style="height: 98px;">
-                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                <div class="exec-modal-header py-3 px-4 d-flex align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="fw-bold m-0 text-white"><i class="fa-solid fa-id-card me-2"></i> الملف الشخصي للمعلم</h6>
+                        <span class="badge rounded-pill px-3 py-1 fw-bold" id="tdOnlineBadge"></span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white shadow-none m-0"
                         data-bs-dismiss="modal" aria-label="Close"></button>
-                    <span class="badge rounded-pill px-3 py-1 fw-bold" id="tdOnlineBadge"></span>
                 </div>
 
                 <div class="modal-body p-0 pb-4 bg-white">
+                    <div class="profile-cover-strip"></div>
                     <div class="text-center px-3">
                         <div class="modal-avatar-lg" id="tdAvatarBox"></div>
                         <h4 class="fw-bold text-dark mb-1" id="tdName"></h4>
