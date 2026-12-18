@@ -1,621 +1,1222 @@
 @extends('dashboard.layouts.master')
 
 @section('styles')
-    <link rel="stylesheet" href="{{ asset('dashboard/css/tracks.css') }}">
     <style>
         :root {
-            --primary-color: #2d8a74;
-            --primary-dark: #1b4d3e;
-            --surface-color: #ffffff;
-            --bg-light: #f8fafc;
-            --text-main: #1e293b;
-            --text-muted: #64748b;
-            --border-color: #f1f5f9;
+            --sub-primary: #0d9488;
+            --sub-dark: #1a4d2e;
+            --sub-soft: #f0fdfa;
+            --sub-border: #e2e8f0;
+            --sub-muted: #64748b;
         }
 
-        /* --- تحسينات بصرية Premium --- */
-        .main-card { border: none; border-radius: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.03); overflow: hidden; background: #fff; }
-        .order-id { font-family: 'Monaco', monospace; color: #6366f1; font-weight: 700; background: #f5f7ff; padding: 5px 12px; border-radius: 10px; font-size: 0.8rem; border: 1px solid #eef0ff; }
+        /* --- Executive Toasts --- */
+        .fixed-alert-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 10000;
+            width: 100%;
+            max-width: 360px;
+            pointer-events: none;
+        }
 
-        /* كروت الأرباح والإحصائيات */
-        .revenue-section { background: var(--bg-light); border-radius: 30px; padding: 30px; margin-bottom: 30px; border: 1px solid #e2e8f0; }
-        .fin-card { background: #fff; border-radius: 20px; padding: 25px; border: 1px solid #edf2f7; transition: 0.3s; height: 100%; position: relative; }
-        .fin-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
-        .fin-card.highlight { background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-color) 100%); color: #fff; border: none; box-shadow: 0 10px 25px rgba(45, 138, 116, 0.3); }
+        .custom-toast {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            overflow: hidden;
+            position: relative;
+            border-left: 5px solid transparent;
+            animation: slideInRight 0.4s ease;
+            direction: rtl;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.1);
+        }
 
-        .stat-badge-mini { position: absolute; top: 15px; left: 15px; font-size: 0.65rem; padding: 4px 10px; border-radius: 8px; background: rgba(0,0,0,0.05); font-weight: 800; letter-spacing: 0.5px; }
-        .highlight .stat-badge-mini { background: rgba(255,255,255,0.2); color: white; }
+        .custom-toast.success { border-left-color: #0d9488; }
+        .custom-toast.error { border-left-color: #ef4444; }
+        .toast-content { padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+        .toast-title { font-weight: 800; font-size: 0.88rem; color: #1e293b; display: block; }
+        .toast-message { margin: 0; font-size: 0.8rem; color: #64748b; }
 
-        /* أزرار الفلترة السريعة (متجاوبة) */
-        .filter-scroll-wrapper { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-        .filter-scroll-wrapper::-webkit-scrollbar { display: none; }
+        @keyframes slideInRight { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOutRight { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
 
-        .fast-filter-btn { border-radius: 12px; border: none; background: #fff; padding: 8px 20px; font-size: 0.85rem; font-weight: 700; color: var(--text-muted); transition: 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.02); white-space: nowrap; }
-        .fast-filter-btn:hover, .fast-filter-btn.active { background: var(--primary-color); color: #fff; box-shadow: 0 4px 12px rgba(45, 138, 116, 0.2); }
+        /* --- 6-Card Financial KPI Row --- */
+        .kpi-card {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 18px;
+            border: 1px solid #edf2f7;
+            box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            height: 100%;
+        }
 
-        .search-box { position: relative; flex-grow: 1; min-width: 250px; }
-        .search-box input { padding-right: 40px; border-radius: 50px; border: 1px solid #e2e8f0; padding-top: 10px; padding-bottom: 10px; transition: 0.3s; width: 100%; }
-        .search-box input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(45, 138, 116, 0.1); outline: none; }
-        .search-icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 14px 24px -8px rgba(15, 23, 42, 0.08);
+            border-color: rgba(13, 148, 136, 0.32);
+        }
 
-        /* --- تصميم المودال الاحترافي المتجاوب --- */
+        .kpi-card.hero-revenue {
+            background: linear-gradient(135deg, var(--sub-dark) 0%, var(--sub-primary) 100%);
+            color: #ffffff;
+            border: none;
+            box-shadow: 0 12px 24px -6px rgba(13, 148, 136, 0.32);
+        }
+
+        .kpi-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            flex-shrink: 0;
+        }
+
+        /* --- Server-Side Filter Panel --- */
+        .filter-panel {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 18px 20px;
+            border: 1px solid var(--sub-border);
+            box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+            margin-bottom: 20px;
+        }
+
+        .pills-scroll-wrap {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+            scrollbar-width: none;
+        }
+
+        .pills-scroll-wrap::-webkit-scrollbar { display: none; }
+
+        .pill-btn {
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-weight: 700;
+            font-size: 0.81rem;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .pill-btn:hover:not(.active) {
+            border-color: var(--sub-primary);
+            color: var(--sub-primary);
+            background: var(--sub-soft);
+        }
+
+        .pill-btn.active {
+            background: linear-gradient(135deg, var(--sub-dark), var(--sub-primary));
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 4px 10px rgba(13, 148, 136, 0.22);
+        }
+
+        .pill-btn.period-btn.active {
+            background: #0f172a;
+            color: #ffffff;
+            box-shadow: 0 4px 10px rgba(15, 23, 42, 0.18);
+        }
+
+        .pill-count {
+            background: rgba(15, 23, 42, 0.08);
+            color: inherit;
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 0.71rem;
+            font-weight: 800;
+        }
+
+        .pill-btn.active .pill-count {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        .filter-input {
+            border-radius: 11px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            font-size: 0.84rem;
+            font-weight: 600;
+            padding: 8px 12px;
+        }
+
+        .filter-input:focus {
+            background: #ffffff;
+            border-color: var(--sub-primary);
+            box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+        }
+
+        /* --- Desktop Table --- */
+        .table-card {
+            border-radius: 18px;
+            overflow: hidden;
+            border: 1px solid var(--sub-border);
+            box-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.05);
+            background: #ffffff;
+        }
+
+        .orders-table {
+            width: 100%;
+            margin-bottom: 0;
+        }
+
+        .orders-table th {
+            padding: 15px 14px;
+            font-size: 0.79rem;
+            font-weight: 800;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .orders-table td {
+            padding: 14px;
+            vertical-align: middle;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .orders-table tbody tr:hover td {
+            background-color: #f8fafc;
+        }
+
+        .tx-code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            background: #f1f5f9;
+            color: #334155;
+            padding: 2px 8px;
+            border-radius: 7px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            border: 1px dashed #cbd5e1;
+            max-width: 165px;
+            display: inline-block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
+        .new-order-badge {
+            background: #0d9488;
+            color: #ffffff;
+            font-size: 0.64rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+
+        /* --- Real Avatar Box + Initials Fallback --- */
+        .student-avatar-box {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            overflow: hidden;
+            flex-shrink: 0;
+            border: 2px solid #ffffff;
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+            background: linear-gradient(135deg, #ccfbf1, #99f6e4);
+            color: #115e59;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1rem;
+        }
+
+        .student-avatar-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .price-before-pill {
+            text-decoration: line-through;
+            color: #94a3b8;
+            background: #f1f5f9;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 7px;
+        }
+
+        .price-after-pill {
+            color: #0f766e;
+            background: #f0fdfa;
+            border: 1px solid #ccfbf1;
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 8px;
+        }
+
+        /* --- Mobile Order Cards --- */
+        .mobile-order-card {
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid var(--sub-border);
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+
+        /* --- Printable Invoice / Dossier Modal --- */
         .modal-profile-header {
-            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-color) 100%);
-            height: 120px;
+            background: linear-gradient(135deg, #1a4d2e 0%, #0d9488 75%, #14b8a6 100%);
+            height: 112px;
             border-radius: 20px 20px 0 0;
             position: relative;
         }
 
+        .modal-status-badge {
+            position: absolute;
+            top: 18px;
+            left: 18px;
+            z-index: 5;
+        }
+
         .avatar-overlap {
-            margin-top: -60px;
+            margin-top: -54px;
             text-align: center;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
             position: relative;
             z-index: 2;
         }
 
-        .avatar-overlap img {
-            width: 110px;
-            height: 110px;
+        .modal-avatar-circle {
+            width: 96px;
+            height: 96px;
             border-radius: 50%;
-            border: 5px solid #fff;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            border: 4px solid #ffffff;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+            background: linear-gradient(135deg, #ccfbf1, #99f6e4);
+            color: #115e59;
+            margin: 0 auto;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 2rem;
+        }
+
+        .modal-avatar-circle img {
+            width: 100%;
+            height: 100%;
             object-fit: cover;
-            background: #fff;
         }
 
         .detail-card {
-            background: var(--bg-light);
-            border-radius: 16px;
-            padding: 20px;
+            background: #f8fafc;
+            border-radius: 15px;
+            padding: 18px;
             height: 100%;
-            border: 1px solid var(--border-color);
+            border: 1px solid #e2e8f0;
         }
 
         .detail-card.highlight-card {
             background: #f0fdfa;
-            border-color: #ccfbf1;
+            border-color: #99f6e4;
         }
 
         .detail-card-title {
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             font-weight: 800;
-            color: var(--text-muted);
-            margin-bottom: 15px;
+            color: #475569;
+            margin-bottom: 14px;
             display: flex;
             align-items: center;
             gap: 8px;
-            text-transform: uppercase;
         }
 
-        .info-row { margin-bottom: 12px; }
-        .info-row:last-child { margin-bottom: 0; }
-        .info-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; display: block; margin-bottom: 2px; }
-        .info-value { font-size: 0.95rem; color: var(--text-main); font-weight: 700; word-break: break-word; }
+        .info-label { font-size: 0.74rem; color: #64748b; font-weight: 700; display: block; margin-bottom: 2px; }
+        .info-value { font-size: 0.92rem; color: #0f172a; font-weight: 700; word-break: break-word; }
 
-        /* الكوبون في المودال */
         .modal-coupon-box {
-            background: #eef2ff; border: 1px dashed #c7d2fe; border-radius: 16px; padding: 15px;
-            display: flex; justify-content: space-between; align-items: center; margin-top: 15px;
+            background: #eef2ff;
+            border: 1px dashed #a5b4fc;
+            border-radius: 14px;
+            padding: 14px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
         }
 
-        .student-img-table { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-right: 12px; }
-
-        .price-tag { font-size: 0.85rem; font-weight: 800; padding: 6px 12px; border-radius: 10px; white-space: nowrap; }
-        .price-before { text-decoration: line-through; color: #94a3b8; background: #f1f5f9; margin-left: 5px; }
-        .price-after { color: #10b981; background: #ecfdf5; }
-
-        .status-badge { padding: 6px 16px; border-radius: 50px; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
-        .status-paid { background: #dcfce7; color: #15803d; }
-        .status-pending { background: #fef9c3; color: #a16207; }
-        .status-failed { background: #fee2e2; color: #b91c1c; }
-
-        .new-order-badge { background: #6366f1; color: #fff; font-size: 0.65rem; padding: 3px 8px; border-radius: 6px; margin-right: 8px; animation: pulse 2s infinite; }
-        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
-
-        /* شارة الحالة داخل المودال */
-        .modal-status-badge {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            z-index: 10;
-        }
-
-        /* --- ننسيق الطباعة الاحترافي --- */
+        /* --- Clean Printable Invoice Styling --- */
         @media print {
-            body * { visibility: hidden; }
-            #dossierModal, #dossierModal * { visibility: visible; }
-            #dossierModal { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; }
-            .modal-footer, .btn-close, .filter-scroll-wrapper { display: none !important; }
-            .modal-content { border: none !important; box-shadow: none !important; }
-            .detail-card { border: 1px solid #ddd !important; background: #fff !important; }
-            .modal-profile-header { background: #eee !important; -webkit-print-color-adjust: exact; }
+            body * { visibility: hidden !important; }
+            #dossierModal, #dossierModal * { visibility: visible !important; }
+            #dossierModal {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            #dossierModal .modal-dialog {
+                max-width: 100% !important;
+                margin: 0 !important;
+            }
+            #dossierModal .modal-footer,
+            #dossierModal .btn-close {
+                display: none !important;
+            }
+            #dossierModal .modal-content {
+                border: none !important;
+                box-shadow: none !important;
+            }
+            #dossierModal .detail-card {
+                border: 1px solid #cbd5e1 !important;
+                background: #ffffff !important;
+                break-inside: avoid;
+            }
+            #dossierModal .modal-profile-header {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
         }
 
-        /* Responsive Fixes */
-        @media (max-width: 991px) {
-            .revenue-section { padding: 20px; border-radius: 20px; }
-        }
         @media (max-width: 768px) {
-            .filter-container-wrapper { flex-direction: column; align-items: stretch !important; gap: 10px; }
-            .filter-container-wrapper select, .filter-container-wrapper .search-box { width: 100% !important; }
-            .fin-card { margin-bottom: 10px; }
+            .fixed-alert-container { right: 10px; left: 10px; top: 10px; width: auto; max-width: none; }
         }
     </style>
 @endsection
 
 @section('title')
-    <div class="d-flex justify-content-between align-items-center w-100">
-        <div><h5 class="m-0 fw-bold fs-5 text-dark">مركز إدارة الاشتراكات</h5></div>
-    </div>
+    <h5 class="m-0 fw-bold fs-5 text-dark">مركز إدارة الاشتراكات والمدفوعات</h5>
 @endsection
 
 @section('content')
-<div class="container-fluid p-3 p-md-4">
+    @php
+        $currentStatus = request('status', 'all');
+        $currentType = request('type', 'all');
+        $currentCountry = request('country_id', 'all');
+        $currentPackage = request('package_id', 'all');
+        $currentPeriod = (request()->filled('from_date') || request()->filled('to_date'))
+            ? 'custom'
+            : request('period', 'all');
 
-    {{-- الإحصائيات الذكية المتجاوبة --}}
-    <div class="revenue-section shadow-sm">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        $hasActiveFilters = ($currentStatus !== 'all')
+            || ($currentType !== 'all')
+            || ($currentCountry !== 'all')
+            || ($currentPackage !== 'all')
+            || ($currentPeriod !== 'all')
+            || request()->filled('from_date')
+            || request()->filled('to_date')
+            || request()->filled('search')
+            || ((int) request('per_page', 15) !== 15);
+
+        $statusCounts = $stats['status_counts'] ?? [];
+        $statusTabs = [
+            ['key' => 'all', 'label' => 'الكل', 'count' => $stats['total_orders']],
+            ['key' => 'paid', 'label' => 'ناجحة', 'count' => $statusCounts['paid'] ?? 0],
+            ['key' => 'pending', 'label' => 'انتظار', 'count' => $statusCounts['pending'] ?? 0],
+            ['key' => 'failed', 'label' => 'فاشلة', 'count' => $statusCounts['failed'] ?? 0],
+        ];
+
+        $periodTabs = [
+            ['key' => 'all', 'label' => 'كل الفترات'],
+            ['key' => 'today', 'label' => 'اليوم'],
+            ['key' => 'month', 'label' => 'هذا الشهر'],
+            ['key' => 'year', 'label' => 'هذه السنة'],
+        ];
+    @endphp
+
+    {{-- Executive Toast Container --}}
+    <div class="fixed-alert-container" id="toastContainer">
+        @if (session('success'))
+            <div class="custom-toast success shadow-lg" role="alert">
+                <div class="toast-content">
+                    <i class="fa-solid fa-circle-check text-success fs-4"></i>
+                    <div class="flex-grow-1">
+                        <span class="toast-title">تم بنجاح</span>
+                        <p class="toast-message">{{ session('success') }}</p>
+                    </div>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
+                </div>
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div class="custom-toast error shadow-lg" role="alert">
+                <div class="toast-content">
+                    <i class="fa-solid fa-circle-exclamation text-danger fs-4"></i>
+                    <div class="flex-grow-1">
+                        <span class="toast-title">تنبيه</span>
+                        <p class="toast-message">{{ session('error') }}</p>
+                    </div>
+                    <button type="button" class="btn-close" onclick="this.closest('.custom-toast').remove()"></button>
+                </div>
+            </div>
+        @endif
+    </div>
+
+    <div class="container-fluid p-3 p-md-4">
+
+        {{-- Page Header --}}
+        <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-3">
             <div>
-                <h5 class="fw-bold m-0 text-dark">التحليل المالي والكمي</h5>
-                <small class="text-muted">مراقبة التدفق المالي المباشر للمنصة</small>
-            </div>
-            <div class="filter-scroll-wrapper" id="dateFilterTabs">
-                <button class="fast-filter-btn active" onclick="quickDateFilter('all', this)">الكل</button>
-                <button class="fast-filter-btn" onclick="quickDateFilter('today', this)">اليوم</button>
-                <button class="fast-filter-btn" onclick="quickDateFilter('month', this)">هذا الشهر</button>
-                <button class="fast-filter-btn" onclick="quickDateFilter('year', this)">هذه السنة</button>
-            </div>
-        </div>
-
-        <div class="row g-3">
-            <div class="col-12 col-md-6 col-lg-3">
-                <div class="fin-card highlight">
-                    <span class="stat-badge-mini">PAYTABS</span>
-                    <small class="text-white text-opacity-75 fw-bold d-block mb-1 mt-2">صافي الأرباح المحققة</small>
-                    <h2 class="fw-bold m-0" id="display-net-revenue">{{ number_format($stats['net_revenue_egp'], 2) }} ج.م</h2>
-                </div>
-            </div>
-            <div class="col-12 col-md-6 col-lg-3">
-                <div class="fin-card text-center">
-                    <span class="stat-badge-mini text-success">SUCCESS</span>
-                    <small class="text-muted d-block fw-bold mb-1 mt-2">العمليات الناجحة</small>
-                    <h3 class="fw-bold m-0 text-dark" id="display-success-count">{{ $stats['success_orders'] }}</h3>
-                </div>
-            </div>
-            <div class="col-12 col-md-6 col-lg-3">
-                <div class="fin-card text-center">
-                    <span class="stat-badge-mini text-warning">WAITING</span>
-                    <small class="text-muted d-block fw-bold mb-1 mt-2">عمليات قيد الانتظار</small>
-                    <h3 class="fw-bold m-0 text-dark">{{ $stats['pending_orders'] }}</h3>
-                </div>
-            </div>
-            <div class="col-12 col-md-6 col-lg-3">
-                <div class="fin-card text-center">
-                    <span class="stat-badge-mini text-danger">DISCOUNTS</span>
-                    <small class="text-muted d-block fw-bold mb-1 mt-2">إجمالي الخصومات</small>
-                    <h3 class="fw-bold m-0 text-danger" id="display-discounts">-{{ number_format($stats['total_discounts_egp'], 2) }} ج.م</h3>
-                </div>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item small">
+                            @if (Route::has('admin.dashboard'))
+                                <a href="{{ route('admin.dashboard') }}" class="text-decoration-none text-muted">الرئيسية</a>
+                            @else
+                                <span class="text-muted">الرئيسية</span>
+                            @endif
+                        </li>
+                        <li class="breadcrumb-item small active text-success fw-bold">الاشتراكات والمدفوعات</li>
+                    </ol>
+                </nav>
+                <h4 class="fw-bold text-dark m-0">مركز إدارة الاشتراكات والفواتير</h4>
+                <p class="text-muted small mt-1 mb-0">
+                    التدقيق المالي الشامل لطلبات الباقات وبطاقات الهدايا، الخصومات، والعملات المتعددة.
+                </p>
             </div>
         </div>
 
-        <div class="row g-3 mt-1">
-            <div class="col-6 col-lg-3">
-                <label class="info-label text-dark">من تاريخ</label>
-                <input type="date" id="filterFromDate" class="form-control border-0 bg-white rounded-3 shadow-sm" onchange="runFilters()">
-            </div>
-            <div class="col-6 col-lg-3">
-                <label class="info-label text-dark">إلى تاريخ</label>
-                <input type="date" id="filterToDate" class="form-control border-0 bg-white rounded-3 shadow-sm" onchange="runFilters()">
-            </div>
-            <div class="col-12 col-lg-6 d-flex align-items-end mt-3 mt-lg-0">
-                <div class="p-3 bg-white rounded-3 border shadow-sm w-100 d-flex justify-content-between align-items-center">
-                    <span class="text-muted fw-bold small"><i class="fa-solid fa-calculator text-primary me-2"></i>متوسط الفاتورة للعمليات المفلترة:</span>
-                    <span class="fw-bold text-primary fs-5" id="display-avg">{{ $stats['success_orders'] > 0 ? number_format($stats['net_revenue_egp'] / $stats['success_orders'], 2) : 0 }} ج.م</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- أدوات الجدول --}}
-    <div class="card border-0 shadow-sm rounded-4 mb-4 p-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 filter-container-wrapper">
-            <div class="d-flex align-items-center gap-2">
-                <h6 class="fw-bold m-0 text-dark">سجل المعاملات</h6>
-                <span class="badge bg-soft-primary text-primary border rounded-pill px-3 py-1 fw-bold" id="results-count">جاري الحساب...</span>
-            </div>
-
-            <div class="d-flex gap-2 flex-wrap flex-md-nowrap flex-grow-1 justify-content-end w-100">
-                <select id="statusTableFilter" class="form-select form-select-sm border-light bg-light rounded-pill shadow-none px-3 py-2" onchange="runFilters()">
-                    <option value="all">كل الحالات</option>
-                    <option value="paid">ناجحة فقط</option>
-                    <option value="pending">قيد الانتظار</option>
-                    <option value="failed">فاشلة</option>
-                </select>
-                <select id="countryTableFilter" class="form-select form-select-sm border-light bg-light rounded-pill shadow-none px-3 py-2" onchange="runFilters()">
-                    <option value="all">كل الدول</option>
-                    @foreach($orders->unique('country.name') as $o)
-                        <option value="{{ $o->country->name }}">{{ $o->country->name }}</option>
-                    @endforeach
-                </select>
-                <select id="packageTableFilter" class="form-select form-select-sm border-light bg-light rounded-pill shadow-none px-3 py-2" onchange="runFilters()">
-                    <option value="all">كل الباقات</option>
-                    @foreach($orders->unique('package_name') as $o)
-                        <option value="{{ $o->package_name }}">{{ $o->package_name }}</option>
-                    @endforeach
-                </select>
-                <div class="search-box">
-                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="text" id="orderSearch" class="form-control bg-light rounded-pill shadow-none border-light" placeholder="ابحث بالاسم، البريد، أو رقم المعاملة..." onkeyup="runFilters()">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- الجدول المتجاوب --}}
-    <div class="main-card shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 text-center" style="min-width: 900px;">
-                <thead class="bg-light">
-                    <tr class="small fw-bold text-muted text-uppercase">
-                        <th class="p-3 border-0 text-start">تفاصيل العملية</th>
-                        <th class="p-3 border-0 text-start">بيانات الطالب</th>
-                        <th class="p-3 border-0">تحليل السعر (ج.م)</th>
-                        <th class="p-3 border-0">التحصيل المحلي</th>
-                        <th class="p-3 border-0">الحالة</th>
-                        <th class="p-3 border-0 text-end">إجراءات</th>
-                    </tr>
-                </thead>
-                <tbody id="ordersTableBody">
-                    @foreach($orders as $order)
-                    <tr class="order-row"
-                        data-status="{{ $order->status }}"
-                        data-country="{{ $order->country->name }}"
-                        data-package="{{ $order->package_name }}"
-                        data-date="{{ $order->date_human }}"
-                        data-search="{{ strtolower($order->user->name . ' ' . $order->user->email . ' ' . $order->transaction_id) }}"
-                        data-net="{{ $order->price_after_egp }}"
-                        data-discount="{{ $order->discount_amount_egp }}">
-                        <td class="p-3 text-start">
-                            <div class="d-flex align-items-center mb-1">
-                                <span class="order-id">#{{ $order->transaction_id }}</span>
-                                @if($order->is_new) <span class="new-order-badge">جديد</span> @endif
-                            </div>
-                            <div class="small text-muted"><i class="fa-regular fa-calendar me-1"></i>{{ $order->date_human }}</div>
-                        </td>
-                        <td class="p-3 text-start">
-                            <div class="d-flex align-items-center">
-                                <img src="{{ $order->user->image }}" class="student-img-table">
-                                <div>
-                                    <div class="fw-bold text-dark" style="font-size: 0.9rem;">{{ $order->user->name }}</div>
-                                    <div class="small text-muted"><i class="fa-solid fa-location-dot text-danger opacity-75 me-1"></i>{{ $order->country->name }}</div>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="p-3">
-                            <span class="price-tag price-before">{{ $order->price_before_egp }} ج.م</span>
-                            <i class="fa-solid fa-arrow-left-long mx-1 text-muted small"></i>
-                            <span class="price-tag price-after">{{ $order->price_after_egp }} ج.م</span>
-                        </td>
-                        <td class="p-3">
-                            <div class="fw-bold text-dark fs-6">{{ $order->amount_local }} <span class="text-muted small">{{ $order->currency }}</span></div>
-                        </td>
-                        <td class="p-3">
-                            <span class="status-badge status-{{ $order->status }}">
-                                {{ $order->status == 'paid' ? 'ناجحة' : ($order->status == 'pending' ? 'انتظار' : 'فاشلة') }}
-                            </span>
-                        </td>
-                        <td class="p-3 text-end">
-                            <button class="btn btn-light btn-sm rounded-pill shadow-sm px-4 fw-bold text-primary border transition-hover" onclick="viewComprehensiveDossier({{ json_encode($order) }})">
-                                <i class="fa-solid fa-file-invoice me-1"></i> التفاصيل
-                            </button>
-                        </td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-        <div class="p-3 border-top bg-light bg-opacity-50">
-            {{ $orders->links() }}
-        </div>
-    </div>
-</div>
-
-{{-- MODAL الاحترافي لمعلومات الفاتورة --}}
-<div class="modal fade" id="dossierModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; overflow: hidden;">
-
-            {{-- Header with Gradient --}}
-            <div class="modal-profile-header">
-                <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-4" data-bs-dismiss="modal"></button>
-
-                {{-- شارة الحالة الديناميكية --}}
-                <span id="m-modalStatusBadge" class="modal-status-badge"></span>
-            </div>
-
-            <div class="modal-body p-0 pb-4 bg-white">
-                {{-- Overlapping Avatar & Name --}}
-                <div class="avatar-overlap">
-                    <img src="" id="m-avatar-img" alt="User Avatar">
-                    <h4 class="fw-bold mt-2 mb-0 text-dark" id="m-name"></h4>
-                    <span class="badge bg-light text-dark border rounded-pill px-3 py-1 mt-2">
-                        معرف النظام: <span class="font-monospace text-primary fw-bold" id="m-userId"></span>
-                    </span>
-                </div>
-
-                <div class="px-4">
-                    <div class="row g-4">
-                        {{-- معلومات العميل --}}
-                        <div class="col-12 col-lg-5">
-                            <div class="detail-card">
-                                <h6 class="detail-card-title"><i class="fa-solid fa-user text-primary"></i> بيانات العميل</h6>
-                                <div class="info-row">
-                                    <span class="info-label">البريد الإلكتروني</span>
-                                    <span class="info-value" id="m-email"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">رقم الهاتف</span>
-                                    <span class="info-value" id="m-phone" dir="ltr"></span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">الدولة المستحقة</span>
-                                    <span class="info-value"><i class="fa-solid fa-location-dot text-danger me-1"></i> <span id="m-country"></span></span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- التحليل المالي --}}
-                        <div class="col-12 col-lg-7">
-                            <div class="detail-card highlight-card position-relative">
-                                <h6 class="detail-card-title"><i class="fa-solid fa-sack-dollar text-success"></i> التحليل المالي للعملية</h6>
-
-                                {{-- تنبيه هام يظهر فقط إذا كانت المعاملة غير مدفوعة --}}
-                                <div id="m-unpaidWarning" class="alert alert-warning border-warning d-none mb-3 py-2 px-3 d-flex align-items-center">
-                                    <i class="fa-solid fa-triangle-exclamation fs-5 me-2 text-warning"></i>
-                                    <div class="small text-dark">
-                                        <strong>تنبيه:</strong> هذه المعاملة <span id="m-unpaidStatusText" class="text-danger fw-bold"></span>، ولم يتم تحصيل المبلغ الفعلي.
-                                    </div>
-                                </div>
-
-                                <div class="row g-3">
-                                    <div class="col-6">
-                                        <span class="info-label">السعر الأساسي (ج.م)</span>
-                                        <span class="info-value fs-5 text-dark" id="m-pkgPrice"></span>
-                                    </div>
-                                    <div class="col-6">
-                                        <span class="info-label">المبلغ الصافي المطلوب (ج.م)</span>
-                                        <span class="info-value fs-4 text-success" id="m-netEGP"></span>
-                                    </div>
-                                    <div class="col-6">
-                                        <span class="info-label">المبلغ المحصل (محلي)</span>
-                                        <span class="info-value" id="m-localPaid"></span>
-                                    </div>
-                                    <div class="col-6">
-                                        <span class="info-label">سعر الصرف لـ EGP</span>
-                                        <span class="info-value text-primary font-monospace" id="m-rate"></span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- تفاصيل الباقة --}}
-                        <div class="col-12">
-                            <div class="detail-card border-start border-4 border-primary">
-                                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                                    <h6 class="detail-card-title m-0"><i class="fa-solid fa-box-open text-primary"></i> تفاصيل الباقة المشتراة</h6>
-                                    <span class="badge bg-primary bg-opacity-10 text-primary fs-6 px-3 py-2 rounded-pill" id="m-pkgName"></span>
-                                </div>
-                                <div class="row g-3 text-center">
-                                    <div class="col-4 border-end">
-                                        <span class="info-label">الدقائق الأساسية</span>
-                                        <span class="info-value"><i class="fa-regular fa-clock me-1 text-muted"></i><span id="m-pkgBaseMins"></span></span>
-                                    </div>
-                                    <div class="col-4 border-end">
-                                        <span class="info-label">الدقائق الهدية</span>
-                                        <span class="info-value text-success"><i class="fa-solid fa-gift me-1"></i><span id="m-pkgBonusMins"></span></span>
-                                    </div>
-                                    <div class="col-4">
-                                        <span class="info-label">مدة الصلاحية</span>
-                                        <span class="info-value"><span id="m-pkgValidity"></span> يوم</span>
-                                    </div>
-                                </div>
-                                <div class="mt-3 pt-3 border-top text-center">
-                                    <span class="info-value text-muted fw-normal small" id="m-pkgDesc"></span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- قسم الكوبون (يتم حسابه تلقائياً من الفاتورة) --}}
-                        <div class="col-12 d-none" id="m-couponBox">
-                            <div class="modal-coupon-box">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="bg-white p-3 rounded-circle shadow-sm text-indigo"><i class="fa-solid fa-tag fs-5"></i></div>
-                                    <div>
-                                        <span class="info-label text-indigo mb-1">تم تطبيق خصم</span>
-                                        <div class="info-value text-indigo fs-6 font-monospace" id="m-couponCode"></div>
-                                    </div>
-                                </div>
-                                <div class="text-end">
-                                    <span class="info-label text-muted">قيمة الخصم الفعلي</span>
-                                    <span class="fw-bold text-danger fs-4" id="m-savings"></span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- معلومات الدفع الفنية --}}
-                        <div class="col-12">
-                            <div class="detail-card bg-light">
-                                <div class="row text-center g-2">
-                                    <div class="col-sm-4 border-end border-white">
-                                        <span class="info-label">المعرف الداخلي</span>
-                                        <div class="order-id d-inline-block mt-1" id="m-internalId"></div>
-                                    </div>
-                                    <div class="col-sm-4 border-end border-white">
-                                        <span class="info-label">بوابة الدفع (PayTabs)</span>
-                                        <div class="info-value font-monospace small mt-1" id="m-paytabs"></div>
-                                    </div>
-                                    <div class="col-sm-4">
-                                        <span class="info-label">توقيت العملية</span>
-                                        <div class="info-value small mt-1" id="m-date"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
+        {{-- 1. Executive 6-Card Financial KPI Row (Server-Side Verified Totals) --}}
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-md-6 col-xl-3">
+                <div class="kpi-card hero-revenue d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-white text-opacity-75 fw-bold">صافي الإيرادات المحققة</small>
+                        <span class="kpi-icon" style="background: rgba(255, 255, 255, 0.16); color: #ffffff;">
+                            <i class="fa-solid fa-sack-dollar"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-white">
+                            {{ number_format($stats['net_revenue_egp'], 2) }} <small class="fs-6 fw-normal">ج.م</small>
+                        </h3>
+                        <small class="text-white text-opacity-75 d-block mt-1" style="font-size: 0.74rem;">
+                            متوسط الفاتورة: <strong>{{ number_format($stats['avg_order_value_egp'], 2) }} ج.م</strong>
+                        </small>
                     </div>
                 </div>
             </div>
 
-            <div class="modal-footer border-0 p-4 pt-0 bg-white justify-content-center justify-content-md-end">
-                <button type="button" class="btn btn-light rounded-pill px-4 fw-bold border" data-bs-dismiss="modal">إغلاق النافذة</button>
-                <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold shadow-sm" onclick="window.print()">
-                    <i class="fa-solid fa-print me-2"></i> طباعة الفاتورة
-                </button>
+            <div class="col-6 col-md-3 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">العمليات الناجحة</small>
+                        <span class="kpi-icon" style="background: #f0fdf4; color: #16a34a;">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-success">{{ number_format($stats['success_orders']) }}</h4>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-3 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">قيد الانتظار</small>
+                        <span class="kpi-icon" style="background: #fefce8; color: #ca8a04;">
+                            <i class="fa-regular fa-hourglass-half"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['pending_orders']) }}</h4>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-1" style="flex: 1 0 135px;">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">العمليات الفاشلة</small>
+                        <span class="kpi-icon" style="background: #fef2f2; color: #dc2626;">
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-danger">{{ number_format($stats['failed_orders']) }}</h4>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">إجمالي الخصومات</small>
+                        <span class="kpi-icon" style="background: #fff1f2; color: #e11d48;">
+                            <i class="fa-solid fa-tags"></i>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-1 flex-wrap">
+                        <h4 class="m-0 fw-bold text-danger">{{ number_format($stats['total_discounts_egp'], 2) }}</h4>
+                        <small class="text-muted fw-bold">ج.م</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-4 col-xl-2">
+                <div class="kpi-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">طلبات بطاقات الهدايا</small>
+                        <span class="kpi-icon" style="background: #faf5ff; color: #7c3aed;">
+                            <i class="fa-solid fa-gift"></i>
+                        </span>
+                    </div>
+                    <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['gift_orders_count']) }}</h4>
+                </div>
+            </div>
+        </div>
+
+        {{-- 2. True Server-Side Filter Form --}}
+        <form action="{{ route('admin.subscriptions') }}" method="GET" id="subscriptionsFilterForm" class="filter-panel">
+            <input type="hidden" name="status" id="statusFilterInput" value="{{ $currentStatus }}">
+            <input type="hidden" name="period" id="periodFilterInput" value="{{ $currentPeriod === 'custom' ? 'all' : $currentPeriod }}">
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                {{-- Status Pills with Live Server Counts --}}
+                <div class="pills-scroll-wrap">
+                    @foreach ($statusTabs as $tab)
+                        <button type="button"
+                            class="pill-btn js-status-pill {{ $currentStatus === $tab['key'] ? 'active' : '' }}"
+                            data-status="{{ $tab['key'] }}">
+                            <span>{{ $tab['label'] }}</span>
+                            <span class="pill-count">{{ number_format($tab['count']) }}</span>
+                        </button>
+                    @endforeach
+                </div>
+
+                {{-- Quick Period Pills --}}
+                <div class="pills-scroll-wrap">
+                    @foreach ($periodTabs as $pTab)
+                        <button type="button"
+                            class="pill-btn period-btn js-period-pill {{ $currentPeriod === $pTab['key'] ? 'active' : '' }}"
+                            data-period="{{ $pTab['key'] }}">
+                            <i class="fa-regular fa-calendar"></i>
+                            <span>{{ $pTab['label'] }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label class="form-label small fw-bold text-muted mb-1" for="searchInput">بحث سريع</label>
+                    <input type="text" name="search" id="searchInput" class="form-control filter-input"
+                        placeholder="اسم، بريد، هاتف، كوبون، معاملة، أو #رقم..." value="{{ request('search') }}">
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1" for="typeFilter">نوع الطلب</label>
+                    <select name="type" id="typeFilter" class="form-select filter-input js-auto-submit">
+                        <option value="all" {{ $currentType === 'all' ? 'selected' : '' }}>الكل</option>
+                        <option value="package" {{ $currentType === 'package' ? 'selected' : '' }}>باقات</option>
+                        <option value="gift" {{ $currentType === 'gift' ? 'selected' : '' }}>بطاقات هدايا</option>
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1" for="countryFilter">الدولة</label>
+                    <select name="country_id" id="countryFilter" class="form-select filter-input js-auto-submit">
+                        <option value="all" {{ $currentCountry === 'all' ? 'selected' : '' }}>كل الدول</option>
+                        @foreach ($countries as $country)
+                            <option value="{{ $country->id }}" {{ (string) $currentCountry === (string) $country->id ? 'selected' : '' }}>
+                                {{ $country->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1" for="packageFilter">الباقة</label>
+                    <select name="package_id" id="packageFilter" class="form-select filter-input js-auto-submit">
+                        <option value="all" {{ $currentPackage === 'all' ? 'selected' : '' }}>كل الباقات</option>
+                        @foreach ($packages as $pkg)
+                            <option value="{{ $pkg->id }}" {{ (string) $currentPackage === (string) $pkg->id ? 'selected' : '' }}>
+                                {{ $pkg->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-1" style="min-width: 118px; flex: 1 0 118px;">
+                    <label class="form-label small fw-bold text-muted mb-1" for="fromDate">من تاريخ</label>
+                    <input type="date" name="from_date" id="fromDate" class="form-control filter-input js-date-input" value="{{ request('from_date') }}">
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-1" style="min-width: 118px; flex: 1 0 118px;">
+                    <label class="form-label small fw-bold text-muted mb-1" for="toDate">إلى تاريخ</label>
+                    <input type="date" name="to_date" id="toDate" class="form-control filter-input js-date-input" value="{{ request('to_date') }}">
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-1" style="min-width: 90px;">
+                    <label class="form-label small fw-bold text-muted mb-1" for="perPageFilter">لكل صفحة</label>
+                    <select name="per_page" id="perPageFilter" class="form-select filter-input js-auto-submit">
+                        @foreach ($allowedPerPage as $size)
+                            <option value="{{ $size }}" {{ $perPage === $size ? 'selected' : '' }}>{{ $size }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-12 col-xl-auto d-flex gap-2 mt-2 mt-xl-0">
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                        <i class="fa-solid fa-filter me-1"></i> تطبيق
+                    </button>
+                    @if ($hasActiveFilters)
+                        <a href="{{ route('admin.subscriptions') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-bold">
+                            <i class="fa-solid fa-rotate-left me-1"></i> إعادة ضبط الفلاتر
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </form>
+
+        {{-- 3. Dual Responsive Layout (Desktop Table + Mobile Cards) + Pagination --}}
+        <div class="table-card mb-5">
+            @if ($orders->isEmpty())
+                <div class="text-center py-5 px-3 text-muted">
+                    <i class="fa-solid fa-receipt fs-1 opacity-25 mb-3 d-block"></i>
+                    <h6 class="fw-bold text-dark">لا توجد عمليات تطابق الفلاتر الحالية</h6>
+                    <p class="small mb-3">جرب تعديل شروط البحث أو الفترة الزمنية لعرض المزيد من السجلات.</p>
+                    @if ($hasActiveFilters)
+                        <a href="{{ route('admin.subscriptions') }}" class="btn btn-outline-success btn-sm rounded-pill px-4 fw-bold">
+                            عرض جميع العمليات
+                        </a>
+                    @endif
+                </div>
+            @else
+                {{-- Desktop Table (d-none d-lg-block) --}}
+                <div class="d-none d-lg-block table-responsive">
+                    <table class="table orders-table align-middle">
+                        <thead>
+                            <tr>
+                                <th class="text-start">تفاصيل العملية (#ID / Transaction)</th>
+                                <th class="text-start">بيانات الطالب (بالصورة الحقيقية)</th>
+                                <th class="text-center">الباقة / النوع</th>
+                                <th class="text-center">تحليل السعر (ج.م)</th>
+                                <th class="text-center">التحصيل المحلي</th>
+                                <th class="text-center">الحالة</th>
+                                <th class="text-end">الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($orders as $order)
+                                @php $item = $order->display; @endphp
+                                <tr>
+                                    {{-- Order ID, Transaction & Date --}}
+                                    <td class="text-start">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <span class="fw-bold text-dark">#{{ $item->order_id }}</span>
+                                            @if ($item->is_new)
+                                                <span class="new-order-badge">جديد</span>
+                                            @endif
+                                        </div>
+                                        @if ($item->transaction_id)
+                                            <span class="tx-code mb-1" title="{{ $item->transaction_id }}">{{ $item->transaction_id }}</span>
+                                        @endif
+                                        <div class="text-muted" style="font-size: 0.72rem;">
+                                            <i class="fa-regular fa-calendar me-1"></i>{{ $item->date_human }}
+                                        </div>
+                                    </td>
+
+                                    {{-- Real Student Avatar & Info --}}
+                                    <td class="text-start">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="student-avatar-box">
+                                                @if ($item->user_photo)
+                                                    <img src="{{ $item->user_photo }}" alt="{{ $item->user_name }}" class="js-avatar-img">
+                                                    <span class="d-none">{{ $item->user_initials }}</span>
+                                                @else
+                                                    <span>{{ $item->user_initials }}</span>
+                                                @endif
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="fw-bold text-dark small text-truncate" style="max-width: 175px;" title="{{ $item->user_name }}">
+                                                    {{ $item->user_name }}
+                                                </div>
+                                                <div class="text-muted" style="font-size: 0.72rem;">
+                                                    <i class="fa-solid fa-location-dot text-danger opacity-75 me-1"></i>{{ $item->country_name }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    {{-- Package / Gift & Coupon --}}
+                                    <td class="text-center">
+                                        <div class="fw-bold text-dark small mb-1">{{ $item->package_name }}</div>
+                                        <div class="d-flex justify-content-center flex-wrap gap-1">
+                                            @if ($item->is_gift)
+                                                <span class="badge bg-purple-subtle text-primary border rounded-pill" style="background: #f3e8ff; color: #7e22ce !important; border-color: #e9d5ff !important; font-size: 0.68rem;">
+                                                    بطاقة هدية 🎁
+                                                </span>
+                                            @endif
+                                            @if ($item->coupon_code)
+                                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill font-monospace" style="font-size: 0.68rem;">
+                                                    <i class="fa-solid fa-tag me-1"></i>{{ $item->coupon_code }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </td>
+
+                                    {{-- EGP Price Breakdown --}}
+                                    <td class="text-center">
+                                        @if ($item->discount_amount_egp_raw > 0)
+                                            <div class="mb-1">
+                                                <span class="price-before-pill">{{ $item->price_before_egp }} ج.م</span>
+                                            </div>
+                                        @endif
+                                        <span class="price-after-pill">{{ $item->price_after_egp }} ج.م</span>
+                                    </td>
+
+                                    {{-- Local Collection --}}
+                                    <td class="text-center">
+                                        <div class="fw-bold text-dark small">
+                                            {{ $item->amount_local }} <span class="text-muted">{{ $item->currency }}</span>
+                                        </div>
+                                    </td>
+
+                                    {{-- Status --}}
+                                    <td class="text-center">
+                                        <span class="badge border rounded-pill px-3 py-2 fw-bold {{ $item->status_badge_class }}">
+                                            {{ $item->status_label }}
+                                        </span>
+                                    </td>
+
+                                    {{-- Actions --}}
+                                    <td class="text-end">
+                                        <button type="button"
+                                            class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold js-open-dossier"
+                                            data-order-id="{{ $item->order_id }}">
+                                            <i class="fa-solid fa-file-invoice me-1"></i> التفاصيل
+                                        </button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- Mobile Responsive Stacked Cards (d-block d-lg-none) --}}
+                <div class="d-block d-lg-none p-3 bg-light bg-opacity-50">
+                    @foreach ($orders as $order)
+                        @php $item = $order->display; @endphp
+                        <div class="mobile-order-card">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="fw-bold text-dark">#{{ $item->order_id }}</span>
+                                        @if ($item->is_new)
+                                            <span class="new-order-badge">جديد</span>
+                                        @endif
+                                    </div>
+                                    @if ($item->transaction_id)
+                                        <span class="tx-code mt-1">{{ $item->transaction_id }}</span>
+                                    @endif
+                                </div>
+                                <span class="badge border rounded-pill px-2 py-1 fw-bold {{ $item->status_badge_class }}">
+                                    {{ $item->status_label }}
+                                </span>
+                            </div>
+
+                            <div class="d-flex align-items-center gap-2 p-2 rounded-3 bg-light mb-2">
+                                <div class="student-avatar-box">
+                                    @if ($item->user_photo)
+                                        <img src="{{ $item->user_photo }}" alt="{{ $item->user_name }}" class="js-avatar-img">
+                                        <span class="d-none">{{ $item->user_initials }}</span>
+                                    @else
+                                        <span>{{ $item->user_initials }}</span>
+                                    @endif
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="fw-bold text-dark small text-truncate">{{ $item->user_name }}</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">
+                                        {{ $item->country_name }} &bull; {{ $item->date_human }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 px-1">
+                                <div>
+                                    <div class="fw-bold small text-dark">{{ $item->package_name }}</div>
+                                    @if ($item->is_gift)
+                                        <span class="badge rounded-pill" style="background: #f3e8ff; color: #7e22ce; font-size: 0.68rem;">بطاقة هدية 🎁</span>
+                                    @endif
+                                    @if ($item->coupon_code)
+                                        <span class="badge bg-info-subtle text-info-emphasis rounded-pill font-monospace" style="font-size: 0.68rem;">{{ $item->coupon_code }}</span>
+                                    @endif
+                                </div>
+                                <div class="text-end">
+                                    <div class="fw-bold text-success small">{{ $item->price_after_egp }} ج.م</div>
+                                    <small class="text-muted">{{ $item->amount_local }} {{ $item->currency }}</small>
+                                </div>
+                            </div>
+
+                            <button type="button"
+                                class="btn btn-sm btn-outline-success rounded-pill w-100 fw-bold js-open-dossier"
+                                data-order-id="{{ $item->order_id }}">
+                                <i class="fa-solid fa-file-invoice me-1"></i> عرض الفاتورة والتفاصيل
+                            </button>
+                        </div>
+                    @endforeach
+                </div>
+
+                {{-- Professional Pagination Footer --}}
+                <div class="p-3 border-top bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="small text-muted fw-bold">
+                        عرض {{ number_format($orders->firstItem()) }} - {{ number_format($orders->lastItem()) }}
+                        من إجمالي {{ number_format($orders->total()) }} عملية
+                        <span class="badge bg-light text-dark border rounded-pill ms-2">{{ $perPage }} / صفحة</span>
+                    </div>
+                    <div class="laravel-pagination">
+                        {{ $orders->links('pagination::bootstrap-5') }}
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+@endsection
+
+{{-- PRINTABLE INVOICE / DOSSIER MODAL STRICTLY OUTSIDE TABLE / LOOPS --}}
+@section('modals')
+    <div class="modal fade" id="dossierModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+
+                <div class="modal-profile-header">
+                    <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3 shadow-none"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
+                    <span id="m-modalStatusBadge" class="modal-status-badge"></span>
+                </div>
+
+                <div class="modal-body p-0 pb-4 bg-white">
+                    <div class="avatar-overlap">
+                        <div class="modal-avatar-circle" id="m-avatar-container"></div>
+                        <h5 class="fw-bold mt-2 mb-1 text-dark" id="m-name"></h5>
+                        <div class="d-flex justify-content-center flex-wrap gap-2">
+                            <span class="badge bg-light text-dark border rounded-pill px-3 py-1">
+                                رقم الطلب: <span class="font-monospace text-success fw-bold" id="m-orderId">#</span>
+                            </span>
+                            <span class="badge bg-light text-dark border rounded-pill px-3 py-1">
+                                معرف المستخدم: <span class="font-monospace text-primary fw-bold" id="m-userId">#</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="px-4">
+                        <div class="row g-3">
+                            {{-- Customer Card --}}
+                            <div class="col-12 col-lg-5">
+                                <div class="detail-card">
+                                    <h6 class="detail-card-title"><i class="fa-solid fa-user text-success"></i> بيانات العميل</h6>
+                                    <div class="mb-2">
+                                        <span class="info-label">البريد الإلكتروني</span>
+                                        <span class="info-value" id="m-email">—</span>
+                                    </div>
+                                    <div class="mb-2">
+                                        <span class="info-label">رقم الهاتف</span>
+                                        <span class="info-value" id="m-phone" dir="ltr">—</span>
+                                    </div>
+                                    <div>
+                                        <span class="info-label">الدولة</span>
+                                        <span class="info-value"><i class="fa-solid fa-location-dot text-danger me-1"></i> <span id="m-country">—</span></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Financial Breakdown Card --}}
+                            <div class="col-12 col-lg-7">
+                                <div class="detail-card highlight-card">
+                                    <h6 class="detail-card-title"><i class="fa-solid fa-sack-dollar text-success"></i> التحليل المالي للفاتورة</h6>
+
+                                    <div id="m-unpaidWarning" class="alert alert-warning border-warning d-none mb-3 py-2 px-3 small">
+                                        <i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i>
+                                        <strong>تنبيه:</strong> هذه المعاملة <span id="m-unpaidStatusText" class="text-danger fw-bold"></span>، ولم يتم تحصيل المبلغ الفعلي.
+                                    </div>
+
+                                    <div class="row g-3">
+                                        <div class="col-6">
+                                            <span class="info-label">السعر قبل الخصم (ج.م)</span>
+                                            <span class="info-value fs-6 text-dark" id="m-pkgPrice">0.00 ج.م</span>
+                                        </div>
+                                        <div class="col-6">
+                                            <span class="info-label">الصافي المطلوب (ج.م)</span>
+                                            <span class="info-value fs-5 text-success" id="m-netEGP">0.00 ج.م</span>
+                                        </div>
+                                        <div class="col-6">
+                                            <span class="info-label">المبلغ بالعملة المحلية</span>
+                                            <span class="info-value" id="m-localPaid">—</span>
+                                        </div>
+                                        <div class="col-6">
+                                            <span class="info-label">معامل التحويل</span>
+                                            <span class="info-value text-primary font-monospace small" id="m-rate">—</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Package / Gift Details Card --}}
+                            <div class="col-12">
+                                <div class="detail-card border-start border-4 border-success">
+                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                                        <h6 class="detail-card-title m-0"><i class="fa-solid fa-box-open text-success"></i> تفاصيل الباقة / الطلب</h6>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge rounded-pill d-none px-3 py-1" id="m-giftBadge" style="background: #f3e8ff; color: #7e22ce;">بطاقة هدية 🎁</span>
+                                            <span class="badge bg-success-subtle text-success fs-6 px-3 py-1 rounded-pill" id="m-pkgName"></span>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-3 text-center">
+                                        <div class="col-4 border-end">
+                                            <span class="info-label">الدقائق الأساسية</span>
+                                            <span class="info-value"><span id="m-pkgBaseMins">0</span> د</span>
+                                        </div>
+                                        <div class="col-4 border-end">
+                                            <span class="info-label">الدقائق الإضافية</span>
+                                            <span class="info-value text-success"><span id="m-pkgBonusMins">0</span> د</span>
+                                        </div>
+                                        <div class="col-4">
+                                            <span class="info-label">مدة الصلاحية</span>
+                                            <span class="info-value"><span id="m-pkgValidity">0</span> يوم</span>
+                                        </div>
+                                    </div>
+
+                                    <div id="m-giftMetaBox" class="alert alert-light border mt-3 mb-0 py-2 px-3 small d-none">
+                                        <div class="d-flex flex-wrap gap-3">
+                                            <span><strong>المستلم:</strong> <span id="m-giftRecipient">—</span></span>
+                                            <span><strong>المناسبة:</strong> <span id="m-giftOccasion">—</span></span>
+                                            <span><strong>كود الهدية:</strong> <span class="font-monospace fw-bold text-primary" id="m-giftCode">—</span></span>
+                                        </div>
+                                    </div>
+
+                                    <div class="mt-3 pt-2 border-top text-center">
+                                        <span class="text-muted small" id="m-pkgDesc"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Coupon & Savings Card (Computed Strictly From Raw Numbers) --}}
+                            <div class="col-12 d-none" id="m-couponBox">
+                                <div class="modal-coupon-box">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="bg-white p-2 rounded-circle shadow-sm text-primary" style="width: 40px; height: 40px; display:flex; align-items:center; justify-content:center;">
+                                            <i class="fa-solid fa-tag"></i>
+                                        </div>
+                                        <div>
+                                            <span class="info-label mb-0">تفاصيل الخصم</span>
+                                            <div class="info-value font-monospace" id="m-couponCode"></div>
+                                        </div>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="info-label mb-0">قيمة الخصم الفعلي</span>
+                                        <span class="fw-bold text-danger fs-5" id="m-savings"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Technical Gateway Card --}}
+                            <div class="col-12">
+                                <div class="detail-card">
+                                    <div class="row text-center g-3">
+                                        <div class="col-sm-4 border-end">
+                                            <span class="info-label">رقم المعاملة (Transaction)</span>
+                                            <div class="tx-code mt-1" id="m-txId" style="max-width: 100%;">—</div>
+                                        </div>
+                                        <div class="col-sm-4 border-end">
+                                            <span class="info-label" id="m-gatewayTitle">بوابة الدفع</span>
+                                            <div class="info-value font-monospace small mt-1" id="m-gatewayRef">—</div>
+                                        </div>
+                                        <div class="col-sm-4">
+                                            <span class="info-label">توقيت العملية</span>
+                                            <div class="info-value small mt-1" id="m-date">—</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 px-4 py-3 bg-light justify-content-between">
+                    <button type="button" class="btn btn-light rounded-pill px-4 fw-bold border" data-bs-dismiss="modal">إغلاق</button>
+                    <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold shadow-sm" onclick="window.print()">
+                        <i class="fa-solid fa-print me-2"></i> طباعة الفاتورة
+                    </button>
+                </div>
             </div>
         </div>
     </div>
-</div>
-
 @endsection
 
 @section('scripts')
-<script>
-    // --- فلترة الجدول والإحصائيات الحية ---
-    function runFilters() {
-        const q = document.getElementById('orderSearch').value.toLowerCase();
-        const statusFilter = document.getElementById('statusTableFilter').value;
-        const countryFilter = document.getElementById('countryTableFilter').value;
-        const packageFilter = document.getElementById('packageTableFilter').value;
-        const fromDate = document.getElementById('filterFromDate').value;
-        const toDate = document.getElementById('filterToDate').value;
-        const rows = document.querySelectorAll('.order-row');
+    <script>
+        (function () {
+            const ORDERS_MAP = @js($ordersPayload ?? []);
 
-        let netTotal = 0, discountTotal = 0, count = 0, visibleCount = 0;
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
 
-        rows.forEach(row => {
-            const rowDate = row.dataset.date.split(' ')[0].replace(/\//g, '-');
-            const rowSearch = row.dataset.search;
-            const status = row.dataset.status;
-            const country = row.dataset.country;
-            const pkg = row.dataset.package;
+            function getOrder(id) {
+                return ORDERS_MAP[String(id)] || ORDERS_MAP[Number(id)] || null;
+            }
 
-            const matchesSearch = rowSearch.includes(q);
-            const matchesStatus = (statusFilter === 'all' || status === statusFilter);
-            const matchesCountry = (countryFilter === 'all' || country === countryFilter);
-            const matchesPackage = (packageFilter === 'all' || pkg === packageFilter);
-            const matchesDate = (!fromDate || rowDate >= fromDate) && (!toDate || rowDate <= toDate);
+            function attachAvatarFallback(root) {
+                root.querySelectorAll('.js-avatar-img').forEach(img => {
+                    img.addEventListener('error', () => {
+                        img.classList.add('d-none');
+                        const initSpan = img.nextElementSibling;
+                        if (initSpan) initSpan.classList.remove('d-none');
+                    });
+                });
+            }
 
-            if (matchesSearch && matchesStatus && matchesCountry && matchesPackage && matchesDate) {
-                row.style.display = '';
-                visibleCount++;
-                if(status === 'paid') {
-                    netTotal += parseFloat(row.dataset.net);
-                    discountTotal += parseFloat(row.dataset.discount);
-                    count++;
+            function openDossierModal(orderId) {
+                const order = getOrder(orderId);
+                if (!order) return;
+
+                // Status badge & unpaid warning
+                const statusBadge = document.getElementById('m-modalStatusBadge');
+                const unpaidWarning = document.getElementById('m-unpaidWarning');
+                const unpaidStatusText = document.getElementById('m-unpaidStatusText');
+
+                if (order.status === 'paid') {
+                    statusBadge.className = 'badge rounded-pill px-3 py-2 modal-status-badge bg-success text-white shadow-sm';
+                    statusBadge.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> مدفوعة بنجاح';
+                    unpaidWarning.classList.add('d-none');
+                } else {
+                    const isPending = order.status === 'pending';
+                    statusBadge.className = `badge rounded-pill px-3 py-2 modal-status-badge shadow-sm ${isPending ? 'bg-warning text-dark' : 'bg-danger text-white'}`;
+                    statusBadge.innerHTML = `<i class="fa-solid fa-circle-exclamation me-1"></i> ${isPending ? 'قيد الانتظار' : 'عملية فاشلة'}`;
+                    unpaidWarning.classList.remove('d-none');
+                    unpaidStatusText.textContent = isPending ? 'قيد الانتظار ولم تكتمل' : 'فاشلة أو ملغاة';
                 }
-            } else {
-                row.style.display = 'none';
-            }
-        });
 
-        document.getElementById('results-count').innerText = `${visibleCount} نتيجة`;
-        document.getElementById('display-net-revenue').innerText = netTotal.toLocaleString(undefined, {minimumFractionDigits: 2}) + ' ج.م';
-        document.getElementById('display-discounts').innerText = '-' + discountTotal.toLocaleString(undefined, {minimumFractionDigits: 2}) + ' ج.م';
-        document.getElementById('display-success-count').innerText = count;
-        document.getElementById('display-avg').innerText = (count > 0 ? (netTotal / count).toFixed(2) : '0.00') + ' ج.م';
-    }
+                // Real avatar with graceful fallback
+                const avatarBox = document.getElementById('m-avatar-container');
+                if (order.user_photo) {
+                    avatarBox.innerHTML = `<img src="${escapeHtml(order.user_photo)}" alt="${escapeHtml(order.user_name)}" class="js-avatar-img"><span class="d-none">${escapeHtml(order.user_initials)}</span>`;
+                    attachAvatarFallback(avatarBox);
+                } else {
+                    avatarBox.innerHTML = `<span>${escapeHtml(order.user_initials)}</span>`;
+                }
 
-    function quickDateFilter(period, btn) {
-        document.querySelectorAll('.fast-filter-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const now = new Date();
-        let from = '', to = now.toISOString().split('T')[0];
-        if (period === 'today') from = to;
-        else if (period === 'month') from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-        else if (period === 'year') from = new Date(now.getFullYear(), 0, 1).toISOString().split('T')[0];
-        document.getElementById('filterFromDate').value = from;
-        document.getElementById('filterToDate').value = to;
-        runFilters();
-    }
+                // Identity
+                document.getElementById('m-name').textContent = order.user_name;
+                document.getElementById('m-orderId').textContent = `#${order.order_id}`;
+                document.getElementById('m-userId').textContent = `#${order.user_id}`;
+                document.getElementById('m-email').textContent = order.user_email || '—';
+                document.getElementById('m-phone').textContent = order.user_phone || 'غير مسجل';
+                document.getElementById('m-country').textContent = order.country_name;
 
-    // --- عرض تفاصيل المودال الاحترافي ---
-    function viewComprehensiveDossier(order) {
-        // إدارة التنبيهات والشارات للحالات غير المدفوعة
-        const statusBadge = document.getElementById('m-modalStatusBadge');
-        const unpaidWarning = document.getElementById('m-unpaidWarning');
-        const unpaidStatusText = document.getElementById('m-unpaidStatusText');
+                // Financials (formatted strings from backend + raw numeric calculations!)
+                document.getElementById('m-pkgPrice').textContent = `${order.price_before_egp} ج.م`;
+                document.getElementById('m-netEGP').textContent = `${order.price_after_egp} ج.م`;
+                document.getElementById('m-localPaid').textContent = `${order.amount_local} ${order.currency}`;
+                document.getElementById('m-rate').textContent = `1 ج.م = ${order.exchange_rate_raw} ${order.currency}`;
 
-        if (order.status === 'paid') {
-            statusBadge.className = 'badge rounded-pill px-3 py-2 fs-6 modal-status-badge bg-success text-white shadow-sm';
-            statusBadge.innerHTML = '<i class="fa-solid fa-check-circle me-1"></i> مدفوعة بنجاح';
-            unpaidWarning.classList.add('d-none');
-        } else {
-            let statusName = order.status === 'pending' ? 'قيد الانتظار ولم تكتمل' : 'فاشلة أو ملغاة';
-            let statusColor = order.status === 'pending' ? 'bg-warning text-dark' : 'bg-danger text-white';
+                // Package / Gift details
+                document.getElementById('m-pkgName').textContent = order.package_name;
+                document.getElementById('m-pkgBaseMins').textContent = order.package_base_minutes;
+                document.getElementById('m-pkgBonusMins').textContent = order.package_bonus_minutes;
+                document.getElementById('m-pkgValidity').textContent = order.package_validity_days;
+                document.getElementById('m-pkgDesc').textContent = order.package_description || '—';
 
-            statusBadge.className = `badge rounded-pill px-3 py-2 fs-6 modal-status-badge shadow-sm ${statusColor}`;
-            statusBadge.innerHTML = `<i class="fa-solid fa-circle-exclamation me-1"></i> ${order.status === 'pending' ? 'انتظار الدفع' : 'عملية فاشلة'}`;
+                const giftBadge = document.getElementById('m-giftBadge');
+                const giftMetaBox = document.getElementById('m-giftMetaBox');
+                if (order.is_gift) {
+                    giftBadge.classList.remove('d-none');
+                    giftMetaBox.classList.remove('d-none');
+                    document.getElementById('m-giftRecipient').textContent = order.gift_recipient || '—';
+                    document.getElementById('m-giftOccasion').textContent = order.gift_occasion || '—';
+                    document.getElementById('m-giftCode').textContent = order.gift_coupon_code || 'قيد الإصدار';
+                } else {
+                    giftBadge.classList.add('d-none');
+                    giftMetaBox.classList.add('d-none');
+                }
 
-            unpaidWarning.classList.remove('d-none');
-            unpaidStatusText.innerText = statusName;
-        }
+                // Coupon & savings using strictly RAW numeric values (safe for >= 1,000 EGP!)
+                const couponBox = document.getElementById('m-couponBox');
+                const discountRaw = Number(order.discount_amount_egp_raw || 0);
+                const percentRaw = Number(order.discount_percent_raw || 0);
 
-        // البيانات الأساسية
-        document.getElementById('m-name').innerText = order.user.name;
-        document.getElementById('m-email').innerText = order.user.email;
-        document.getElementById('m-userId').innerText = order.id;
-        document.getElementById('m-phone').innerText = order.user.phone || 'غير متوفر';
-        document.getElementById('m-country').innerText = order.country.name;
-        document.getElementById('m-avatar-img').src = order.user.image;
+                if (discountRaw > 0 || order.coupon_code) {
+                    couponBox.classList.remove('d-none');
+                    const label = order.coupon_code
+                        ? `كوبون: ${order.coupon_code} (${percentRaw}%)`
+                        : `خصم باقة / عرض (${percentRaw}%)`;
+                    document.getElementById('m-couponCode').textContent = label;
+                    document.getElementById('m-savings').textContent = `-${order.discount_amount_egp} ج.م`;
+                } else {
+                    couponBox.classList.add('d-none');
+                }
 
-        // البيانات المالية
-        document.getElementById('m-pkgPrice').innerText = order.price_before_egp + ' ج.م';
-        document.getElementById('m-localPaid').innerText = `${order.amount_local} ${order.currency}`;
-        document.getElementById('m-netEGP').innerText = order.price_after_egp + ' ج.م';
-        document.getElementById('m-rate').innerText = `1 ج.م = ${order.country.rate} ${order.country.currency_code}`;
+                // Technical payment metadata (dynamic gateway label)
+                document.getElementById('m-txId').textContent = order.transaction_id || `#${order.order_id}`;
+                document.getElementById('m-gatewayTitle').textContent = `بوابة الدفع (${order.gateway_label})`;
+                document.getElementById('m-gatewayRef').textContent = order.paymob_order_id || order.transaction_id || order.gateway_label;
+                document.getElementById('m-date').textContent = order.date_human;
 
-        // بيانات الباقة
-        document.getElementById('m-pkgName').innerText = order.package_name;
-        document.getElementById('m-pkgBaseMins').innerText = order.package_base_minutes || 0;
-        document.getElementById('m-pkgBonusMins').innerText = order.package_bonus_minutes || 0;
-        document.getElementById('m-pkgValidity').innerText = order.package_validity_days || 0;
-        document.getElementById('m-pkgDesc').innerText = order.package_description || 'باقة تعليمية مميزة للطلاب';
-
-        // بيانات الدفع
-        document.getElementById('m-internalId').innerText = '#' + order.transaction_id;
-        document.getElementById('m-paytabs').innerText = order.paymob_id || 'غير متوفر';
-        document.getElementById('m-date').innerText = order.date_human;
-
-        // 🟢 منطق الكوبون المعدل: حساب نسبة الخصم تلقائياً من بيانات الطلب
-        const couponBox = document.getElementById('m-couponBox');
-        const discountAmount = parseFloat(order.discount_amount_egp);
-        const originalPrice = parseFloat(order.price_before_egp);
-
-        if (discountAmount > 0) {
-            couponBox.classList.remove('d-none');
-
-            // حساب نسبة الخصم المئوية تلقائياً من الطلب
-            let calculatedPercentage = 0;
-            if (originalPrice > 0) {
-                calculatedPercentage = Math.round((discountAmount / originalPrice) * 100);
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('dossierModal')).show();
             }
 
-            // إذا كان الكوبون موجوداً نعرض كوده، وإلا نعرض رسالة عامة
-            let couponCodeDisplay = order.coupon ? `كود: ${order.coupon.code}` : 'تم تطبيق خصم مخصص';
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => {
+                    document.querySelectorAll('.custom-toast').forEach(toast => {
+                        toast.style.animation = 'slideOutRight 0.4s ease forwards';
+                        setTimeout(() => toast.remove(), 400);
+                    });
+                }, 5000);
 
-            // إضافة النسبة المحسوبة إلى النص المعروض
-            document.getElementById('m-couponCode').innerText = `${couponCodeDisplay} (${calculatedPercentage}%)`;
+                attachAvatarFallback(document);
 
-            document.getElementById('m-savings').innerText = `-${discountAmount} ج.م`;
-        } else {
-            couponBox.classList.add('d-none');
-        }
+                const form = document.getElementById('subscriptionsFilterForm');
 
-        new bootstrap.Modal(document.getElementById('dossierModal')).show();
-    }
+                document.querySelectorAll('.js-status-pill').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        document.getElementById('statusFilterInput').value = btn.dataset.status || 'all';
+                        form.submit();
+                    });
+                });
 
-    // تشغيل الفلاتر عند تحميل الصفحة
-    document.addEventListener('DOMContentLoaded', runFilters);
-</script>
+                document.querySelectorAll('.js-period-pill').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        document.getElementById('periodFilterInput').value = btn.dataset.period || 'all';
+                        document.getElementById('fromDate').value = '';
+                        document.getElementById('toDate').value = '';
+                        form.submit();
+                    });
+                });
+
+                document.querySelectorAll('.js-date-input').forEach(input => {
+                    input.addEventListener('change', () => {
+                        document.getElementById('periodFilterInput').value = 'all';
+                    });
+                });
+
+                document.querySelectorAll('.js-auto-submit').forEach(el => {
+                    el.addEventListener('change', () => form.submit());
+                });
+
+                document.querySelectorAll('.js-open-dossier').forEach(btn => {
+                    btn.addEventListener('click', () => openDossierModal(btn.dataset.orderId));
+                });
+            });
+        })();
+    </script>
 @endsection
