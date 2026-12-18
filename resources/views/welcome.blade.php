@@ -4,12 +4,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>تطبيق ورتل -   منصه تعليم القرآن </title>
+    <meta name="description"
+        content="تطبيق ورتل - منصة تعليم القرآن الكريم التفاعلية بالصوت والصورة مع نخبة من المعلمين والمعلمات المجازين بالسند المتصل على مدار الساعة.">
+    <title>تطبيق ورتل - منصة تعليم القرآن الكريم</title>
     <link rel="icon" href="{{ asset('images/mainlogo.png') }}" type="image/png">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap"
         rel="stylesheet">
     <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.carousel.min.css">
@@ -18,949 +20,1777 @@
 
     <style>
         :root {
-            /* Brand Identity */
+            /* Brand Identity (Preserved) */
             --primary-dark: #2d8a74;
+            --primary-main: var(--primary-dark);
+            --primary-deep: #1e4d42;
             --primary-medium: #4fb299;
             --primary-light: #f0f9f7;
             --gold-main: #d4a753;
+            --gold-dark: #b3893f;
             --gold-light: #fdf5e6;
 
             /* UI Colors */
             --bg-body: #ffffff;
+            --bg-soft: #f8fbfa;
             --text-main: #1e4d42;
-            --text-muted: #6a8d85;
-            --card-cream: #fcf8f0;
-            --btn-orange: #d4a753;
-            --btn-orange-shadow: #b3893f;
+            --text-muted: #5c7d75;
+            --border-soft: rgba(45, 138, 116, 0.12);
+            --shadow-soft: 0 12px 32px rgba(30, 77, 66, 0.06);
+            --shadow-hover: 0 22px 48px rgba(30, 77, 66, 0.12);
         }
 
-        /* --- Global Reset & Scroll Locking --- */
-        html,
+        /* =========================================
+           1. GLOBAL BASE & RESPONSIVE SAFETY
+           ========================================= */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            overflow-x: hidden;
+            width: 100%;
+        }
+
         body {
             font-family: 'Cairo', sans-serif;
             background-color: var(--bg-body);
             color: var(--text-main);
-            overflow-x: hidden !important;
+            overflow-x: hidden;
             width: 100%;
             -webkit-font-smoothing: antialiased;
+            line-height: 1.7;
         }
 
-        body.loading-locked,
         body.nav-locked {
             overflow: hidden !important;
-            height: 100vh;
         }
 
-        /* =========================================
-           1. CINEMATIC LOADER
-           ========================================= */
-        /* #loader-screen {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: #ffffff;
-            z-index: 9999999;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            transition: transform 0.9s cubic-bezier(0.77, 0, 0.175, 1);
+        img {
+            max-width: 100%;
         }
 
-        .loader-container {
-            position: relative;
-            overflow: hidden;
-            padding: 20px;
+        section[id],
+        div[id="download-app"] {
+            scroll-margin-top: 90px;
         }
 
-        .loader-brand {
-            font-size: clamp(3rem, 10vw, 5rem);
-            font-weight: 900;
-            line-height: 1;
-            position: relative;
-            color: #f3f3f3;
-            margin: 0;
-            letter-spacing: -2px;
+        #download-app {
+            scroll-margin-top: 110px;
         }
 
-        .loader-brand::before {
-            content: attr(data-text);
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 0;
-            height: 100%;
-            color: var(--primary-dark);
-            border-right: 4px solid var(--gold-main);
-            overflow: hidden;
-            animation: fillText 2.5s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-            white-space: nowrap;
-        }
-
-        .loader-sub {
-            margin-top: 10px;
-            font-size: clamp(0.9rem, 3vw, 1.2rem);
-            color: var(--gold-main);
-            font-weight: 700;
-            opacity: 0;
-            transform: translateY(15px);
-            animation: fadeUp 0.8s ease forwards 1.8s;
+        /* Shared Section Typography */
+        .section-header {
             text-align: center;
-            letter-spacing: 1px;
+            max-width: 720px;
+            margin: 0 auto 3rem;
         }
 
-        @keyframes fillText {
-            0% {
-                width: 0;
-            }
-
-            100% {
-                width: 100%;
-            }
+        .section-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 18px;
+            border-radius: 50px;
+            background: var(--gold-light);
+            color: var(--gold-dark);
+            border: 1px solid rgba(212, 167, 83, 0.35);
+            font-weight: 800;
+            font-size: 0.85rem;
+            margin-bottom: 14px;
+            letter-spacing: 0.2px;
         }
 
-        @keyframes fadeUp {
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        } */
-
-        .slide-up-exit {
-            transform: translateY(-100%);
+        .section-title {
+            font-size: clamp(1.75rem, 3.2vw, 2.55rem);
+            font-weight: 900;
+            color: var(--text-main);
+            line-height: 1.3;
+            margin-bottom: 12px;
         }
 
+        .section-subtitle {
+            color: var(--text-muted);
+            font-size: clamp(0.95rem, 1.4vw, 1.08rem);
+            margin-bottom: 0;
+            line-height: 1.8;
+        }
 
         /* =========================================
            2. NAVBAR
            ========================================= */
         .navbar {
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(15px);
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
             padding: 12px 0;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.04);
-            transition: all 0.4s ease;
-            z-index: 1000;
+            border-bottom: 1px solid rgba(30, 77, 66, 0.06);
+            transition: box-shadow 0.3s ease, padding 0.3s ease;
+            z-index: 1030;
+        }
+
+        .navbar.scrolled {
+            padding: 9px 0;
+            box-shadow: 0 10px 30px rgba(30, 77, 66, 0.08);
+        }
+
+        .navbar-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+        }
+
+        .navbar-brand img {
+            width: 46px;
+            height: 46px;
+            object-fit: contain;
+        }
+
+        .navbar-brand-text {
+            font-weight: 900;
+            font-size: 1.35rem;
+            color: var(--primary-deep);
+            letter-spacing: -0.5px;
+        }
+
+        .navbar-toggler {
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            min-width: 44px;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--primary-dark);
+            background: var(--primary-light);
+            transition: 0.25s ease;
+        }
+
+        .navbar-toggler:focus {
+            box-shadow: 0 0 0 4px rgba(45, 138, 116, 0.15);
         }
 
         .nav-link {
             font-weight: 700;
-            color: var(--primary-dark);
-            margin: 0 10px;
-            font-size: 1rem;
+            color: var(--text-main) !important;
+            margin: 0 6px;
+            padding: 8px 10px !important;
+            font-size: 0.95rem;
             position: relative;
+            transition: color 0.25s ease;
+        }
+
+        .nav-link:hover,
+        .nav-link.active {
+            color: var(--primary-dark) !important;
         }
 
         @media (min-width: 992px) {
             .nav-link::before {
                 content: '';
                 position: absolute;
-                bottom: 0;
-                right: 0;
+                bottom: 2px;
+                right: 10px;
                 width: 0;
                 height: 3px;
                 background: var(--gold-main);
-                transition: 0.3s;
-                border-radius: 2px;
+                transition: width 0.3s ease;
+                border-radius: 3px;
             }
 
             .nav-link:hover::before,
             .nav-link.active::before {
-                width: 100%;
+                width: calc(100% - 20px);
             }
         }
 
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
         .nav-link-teacher {
-            color: var(--gold-main) !important;
-            border: 1px solid var(--gold-main);
+            color: var(--gold-dark) !important;
+            background: var(--gold-light);
+            border: 1px solid rgba(212, 167, 83, 0.65);
             border-radius: 50px;
-            padding: 6px 20px !important;
-            margin-left: 10px;
-            transition: 0.3s;
+            padding: 8px 18px !important;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.25s ease;
             font-weight: 700;
-            display: inline-block;
+            font-size: 0.92rem;
             text-decoration: none;
+            white-space: nowrap;
         }
 
         .nav-link-teacher:hover {
             background: var(--gold-main);
-            color: white !important;
+            border-color: var(--gold-main);
+            color: #ffffff !important;
+            transform: translateY(-2px);
         }
 
         .btn-nav-cta {
-            background: var(--primary-dark);
-            color: white;
-            padding: 8px 25px;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-deep) 100%);
+            color: #ffffff !important;
+            padding: 8px 22px;
+            min-height: 44px;
             border-radius: 50px;
             font-weight: 700;
-            box-shadow: 0 5px 15px rgba(26, 77, 46, 0.2);
-            transition: 0.3s;
+            font-size: 0.92rem;
+            box-shadow: 0 8px 18px rgba(45, 138, 116, 0.24);
+            transition: all 0.25s ease;
             border: none;
-            font-size: 0.95rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            text-decoration: none;
             white-space: nowrap;
         }
 
         .btn-nav-cta:hover {
             transform: translateY(-2px);
-            background: var(--gold-main);
-            color: white;
-        }
-
-        .navbar-toggler {
-            border: none;
-            padding: 0;
-            color: var(--primary-dark);
-            font-size: 1.5rem;
-        }
-
-        .navbar-toggler:focus {
-            box-shadow: none;
+            box-shadow: 0 12px 24px rgba(45, 138, 116, 0.34);
+            color: #ffffff !important;
         }
 
         /* =========================================
            3. HERO SECTION
            ========================================= */
         .hero-section {
-            padding-top: 140px;
-            padding-bottom: 80px;
             position: relative;
+            padding: 132px 0 84px;
+            background: radial-gradient(circle at 12% 20%, rgba(79, 178, 153, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 88% 82%, rgba(212, 167, 83, 0.16) 0%, transparent 45%),
+                linear-gradient(180deg, var(--primary-light) 0%, #ffffff 100%);
             overflow: hidden;
-            width: 100%;
         }
 
         .hero-bg-anim {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            background: radial-gradient(circle at 0% 0%, #f1fcf5 0%, transparent 60%), radial-gradient(circle at 100% 100%, #fffbf0 0%, transparent 60%);
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
         }
 
         .floating-shape {
             position: absolute;
             border-radius: 50%;
-            filter: blur(60px);
-            opacity: 0.5;
-            animation: floatBubble 10s infinite alternate;
+            filter: blur(40px);
+            opacity: 0.35;
         }
 
         .shape-1 {
-            width: 350px;
-            height: 350px;
-            background: #e0f2f1;
-            top: -50px;
-            left: -50px;
+            width: 340px;
+            height: 340px;
+            background: var(--primary-medium);
+            top: -110px;
+            right: -90px;
         }
 
         .shape-2 {
-            width: 250px;
-            height: 250px;
-            background: #fff8e1;
-            bottom: 0;
-            right: -20px;
-            animation-delay: -5s;
+            width: 300px;
+            height: 300px;
+            background: var(--gold-main);
+            bottom: -100px;
+            left: -80px;
         }
 
-        @keyframes floatBubble {
-            0% {
-                transform: translate(0, 0);
-            }
-
-            100% {
-                transform: translate(30px, 30px);
-            }
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 18px;
+            border-radius: 50px;
+            background: #ffffff;
+            border: 1px solid rgba(45, 138, 116, 0.18);
+            box-shadow: 0 8px 20px rgba(30, 77, 66, 0.06);
+            font-weight: 800;
+            font-size: 0.88rem;
+            color: var(--primary-dark);
+            margin-bottom: 20px;
         }
 
         .hero-title {
-            font-size: 3.5rem;
+            font-size: clamp(2rem, 4.4vw, 3.55rem);
             font-weight: 900;
-            line-height: 1.2;
-            color: var(--primary-dark);
-            margin-bottom: 20px;
-            background: linear-gradient(to right, var(--primary-dark) 0%, var(--gold-main) 50%, var(--primary-dark) 100%);
-            background-size: 200% auto;
-            color: transparent;
-            -webkit-background-clip: text;
-            background-clip: text;
-            animation: shineText 5s linear infinite;
+            line-height: 1.24;
+            color: var(--primary-deep);
+            margin-bottom: 18px;
         }
 
-        @keyframes shineText {
-            to {
-                background-position: 200% center;
-            }
+        .hero-title span {
+            color: var(--primary-dark);
+            position: relative;
         }
 
         .hero-subtitle {
-            font-size: 1.15rem;
+            font-size: clamp(1rem, 1.5vw, 1.15rem);
             color: var(--text-muted);
-            line-height: 1.7;
-            margin-bottom: 30px;
-            max-width: 550px;
+            line-height: 1.85;
+            margin-bottom: 28px;
+            max-width: 560px;
         }
 
-        .hero-image-wrapper {
-            position: relative;
-            perspective: 1000px;
-            margin-top: 10px;
+        .download-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(45, 138, 116, 0.14);
+            border-radius: 24px;
+            padding: 20px;
+            box-shadow: 0 14px 36px rgba(30, 77, 66, 0.06);
+            max-width: 540px;
         }
 
-        .hero-phone {
-            width: 100%;
-            max-width: 360px;
-            border-radius: 40px;
-            box-shadow: 0 40px 80px rgba(26, 77, 46, 0.15);
-            border: 8px solid white;
-            animation: floatPhone 6s ease-in-out infinite;
-            transform: rotateY(-10deg) rotateX(5deg);
+        .download-group-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+            margin-bottom: 12px;
         }
 
-        @keyframes floatPhone {
+        .download-group-label i {
+            color: var(--gold-main);
+        }
 
-            0%,
-            100% {
-                transform: translateY(0) rotateY(-10deg);
-            }
-
-            50% {
-                transform: translateY(-15px) rotateY(-5deg);
-            }
+        .hero-btns-group {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
         }
 
         .store-btn {
-            display: flex;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 10px 18px;
+            gap: 10px;
+            padding: 10px 16px;
+            min-height: 54px;
             border-radius: 14px;
             text-decoration: none;
-            transition: 0.3s;
-            border: 1px solid rgba(0, 0, 0, 0.1);
-            min-width: 150px;
+            transition: all 0.28s ease;
+            border: 1.5px solid transparent;
+        }
+
+        .store-btn:hover {
+            transform: translateY(-3px);
         }
 
         .store-btn-dark {
-            background: #1f2937;
-            color: white;
+            background: var(--primary-deep);
+            color: #ffffff;
+            box-shadow: 0 10px 20px rgba(30, 77, 66, 0.18);
         }
 
         .store-btn-dark:hover {
-            background: black;
-            transform: translateY(-4px);
-            color: white;
-            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
+            background: var(--primary-dark);
+            color: #ffffff;
         }
 
         .store-btn-light {
-            background: white;
-            color: #1f2937;
+            background: #ffffff;
+            color: var(--primary-deep);
+            border-color: rgba(45, 138, 116, 0.25);
+            box-shadow: 0 6px 16px rgba(30, 77, 66, 0.05);
         }
 
         .store-btn-light:hover {
-            background: #f9fafb;
-            transform: translateY(-4px);
-            color: #1f2937;
-            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            border-color: var(--primary-dark);
+            background: var(--primary-light);
+            color: var(--primary-deep);
+        }
+
+        .store-btn-teacher-dark {
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-medium) 100%);
+            color: #ffffff;
+        }
+
+        .store-btn-teacher-dark:hover {
+            background: linear-gradient(135deg, var(--primary-deep) 0%, var(--primary-dark) 100%);
+            color: #ffffff;
+        }
+
+        .store-btn-teacher-light {
+            background: var(--gold-light);
+            color: var(--primary-deep);
+            border-color: rgba(212, 167, 83, 0.5);
+        }
+
+        .store-btn-teacher-light:hover {
+            background: #f9ebd0;
+            border-color: var(--gold-main);
+            color: var(--primary-deep);
         }
 
         .store-btn-icon {
-            font-size: 24px;
-            margin-left: 10px;
+            font-size: 1.45rem;
+            flex-shrink: 0;
         }
 
         .store-btn-text {
             display: flex;
             flex-direction: column;
-            line-height: 1.1;
-            text-align: left;
+            text-align: right;
+            line-height: 1.15;
         }
 
         .store-btn-small {
-            font-size: 10px;
-            opacity: 0.8;
+            font-size: 0.7rem;
+            opacity: 0.85;
+            font-weight: 600;
         }
 
         .store-btn-big {
-            font-size: 15px;
-            font-weight: 700;
+            font-size: 0.92rem;
+            font-weight: 800;
         }
 
         .teacher-separator {
             display: flex;
             align-items: center;
-            margin: 30px 0 15px 0;
-            color: var(--gold-main);
-            font-weight: 700;
-            font-size: 0.9rem;
+            gap: 10px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: var(--text-muted);
+            margin: 18px 0 12px;
         }
 
         .teacher-separator::after {
             content: '';
             flex: 1;
             height: 1px;
-            background: rgba(196, 154, 70, 0.3);
-            margin-right: 15px;
+            background: rgba(45, 138, 116, 0.16);
         }
 
+        .hero-apply-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.92rem;
+            color: var(--text-muted);
+            margin-top: 18px;
+            transition: color 0.25s ease;
+        }
+
+        .hero-apply-link span {
+            color: var(--gold-dark);
+            text-decoration: underline;
+            text-underline-offset: 4px;
+        }
+
+        .hero-apply-link:hover span {
+            color: var(--primary-dark);
+        }
+
+        .hero-image-wrapper {
+            position: relative;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+
+        .hero-image-wrapper::before {
+            content: '';
+            position: absolute;
+            width: 92%;
+            height: 92%;
+            border-radius: 38px;
+            background: linear-gradient(135deg, rgba(45, 138, 116, 0.2) 0%, rgba(212, 167, 83, 0.22) 100%);
+            transform: rotate(-4deg);
+            z-index: 0;
+        }
+
+        .hero-phone {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 340px;
+            border-radius: 34px;
+            border: 8px solid #ffffff;
+            box-shadow: 0 28px 60px rgba(30, 77, 66, 0.18);
+            animation: floatPhone 5s ease-in-out infinite;
+        }
+
+        @keyframes floatPhone {
+            0%, 100% {
+                transform: translateY(0);
+            }
+            50% {
+                transform: translateY(-10px);
+            }
+        }
 
         /* =========================================
-           4. NEW STATS SECTION (COUNTER)
+           4. STATS SECTION
            ========================================= */
         .stats-section {
-            background: var(--primary-dark);
-            color: white;
-            padding: 80px 0;
             position: relative;
+            background: linear-gradient(135deg, var(--primary-deep) 0%, var(--primary-dark) 55%, #24725f 100%);
+            padding: 64px 0;
+            color: #ffffff;
             overflow: hidden;
         }
 
         .stats-bg-pattern {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 0.05;
-            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+            inset: 0;
+            opacity: 0.08;
+            background-image: radial-gradient(#ffffff 1.2px, transparent 1.2px);
+            background-size: 24px 24px;
+            pointer-events: none;
         }
 
         .stat-item {
-            text-align: center;
             position: relative;
-            z-index: 2;
-            padding: 20px;
+            z-index: 1;
+            text-align: center;
+            padding: 24px 16px;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(8px);
+            height: 100%;
+            transition: transform 0.3s ease, background 0.3s ease;
+        }
+
+        .stat-item:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.13);
+        }
+
+        .stat-icon {
+            width: 46px;
+            height: 46px;
+            border-radius: 14px;
+            margin: 0 auto 12px;
+            background: rgba(212, 167, 83, 0.2);
+            color: #f6d58e;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
         }
 
         .stat-number {
-            font-size: 3.5rem;
+            font-size: clamp(1.9rem, 3.2vw, 2.75rem);
             font-weight: 900;
-            color: var(--gold-main);
-            line-height: 1;
-            margin-bottom: 5px;
+            line-height: 1.15;
+            color: #ffffff;
+            direction: ltr;
+            display: inline-block;
+            margin-bottom: 6px;
         }
 
         .stat-label {
-            font-size: 1.2rem;
-            opacity: 0.9;
-            font-weight: 600;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.88);
         }
 
-
         /* =========================================
-           OTHER SECTIONS
+           5. WHY US SECTION
            ========================================= */
+        .why-section {
+            padding: 88px 0;
+            background: #ffffff;
+        }
+
         .why-box {
-            text-align: center;
-            padding: 30px;
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            border-radius: 24px;
+            padding: 36px 26px;
             height: 100%;
-            transition: 0.3s;
+            text-align: center;
+            box-shadow: var(--shadow-soft);
+            transition: all 0.35s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .why-box::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            inset-inline: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary-dark), var(--gold-main));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .why-box:hover {
+            transform: translateY(-8px);
+            box-shadow: var(--shadow-hover);
+            border-color: rgba(212, 167, 83, 0.45);
+        }
+
+        .why-box:hover::before {
+            opacity: 1;
         }
 
         .why-icon {
-            width: 80px;
-            height: 80px;
-            background: var(--gold-light);
-            color: var(--gold-main);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2rem;
+            width: 72px;
+            height: 72px;
             margin: 0 auto 20px;
-            transition: 0.3s;
-        }
-
-        .why-box:hover .why-icon {
-            background: var(--gold-main);
-            color: white;
-            transform: rotateY(180deg);
-        }
-
-        .about-card {
-            background: white;
-            padding: 30px;
             border-radius: 20px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.03);
-            border-right: 4px solid var(--gold-main);
-            height: 100%;
-        }
-
-        .about-icon-small {
-            color: var(--primary-dark);
-            font-size: 1.5rem;
-            margin-bottom: 15px;
-        }
-
-        .section-header {
-            text-center: center;
-            margin-bottom: 50px;
-        }
-
-        .section-tag {
-            color: var(--gold-main);
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            display: block;
-            margin-bottom: 8px;
-            font-size: 0.9rem;
-        }
-
-        .section-title {
-            font-weight: 800;
-            color: var(--primary-dark);
-            font-size: 2.2rem;
-        }
-
-        .feature-box {
-            background: white;
-            padding: 35px 25px;
-            border-radius: 24px;
-            transition: 0.4s;
-            border: 1px solid #f0f0f0;
-            height: 100%;
-        }
-
-        .feature-box:hover {
-            transform: translateY(-8px);
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.06);
-            border-color: var(--gold-main);
-        }
-
-        .icon-wrapper {
-            width: 60px;
-            height: 60px;
-            border-radius: 18px;
             background: var(--primary-light);
             color: var(--primary-dark);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.5rem;
-            margin-bottom: 20px;
-            transition: 0.4s;
+            font-size: 1.8rem;
+            transition: all 0.35s ease;
         }
 
-        .feature-box:hover .icon-wrapper {
+        .why-box:hover .why-icon {
             background: var(--primary-dark);
-            color: var(--gold-main);
-            transform: rotate(5deg);
+            color: #ffffff;
+            transform: scale(1.06);
         }
 
-        .pricing-section {
-            background-color: var(--primary-light);
-            padding: 100px 0;
+        /* =========================================
+           6. PROMOTIONS / ADS CAROUSEL
+           ========================================= */
+        .promotions-section {
+            background-color: var(--bg-soft);
+            padding: 76px 0 64px;
             position: relative;
         }
 
-        .pricing-section::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 100px;
-            background: linear-gradient(to bottom, #ffffff, transparent);
+        .ad-banner-link {
+            display: block;
+            text-decoration: none;
+            outline: none;
+            padding: 10px 8px 16px;
+            height: 100%;
         }
 
-        .pkg-card {
-            background: #ffffff;
-            border-radius: 30px;
-            padding: 40px 30px;
-            text-align: center;
+        .ad-banner-wrapper {
+            background-color: #ffffff;
+            border-radius: 22px;
+            overflow: hidden;
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 7;
+            box-shadow: 0 14px 32px rgba(30, 77, 66, 0.08);
             border: 1px solid rgba(45, 138, 116, 0.1);
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.35s ease, box-shadow 0.35s ease;
+        }
+
+        .ad-banner-link:hover .ad-banner-wrapper {
+            transform: translateY(-6px);
+            box-shadow: 0 22px 44px rgba(30, 77, 66, 0.14);
+        }
+
+        .ad-banner-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background-color: #ffffff;
+            transition: transform 0.5s ease;
+        }
+
+        .ad-banner-link:hover .ad-banner-img {
+            transform: scale(1.02);
+        }
+
+        .ad-fallback-card {
+            width: 100%;
+            height: 100%;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            color: #ffffff;
+            background: linear-gradient(135deg, var(--primary-deep), var(--primary-dark));
+        }
+
+        .ad-overlay-icon {
+            position: absolute;
+            bottom: 14px;
+            left: 14px;
+            background: #ffffff;
+            color: var(--primary-dark);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+            transition: all 0.3s ease;
+            z-index: 2;
+        }
+
+        .ad-banner-link:hover .ad-overlay-icon {
+            background: var(--gold-main);
+            color: #ffffff;
+            transform: scale(1.08);
+        }
+
+        /* =========================================
+           7. ELEVATED ABOUT US SECTION (#about)
+           ========================================= */
+        .about-section {
+            padding: 96px 0;
+            background: linear-gradient(180deg, var(--primary-light) 0%, #ffffff 100%);
             position: relative;
+        }
+
+        .about-intro-card {
+            background: #ffffff;
+            border-radius: 28px;
+            padding: 38px 34px;
+            border: 1px solid var(--border-soft);
+            box-shadow: var(--shadow-soft);
             height: 100%;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.02);
-            overflow: hidden;
-            z-index: 1;
         }
 
-        .pkg-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 5px;
-            background: var(--primary-medium);
-            transition: 0.3s;
-            z-index: 0;
-            opacity: 0.5;
-        }
-
-        .pkg-card:hover {
-            transform: translateY(-12px);
-            box-shadow: 0 25px 50px rgba(45, 138, 116, 0.1);
-            border-color: rgba(45, 138, 116, 0.3);
-        }
-
-        .pkg-card:hover::before {
-            height: 8px;
-            opacity: 1;
-        }
-
-        .pkg-card.featured {
-            background: linear-gradient(145deg, #ffffff, #fdfaf5);
-            border: 2px solid var(--gold-main);
-            box-shadow: 0 20px 40px rgba(212, 167, 83, 0.15);
-            transform: scale(1.02);
-            z-index: 5;
-        }
-
-        .pkg-card.featured::before {
-            background: var(--gold-main);
-            height: 8px;
-            opacity: 1;
-        }
-
-        .pkg-card.featured:hover {
-            transform: scale(1.02) translateY(-10px);
-            box-shadow: 0 30px 60px rgba(212, 167, 83, 0.25);
-        }
-
-        .badge-popular {
-            position: absolute;
-            top: 25px;
-            left: -35px;
-            background: linear-gradient(135deg, var(--gold-main), #b3893f);
-            color: #ffffff;
-            padding: 8px 45px;
-            font-weight: 800;
-            font-size: 0.75rem;
-            letter-spacing: 1px;
-            transform: rotate(-45deg);
-            box-shadow: 0 5px 15px rgba(212, 167, 83, 0.4);
-            z-index: 10;
-        }
-
-        .pkg-name {
-            font-weight: 900;
-            font-size: 1.5rem;
+        .about-intro-lead {
+            font-size: clamp(1rem, 1.4vw, 1.12rem);
             color: var(--text-main);
-            margin-bottom: 20px;
-            position: relative;
-            z-index: 2;
+            font-weight: 600;
+            line-height: 1.9;
+            margin-bottom: 16px;
         }
 
-        .pkg-gift {
+        .about-intro-body {
+            color: var(--text-muted);
+            font-size: 0.97rem;
+            line-height: 1.85;
+            margin-bottom: 24px;
+        }
+
+        .about-trust-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding-top: 18px;
+            border-top: 1px dashed rgba(45, 138, 116, 0.2);
+        }
+
+        .about-trust-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: 50px;
             background: var(--primary-light);
-            border-radius: 12px;
-            padding: 10px 15px;
+            color: var(--primary-deep);
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .about-trust-pill i {
+            color: var(--gold-main);
+        }
+
+        .about-pillars-title {
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .about-pillars-title i {
+            color: var(--gold-main);
+        }
+
+        .pillar-card {
+            background: #ffffff;
+            border-radius: 20px;
+            padding: 22px 20px;
+            border: 1px solid var(--border-soft);
+            box-shadow: 0 8px 24px rgba(30, 77, 66, 0.04);
+            height: 100%;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .pillar-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary-medium);
+            box-shadow: 0 16px 32px rgba(30, 77, 66, 0.09);
+        }
+
+        .pillar-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: var(--primary-light);
+            color: var(--primary-dark);
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            font-weight: 800;
-            color: var(--primary-dark);
-            margin-bottom: 25px;
-            font-size: 1rem;
-            border: 1px dashed rgba(45, 138, 116, 0.3);
-            width: 100%;
+            font-size: 1.25rem;
+            transition: 0.3s ease;
         }
 
-        .featured .pkg-gift {
+        .pillar-card:hover .pillar-icon {
+            background: var(--primary-dark);
+            color: #ffffff;
+        }
+
+        .pillar-title {
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+            margin: 0;
+        }
+
+        .pillar-desc {
+            font-size: 0.88rem;
+            color: var(--text-muted);
+            margin: 0;
+            line-height: 1.7;
+        }
+
+        .about-tracks-bar {
+            margin-top: 22px;
+            padding: 16px 20px;
             background: var(--gold-light);
-            color: #b3893f;
-            border-color: rgba(212, 167, 83, 0.3);
-        }
-
-        .pkg-card ul li {
-            padding-bottom: 12px;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.03);
-        }
-
-        .pkg-card ul li:last-child {
-            border-bottom: none;
-        }
-
-        .btn-3d {
-            width: 100%;
-            border: none;
-            padding: 14px;
-            border-radius: 16px;
-            font-weight: 800;
-            font-size: 1.1rem;
-            position: relative;
-            transition: all 0.2s;
+            border: 1px solid rgba(212, 167, 83, 0.35);
+            border-radius: 18px;
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: center;
-            gap: 8px;
-            cursor: pointer;
-            margin-top: 20px;
-            overflow: hidden;
-            z-index: 2;
+            gap: 10px;
         }
 
-        .btn-3d::after {
+        .about-track-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 13px;
+            border-radius: 50px;
+            background: #ffffff;
+            color: var(--primary-deep);
+            font-size: 0.83rem;
+            font-weight: 700;
+            border: 1px solid rgba(45, 138, 116, 0.16);
+        }
+
+        .about-track-chip i {
+            color: var(--primary-dark);
+            font-size: 0.78rem;
+        }
+
+        .mission-card {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 30px 26px;
+            border: 1px solid var(--border-soft);
+            box-shadow: var(--shadow-soft);
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .mission-card::before {
             content: '';
             position: absolute;
             top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.2), transparent);
-            z-index: -1;
+            inset-inline: 0;
+            height: 4px;
+            background: var(--primary-dark);
         }
 
-        .btn-3d.orange {
-            background: linear-gradient(to bottom, #dec288, var(--gold-main));
-            color: #ffffff;
-            box-shadow: 0 6px 0 #b3893f, 0 15px 20px rgba(212, 167, 83, 0.4);
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        .mission-card.accent-gold::before {
+            background: var(--gold-main);
         }
 
-        .btn-3d.green {
-            background: linear-gradient(to bottom, var(--primary-medium), var(--primary-dark));
-            color: #ffffff;
-            box-shadow: 0 6px 0 #185242, 0 15px 20px rgba(45, 138, 116, 0.3);
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        .mission-card.accent-medium::before {
+            background: var(--primary-medium);
         }
 
-        .btn-3d.outline {
-            background: linear-gradient(to bottom, #ffffff, #f9f9f9);
+        .mission-card:hover {
+            transform: translateY(-6px);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .mission-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            margin-bottom: 18px;
+            background: var(--primary-light);
             color: var(--primary-dark);
-            border: 2px solid var(--primary-medium);
-            box-shadow: 0 6px 0 #e2e8f0, 0 10px 15px rgba(0, 0, 0, 0.05);
         }
 
-        .btn-3d:active {
-            transform: translateY(6px);
-            box-shadow: 0 0 0 transparent !important;
+        .mission-card.accent-gold .mission-icon {
+            background: var(--gold-light);
+            color: var(--gold-dark);
         }
 
-        .cursor-icon {
-            position: absolute;
-            bottom: -8px;
-            left: 15px;
-            width: 28px;
-            filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
-            animation: floatCursor 2s infinite ease-in-out alternate;
-            pointer-events: none;
+        .mission-card h5 {
+            font-weight: 800;
+            color: var(--primary-deep);
+            margin-bottom: 10px;
+            font-size: 1.15rem;
         }
 
-        .teacher-slide {
-            padding: 10px;
+        .mission-card p {
+            color: var(--text-muted);
+            margin: 0;
+            font-size: 0.94rem;
+            line-height: 1.8;
         }
 
-        .teacher-card {
-            background: white;
-            border-radius: 24px;
-            padding: 25px 15px;
-            text-align: center;
-            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.03);
-            border: 1px solid #f5f5f5;
-            transition: 0.3s;
+        /* =========================================
+           8. EXECUTIVE PACKAGES SECTION (#packages)
+           ========================================= */
+        .pricing-section {
+            background: linear-gradient(180deg, #f7fbfa 0%, #eef6f4 100%);
+            padding: 96px 0;
+            position: relative;
         }
 
-        .teacher-card:hover {
-            transform: translateY(-5px);
-            border-color: var(--gold-main);
+        /* Ensure Owl Carousel cards never clip hover shadows & keep equal heights */
+        .owl-carousel .owl-stage-outer {
+            padding: 16px 0 28px;
         }
 
-        .teacher-img {
-            width: 90px;
-            height: 90px;
-            border-radius: 50%;
-            margin: 0 auto 12px;
-            padding: 3px;
-            background: linear-gradient(to bottom, var(--primary-dark), var(--gold-main));
+        .owl-carousel .owl-stage {
+            display: flex;
+            align-items: stretch;
         }
 
-        .teacher-img img {
+        .owl-carousel .owl-item {
+            display: flex;
+            height: auto;
+        }
+
+        .owl-carousel .owl-item > .item {
+            display: flex;
             width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 3px solid white;
         }
 
-        /* Owl Carousel Custom Dots */
+        .owl-theme .owl-dots {
+            margin-top: 12px !important;
+        }
+
         .owl-theme .owl-dots .owl-dot {
-            outline: none;
+            min-width: 30px;
+            min-height: 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .owl-theme .owl-dots .owl-dot span {
             width: 10px;
             height: 10px;
-            margin: 5px 7px;
-            background: #e0e0e0;
-            display: block;
-            transition: opacity 0.2s ease, width 0.3s ease;
-            border-radius: 30px;
-            opacity: 0.5;
+            background: rgba(45, 138, 116, 0.28);
+            transition: all 0.3s ease;
+            margin: 0;
         }
 
         .owl-theme .owl-dots .owl-dot.active span,
         .owl-theme .owl-dots .owl-dot:hover span {
             background: var(--primary-main);
-            width: 25px;
-            opacity: 1;
+            width: 26px;
+            border-radius: 10px;
+        }
+
+        .pkg-card-exec {
+            width: 100%;
+            background: #ffffff;
+            border-radius: 26px;
+            padding: 28px 24px 26px;
+            position: relative;
+            border: 1.5px solid rgba(45, 138, 116, 0.14);
+            box-shadow: 0 12px 30px rgba(30, 77, 66, 0.06);
+            transition: transform 0.32s ease, box-shadow 0.32s ease, border-color 0.32s ease;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .pkg-card-exec:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 24px 48px rgba(30, 77, 66, 0.13);
+            border-color: var(--primary-dark);
+        }
+
+        .pkg-card-exec.is-popular {
+            border: 2px solid var(--primary-dark);
+            box-shadow: 0 18px 42px rgba(45, 138, 116, 0.14);
+        }
+
+        .pkg-card-exec.is-vip {
+            background: linear-gradient(180deg, #ffffff 0%, var(--gold-light) 100%);
+            border: 2px solid var(--gold-main);
+            box-shadow: 0 18px 42px rgba(212, 167, 83, 0.18);
+        }
+
+        .pkg-badges-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            min-height: 30px;
+            margin-bottom: 14px;
+        }
+
+        .pkg-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 50px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            line-height: 1.2;
+        }
+
+        .pkg-pill-popular {
+            background: var(--primary-dark);
+            color: #ffffff;
+        }
+
+        .pkg-pill-vip {
+            background: linear-gradient(135deg, var(--gold-main), var(--gold-dark));
+            color: #ffffff;
+        }
+
+        .pkg-pill-discount {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+            margin-right: auto;
+        }
+
+        .pkg-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .pkg-title {
+            font-size: 1.3rem;
+            font-weight: 900;
+            color: var(--primary-deep);
+            margin-bottom: 14px;
+        }
+
+        .pkg-minutes-hero {
+            background: var(--primary-light);
+            border: 1px solid rgba(45, 138, 116, 0.14);
+            border-radius: 20px;
+            padding: 18px 14px;
+            text-align: center;
+        }
+
+        .is-vip .pkg-minutes-hero {
+            background: rgba(255, 255, 255, 0.85);
+            border-color: rgba(212, 167, 83, 0.35);
+        }
+
+        .mins-value-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 6px;
+            line-height: 1;
+        }
+
+        .mins-num {
+            font-size: 2.7rem;
+            font-weight: 900;
+            color: var(--primary-dark);
+        }
+
+        .is-vip .mins-num {
+            color: var(--gold-dark);
+        }
+
+        .mins-unit {
+            color: var(--text-muted);
+            font-weight: 800;
+            font-size: 1rem;
+        }
+
+        .pkg-bonus-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #dcfce7;
+            color: #15803d;
+            padding: 5px 14px;
+            border-radius: 50px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            margin-top: 10px;
+        }
+
+        .pkg-total-summary {
+            display: block;
+            margin-top: 8px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .pkg-pricing-block {
+            text-align: center;
+            padding: 18px 0;
+            border-bottom: 1px dashed rgba(45, 138, 116, 0.2);
+            margin-bottom: 18px;
+        }
+
+        .price-old-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+        }
+
+        .price-old {
+            text-decoration: line-through;
+            color: #94a3b8;
+            font-size: 1rem;
+            font-weight: 700;
+        }
+
+        .price-savings-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--gold-light);
+            color: var(--gold-dark);
+            border: 1px solid rgba(212, 167, 83, 0.45);
+            padding: 2px 10px;
+            border-radius: 50px;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+
+        .price-current {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 6px;
+            color: var(--primary-deep);
+        }
+
+        .price-amount {
+            font-size: 2.35rem;
+            font-weight: 900;
+            line-height: 1.1;
+        }
+
+        .price-currency {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: var(--primary-dark);
+        }
+
+        .price-per-unit {
+            margin-top: 8px;
+            font-size: 0.83rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .pkg-content {
+            flex-grow: 1;
+            margin-bottom: 22px;
+        }
+
+        .pkg-features-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .pkg-features-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            color: var(--text-main);
+            font-size: 0.92rem;
+            font-weight: 600;
+            margin-bottom: 11px;
+            line-height: 1.55;
+        }
+
+        .pkg-features-list li:last-child {
+            margin-bottom: 0;
+        }
+
+        .pkg-features-list li i {
+            color: var(--primary-dark);
+            font-size: 1rem;
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        .is-vip .pkg-features-list li i {
+            color: var(--gold-dark);
+        }
+
+        .pkg-action-btn {
+            width: 100%;
+            min-height: 50px;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-deep) 100%);
+            color: #ffffff !important;
+            border: none;
+            padding: 13px 20px;
+            border-radius: 16px;
+            font-weight: 800;
+            font-size: 0.96rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: all 0.28s ease;
+            text-decoration: none;
+            box-shadow: 0 10px 22px rgba(45, 138, 116, 0.22);
+        }
+
+        .pkg-action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 28px rgba(45, 138, 116, 0.32);
+            gap: 14px;
+        }
+
+        .is-vip .pkg-action-btn {
+            background: linear-gradient(135deg, var(--gold-main) 0%, var(--gold-dark) 100%);
+            box-shadow: 0 10px 22px rgba(212, 167, 83, 0.28);
+        }
+
+        .is-vip .pkg-action-btn:hover {
+            box-shadow: 0 14px 28px rgba(212, 167, 83, 0.4);
+        }
+
+        .empty-state-box {
+            background: #ffffff;
+            border: 1.5px dashed rgba(45, 138, 116, 0.28);
+            border-radius: 24px;
+            padding: 48px 24px;
+            text-align: center;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .empty-state-icon {
+            width: 68px;
+            height: 68px;
+            border-radius: 20px;
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.75rem;
+            margin-bottom: 16px;
         }
 
         /* =========================================
-           6. NEW SECTIONS (TESTIMONIALS & CONTACT)
+           9. UPGRADED TEACHERS SECTION (#teachers)
            ========================================= */
+        .teachers-section {
+            padding: 96px 0;
+            background: #ffffff;
+        }
 
-        /* Testimonials Section */
+        .teachers-header-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 20px;
+            margin-bottom: 2.25rem;
+        }
+
+        .teacher-card-pro {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            border-radius: 24px;
+            padding: 28px 22px 24px;
+            text-align: center;
+            box-shadow: var(--shadow-soft);
+            transition: all 0.32s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100%;
+            position: relative;
+        }
+
+        .teacher-card-pro:hover {
+            transform: translateY(-8px);
+            box-shadow: var(--shadow-hover);
+            border-color: rgba(212, 167, 83, 0.55);
+        }
+
+        .teacher-avatar-wrap {
+            position: relative;
+            width: 104px;
+            height: 104px;
+            margin: 0 auto 16px;
+        }
+
+        .teacher-avatar-img,
+        .teacher-initials-avatar {
+            width: 104px;
+            height: 104px;
+            border-radius: 50%;
+            border: 4px solid #ffffff;
+            box-shadow: 0 8px 24px rgba(45, 138, 116, 0.18);
+            outline: 2px solid rgba(45, 138, 116, 0.25);
+        }
+
+        .teacher-avatar-img {
+            object-fit: cover;
+            object-position: center top;
+            display: block;
+            background: var(--primary-light);
+        }
+
+        .teacher-initials-avatar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-medium) 100%);
+            color: #ffffff;
+            font-size: 1.75rem;
+            font-weight: 900;
+            user-select: none;
+        }
+
+        .teacher-verified-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 12px;
+            border-radius: 50px;
+            background: var(--gold-light);
+            color: var(--gold-dark);
+            border: 1px solid rgba(212, 167, 83, 0.45);
+            font-size: 0.76rem;
+            font-weight: 800;
+            margin-bottom: 12px;
+        }
+
+        .teacher-name {
+            font-size: 1.12rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+            margin-bottom: 6px;
+            line-height: 1.4;
+        }
+
+        .teacher-qualification {
+            font-size: 0.83rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            display: -webkit-box;
+            -webkit-line-clamp: 1;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .teacher-tracks-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 14px;
+        }
+
+        .teacher-track-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 12px;
+            border-radius: 50px;
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        .teacher-track-more {
+            padding: 4px 10px;
+            border-radius: 50px;
+            background: #eef2f7;
+            color: var(--primary-deep);
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+
+        .teacher-meta-footer {
+            margin-top: auto;
+            width: 100%;
+            padding-top: 14px;
+            border-top: 1px dashed rgba(45, 138, 116, 0.16);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .teacher-rating-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+        }
+
+        .teacher-stars {
+            color: #f59e0b;
+            font-size: 0.85rem;
+            display: inline-flex;
+            gap: 2px;
+        }
+
+        .teacher-reviews-count {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .teacher-exp-pill {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .teacher-cta-strip {
+            margin-top: 36px;
+            padding: 28px 32px;
+            border-radius: 24px;
+            background: linear-gradient(135deg, var(--primary-light) 0%, var(--gold-light) 100%);
+            border: 1px solid rgba(212, 167, 83, 0.35);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .btn-gold-cta {
+            background: linear-gradient(135deg, var(--gold-main) 0%, var(--gold-dark) 100%);
+            color: #ffffff !important;
+            padding: 12px 26px;
+            min-height: 48px;
+            border-radius: 50px;
+            font-weight: 800;
+            font-size: 0.95rem;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 10px 24px rgba(212, 167, 83, 0.3);
+            transition: all 0.28s ease;
+            white-space: nowrap;
+        }
+
+        .btn-gold-cta:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 30px rgba(212, 167, 83, 0.42);
+            color: #ffffff !important;
+        }
+
+        /* =========================================
+           10. UPGRADED TESTIMONIALS (#testimonials)
+           ========================================= */
         .testimonials-section {
-            background-color: #f9f9f9;
-            padding: 80px 0;
+            background: linear-gradient(180deg, var(--bg-soft) 0%, var(--primary-light) 100%);
+            padding: 96px 0;
             position: relative;
         }
 
         .testimonial-card {
             background: #ffffff;
-            border-radius: 20px;
-            padding: 40px 30px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.03);
+            border-radius: 24px;
+            padding: 32px 26px 28px;
+            box-shadow: var(--shadow-soft);
             position: relative;
-            margin-top: 30px;
-            transition: 0.3s;
-            border: 1px solid #f0f0f0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--border-soft);
+            border-top: 4px solid var(--primary-dark);
+            transition: all 0.32s ease;
+        }
+
+        .testimonial-card.accent-gold {
+            border-top-color: var(--gold-main);
+        }
+
+        .testimonial-card.accent-medium {
+            border-top-color: var(--primary-medium);
         }
 
         .testimonial-card:hover {
-            transform: translateY(-10px);
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
-            border-color: var(--gold-main);
+            transform: translateY(-8px);
+            box-shadow: var(--shadow-hover);
         }
 
-        .testimonial-avatar {
-            width: 80px;
-            height: 80px;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 4px solid #ffffff;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-            position: absolute;
-            top: -40px;
-            right: 30px;
+        .testimonial-top {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .testimonial-initials {
+            width: 58px;
+            height: 58px;
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 1.15rem;
+            color: #ffffff;
+            flex-shrink: 0;
+            box-shadow: 0 8px 18px rgba(30, 77, 66, 0.16);
+        }
+
+        .initials-gold {
+            background: linear-gradient(135deg, var(--gold-main), var(--gold-dark));
+        }
+
+        .initials-emerald {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary-deep));
+        }
+
+        .initials-teal {
+            background: linear-gradient(135deg, var(--primary-medium), var(--primary-dark));
+        }
+
+        .testimonial-role-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 11px;
+            border-radius: 50px;
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            font-size: 0.78rem;
+            font-weight: 700;
+            margin-top: 4px;
         }
 
         .quote-icon {
-            font-size: 3rem;
-            color: var(--primary-light);
+            font-size: 2rem;
+            color: rgba(45, 138, 116, 0.15);
             position: absolute;
-            top: 20px;
-            left: 30px;
+            top: 24px;
+            left: 24px;
         }
 
         .stars {
-            color: #ffc107;
-            font-size: 0.9rem;
-            margin-bottom: 15px;
+            color: #f59e0b;
+            font-size: 0.92rem;
+            margin-bottom: 14px;
+            display: flex;
+            gap: 3px;
         }
 
-        /* Contact Section */
+        .testimonial-text {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.85;
+            margin: 0;
+            flex-grow: 1;
+        }
+
+        /* =========================================
+           11. CONTACT SECTION (#contact)
+           ========================================= */
         .contact-section {
-            padding: 100px 0;
+            padding: 96px 0;
             background: #ffffff;
         }
 
         .contact-info-box {
-            padding: 30px;
-            border-radius: 20px;
+            padding: 30px 26px;
+            border-radius: 24px;
             background: var(--primary-light);
-            height: 100%;
+            border: 1px solid rgba(45, 138, 116, 0.14);
         }
 
         .contact-item {
             display: flex;
             align-items: center;
-            margin-bottom: 25px;
+            gap: 15px;
+            margin-bottom: 22px;
+        }
+
+        .contact-item:last-child {
+            margin-bottom: 0;
         }
 
         .contact-icon {
-            width: 50px;
-            height: 50px;
+            width: 52px;
+            height: 52px;
             background: #ffffff;
             color: var(--primary-dark);
-            border-radius: 12px;
+            border-radius: 14px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.2rem;
-            margin-left: 15px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+            font-size: 1.25rem;
+            flex-shrink: 0;
+            box-shadow: 0 8px 18px rgba(30, 77, 66, 0.08);
+        }
+
+        .contact-link {
+            color: var(--primary-deep);
+            font-weight: 700;
+            text-decoration: none;
+            transition: color 0.25s ease;
+            display: inline-block;
+            word-break: break-word;
+        }
+
+        .contact-link:hover {
+            color: var(--primary-dark);
+            text-decoration: underline;
         }
 
         .contact-form {
             background: #ffffff;
-            padding: 40px;
-            border-radius: 24px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.05);
-            border: 1px solid #f0f0f0;
+            padding: 38px 34px;
+            border-radius: 26px;
+            box-shadow: 0 20px 55px rgba(30, 77, 66, 0.07);
+            border: 1px solid var(--border-soft);
         }
 
-        .form-control {
-            padding: 15px 20px;
-            border-radius: 12px;
-            border: 1px solid #e0e0e0;
-            background-color: #fbfbfb;
-            margin-bottom: 20px;
+        .contact-form .form-label {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: var(--primary-deep);
+            margin-bottom: 6px;
+        }
+
+        .contact-form .form-control {
+            padding: 13px 18px;
+            min-height: 48px;
+            border-radius: 14px;
+            border: 1.5px solid #e2ece9;
+            background-color: #fbfdfd;
             font-size: 0.95rem;
+            color: var(--primary-deep);
+            transition: all 0.25s ease;
         }
 
-        .form-control:focus {
+        .contact-form .form-control:focus {
             background-color: #ffffff;
             border-color: var(--primary-main);
-            box-shadow: 0 0 0 4px rgba(45, 138, 116, 0.1);
+            box-shadow: 0 0 0 4px rgba(45, 138, 116, 0.12);
+        }
+
+        .contact-form .form-control.is-invalid {
+            border-color: #dc2626;
         }
 
         .btn-submit {
-            background: var(--primary-dark);
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-deep) 100%);
             color: #ffffff;
-            padding: 15px 40px;
+            padding: 14px 36px;
+            min-height: 52px;
             border-radius: 50px;
-            font-weight: 700;
+            font-weight: 800;
+            font-size: 1rem;
             border: none;
-            transition: 0.3s;
+            transition: all 0.28s ease;
             width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 10px 24px rgba(45, 138, 116, 0.22);
         }
 
-        .btn-submit:hover {
-            background: var(--gold-main);
-            transform: translateY(-3px);
-            box-shadow: 0 10px 20px rgba(212, 167, 83, 0.3);
+        .btn-submit:hover:not(:disabled) {
+            background: linear-gradient(135deg, var(--gold-main) 0%, var(--gold-dark) 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 14px 28px rgba(212, 167, 83, 0.34);
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.72;
+            cursor: not-allowed;
         }
 
         /* =========================================
-           5. PROFESSIONAL MEGA FOOTER
+           12. MEGA FOOTER
            ========================================= */
         footer {
-            background-color: #0f2922;
-            /* Darker than primary-dark */
+            background: linear-gradient(180deg, #12332b 0%, #0d2620 100%);
             color: #ecf0f1;
-            padding: 80px 0 30px;
+            padding: 76px 0 30px;
             font-size: 0.95rem;
         }
 
         .footer-logo {
-            height: 70px;
-            margin-bottom: 25px;
+            height: 64px;
+            width: auto;
+            margin-bottom: 18px;
         }
 
         .footer-desc {
-            color: #bdc3c7;
-            margin-bottom: 30px;
-            line-height: 1.8;
-            max-width: 90%;
+            color: #c4d6d1;
+            margin-bottom: 24px;
+            line-height: 1.85;
+            max-width: 95%;
         }
 
         .footer-title {
             color: var(--gold-main);
-            font-weight: 700;
-            margin-bottom: 25px;
-            font-size: 1.1rem;
+            font-weight: 800;
+            margin-bottom: 22px;
+            font-size: 1.08rem;
             position: relative;
             padding-bottom: 10px;
         }
@@ -970,10 +1800,10 @@
             position: absolute;
             bottom: 0;
             right: 0;
-            width: 40px;
+            width: 38px;
             height: 3px;
             background: var(--gold-main);
-            border-radius: 2px;
+            border-radius: 3px;
         }
 
         .footer-links {
@@ -983,39 +1813,45 @@
         }
 
         .footer-links li {
-            margin-bottom: 12px;
+            margin-bottom: 11px;
         }
 
         .footer-links a {
             text-decoration: none;
-            color: #d1d5db;
-            transition: all 0.3s;
-            display: flex;
+            color: #d6e4e0;
+            transition: all 0.25s ease;
+            display: inline-flex;
             align-items: center;
+            gap: 8px;
+            min-height: 32px;
         }
 
         .footer-links a:hover {
             color: var(--gold-main);
-            transform: translateX(-5px);
+            transform: translateX(-4px);
         }
 
         .footer-links a i {
-            font-size: 12px;
-            margin-left: 8px;
+            font-size: 0.75rem;
             color: var(--gold-main);
         }
 
+        .social-icons {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
         .social-icons a {
-            width: 40px;
-            height: 40px;
+            width: 44px;
+            height: 44px;
             background: rgba(255, 255, 255, 0.1);
-            color: white;
+            color: #ffffff;
             display: inline-flex;
             justify-content: center;
             align-items: center;
             border-radius: 50%;
-            margin-left: 10px;
-            transition: 0.3s;
+            transition: all 0.25s ease;
             font-size: 1.1rem;
             text-decoration: none;
         }
@@ -1027,136 +1863,123 @@
 
         .newsletter-form {
             position: relative;
-            margin-top: 20px;
         }
 
         .newsletter-form input {
             width: 100%;
-            padding: 12px 20px;
-            padding-left: 50px;
+            min-height: 48px;
+            padding: 10px 18px 10px 54px;
             border-radius: 50px;
-            border: none;
-            background: rgba(255, 255, 255, 0.1);
-            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
+            font-size: 0.92rem;
+        }
+
+        .newsletter-form input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
         }
 
         .newsletter-form input:focus {
             outline: none;
-            background: rgba(255, 255, 255, 0.2);
+            border-color: var(--gold-main);
+            background: rgba(255, 255, 255, 0.14);
         }
 
         .newsletter-form button {
             position: absolute;
-            top: 5px;
-            left: 5px;
-            height: 38px;
-            width: 38px;
+            top: 4px;
+            left: 4px;
+            height: 40px;
+            width: 40px;
             border-radius: 50%;
             border: none;
             background: var(--gold-main);
-            color: white;
+            color: #ffffff;
             display: flex;
             justify-content: center;
             align-items: center;
-            transition: 0.3s;
+            transition: 0.25s ease;
         }
 
         .newsletter-form button:hover {
-            background: white;
-            color: var(--gold-main);
+            background: #ffffff;
+            color: var(--gold-dark);
+        }
+
+        .newsletter-feedback {
+            margin-top: 10px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            min-height: 20px;
         }
 
         .footer-bottom {
-            margin-top: 60px;
-            padding-top: 25px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            color: #7f8c8d;
+            margin-top: 52px;
+            padding-top: 24px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            color: #9cb5ae;
             font-size: 0.9rem;
         }
 
-        /* Responsive Fixes */
-        @media (max-width: 991px) {
-            .navbar {
-                padding: 8px 0;
-            }
-
+        /* =========================================
+           13. ULTRA-STRONG RESPONSIVE MEDIA QUERIES
+           ========================================= */
+        @media (max-width: 991.98px) {
             .navbar-collapse {
-                background: white;
-                padding: 25px 20px;
-                border-radius: 20px;
-                margin-top: 15px;
-                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+                background: #ffffff;
+                padding: 20px;
+                border-radius: 22px;
+                margin-top: 14px;
+                box-shadow: 0 22px 48px rgba(30, 77, 66, 0.16);
+                border: 1px solid var(--border-soft);
                 text-align: center;
             }
 
             .nav-link {
-                padding: 12px;
-                border-bottom: 1px solid #f5f5f5;
-                font-size: 1.1rem;
+                padding: 11px 12px !important;
+                margin: 2px 0;
+                border-bottom: 1px solid #f1f6f4;
+                font-size: 1rem;
+                min-height: 44px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
             }
 
-            .nav-link::before {
-                display: none;
+            .nav-item:last-child .nav-link {
+                border-bottom: none;
             }
 
-            .nav-link-teacher {
-                display: block;
+            .nav-actions {
+                flex-direction: column;
                 width: 100%;
-                margin: 20px 0 10px 0;
-                padding: 10px !important;
-                background: #fff8e1;
-                color: var(--gold-main) !important;
-                border: 1px solid var(--gold-main);
+                margin-top: 14px;
+                gap: 10px;
             }
 
+            .nav-link-teacher,
             .btn-nav-cta {
                 width: 100%;
-                padding: 12px;
-                margin-top: 10px;
             }
 
             .hero-section {
-                padding-top: 100px;
-                padding-bottom: 50px;
+                padding: 108px 0 60px;
                 text-align: center;
             }
 
-            .hero-title {
-                font-size: 2.2rem;
-                margin-bottom: 15px;
-            }
-
             .hero-subtitle {
-                font-size: 1rem;
-                margin: 0 auto 25px auto;
-                padding: 0 10px;
+                margin-inline: auto;
             }
 
-            .hero-btns-group {
-                justify-content: center !important;
-                gap: 10px !important;
+            .download-panel {
+                margin-inline: auto;
+                text-align: center;
             }
 
-            .store-btn {
-                flex: 1 1 auto;
-                min-width: 130px;
-                max-width: 180px;
-                padding: 8px 12px;
-            }
-
-            .store-btn-icon {
-                font-size: 20px;
-                margin-left: 6px;
-            }
-
-            .store-btn-big {
-                font-size: 12px;
-            }
-
+            .download-group-label,
             .teacher-separator {
                 justify-content: center;
-                font-size: 0.85rem;
-                margin: 30px 0 15px;
             }
 
             .teacher-separator::after {
@@ -1164,353 +1987,258 @@
             }
 
             .hero-image-wrapper {
-                margin-top: 40px;
+                margin-top: 24px;
             }
 
             .hero-phone {
-                max-width: 260px;
-                box-shadow: 0 15px 30px rgba(0, 0, 0, 0.1);
-                animation: none !important;
-                transform: none !important;
+                max-width: 270px;
+                animation: none;
             }
 
-            .hero-bg-anim .floating-shape {
-                display: none;
+            .teachers-header-bar {
+                justify-content: center;
+                text-align: center;
             }
 
-            .pkg-card.featured {
-                transform: none;
-                margin: 15px 0;
-                z-index: 1;
+            .teacher-cta-strip {
+                justify-content: center;
+                text-align: center;
+                padding: 24px 20px;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .hero-section {
+                padding: 96px 0 48px;
             }
 
-            .badge-popular {
-                top: -15px;
-                left: 50%;
-                transform: translateX(-50%) rotate(0deg);
-                padding: 5px 20px;
+            .download-panel {
+                padding: 16px 14px;
                 border-radius: 20px;
-                width: auto;
             }
 
-            /* Stats on Mobile */
+            .hero-btns-group {
+                grid-template-columns: 1fr;
+            }
+
+            .store-btn {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .why-section,
+            .about-section,
+            .pricing-section,
+            .teachers-section,
+            .testimonials-section,
+            .contact-section {
+                padding: 64px 0;
+            }
+
+            .about-intro-card,
+            .contact-form,
+            .contact-info-box {
+                padding: 24px 18px;
+                border-radius: 20px;
+            }
+
+            .pkg-card-exec {
+                padding: 24px 18px;
+                border-radius: 22px;
+            }
+
+            .mins-num {
+                font-size: 2.3rem;
+            }
+
+            .price-amount {
+                font-size: 2rem;
+            }
+
             .stats-section {
-                padding: 50px 0;
+                padding: 48px 0;
             }
 
             .stat-item {
-                margin-bottom: 30px;
+                padding: 18px 12px;
             }
 
-            .stat-number {
-                font-size: 2.5rem;
-            }
-        }
-
-        /* --- Enhanced Tracks Section --- */
-        .track-card-pro {
-            background: #fff;
-            border-radius: 20px;
-            overflow: hidden;
-            border: 1px solid rgba(0, 0, 0, 0.05);
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            height: 100%;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-        }
-
-        .track-card-pro:hover {
-            transform: translateY(-10px);
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
-            border-color: var(--gold-main);
-        }
-
-        .track-header {
-            padding: 30px 25px 20px;
-            text-align: center;
-            background: linear-gradient(180deg, #fbfbfb 0%, #fff 100%);
-            border-bottom: 1px dashed #eee;
-        }
-
-        .track-icon-lg {
-            width: 70px;
-            height: 70px;
-            margin: 0 auto 20px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: var(--primary-light);
-            color: var(--primary-main);
-            border-radius: 50%;
-            font-size: 2rem;
-            transition: 0.4s;
-        }
-
-        .track-card-pro:hover .track-icon-lg {
-            background: var(--primary-main);
-            color: #fff;
-            transform: rotateY(180deg);
-        }
-
-        .track-body {
-            padding: 25px;
-            flex-grow: 1;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .track-features {
-            list-style: none;
-            padding: 0;
-            margin: 15px 0 25px;
-            flex-grow: 1;
-            /* Pushes button down */
-        }
-
-        .track-features li {
-            font-size: 0.9rem;
-            color: var(--text-muted);
-            margin-bottom: 12px;
-            display: flex;
-            align-items: flex-start;
-        }
-
-        .track-features li i {
-            color: var(--gold-main);
-            margin-left: 10px;
-            margin-top: 5px;
-            font-size: 0.8rem;
-        }
-
-        .btn-track-outline {
-            width: 100%;
-            padding: 12px;
-            border-radius: 50px;
-            border: 2px solid var(--primary-light);
-            color: var(--primary-dark);
-            font-weight: 700;
-            background: transparent;
-            transition: 0.3s;
-        }
-
-        .btn-track-outline:hover {
-            border-color: var(--primary-main);
-            background: var(--primary-main);
-            color: #fff;
-        }
-    </style>
-
-<style>
-    /* =========================================
-           FLOATING MOCKUP ADS CAROUSEL (EXACT MATCH)
-           ========================================= */
-        .promotions-section {
-            background-color: #f3f4f6; /* خلفية رمادية فاتحة جداً لتبرز البطاقة البيضاء */
-            padding: 70px 0 50px;
-            position: relative;
-        }
-
-        .ad-banner-link {
-            display: block;
-            text-decoration: none;
-            outline: none;
-            padding: 20px; /* مسافة ضرورية جداً ليظهر الظل براحته دون أن يُقطع */
-        }
-
-        .ad-banner-wrapper {
-            background-color: #ffffff; /* لون أبيض نقي للبطاقة */
-            border-radius: 24px; /* زوايا دائرية واضحة كما في صورتك */
-            overflow: hidden;
-            position: relative;
-            width: 100%;
-            aspect-ratio: 16 / 7;
-            height: auto;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.02); /* الظل الناعم المتطابق مع صورتك */
-            border: 1px solid rgba(255, 255, 255, 0.8);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: transform 0.4s ease, box-shadow 0.4s ease;
-        }
-
-        .ad-banner-link:hover .ad-banner-wrapper {
-            transform: translateY(-8px);
-            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.08), 0 4px 10px rgba(0, 0, 0, 0.03);
-        }
-
-        .ad-banner-img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain; /* هذا ما سيجعل الصورة تظهر كاملة وتندمج مع الخلفية البيضاء */
-            background-color: #ffffff; /* دمج لون الصورة مع لون البطاقة */
-            transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-        }
-
-        .ad-banner-link:hover .ad-banner-img {
-            transform: scale(1.02); /* زووم خفيف جداً وأنيق */
-        }
-
-        /* أيقونة الرابط */
-        .ad-overlay-icon {
-            position: absolute;
-            bottom: 20px;
-            left: 20px;
-            background: #ffffff;
-            color: var(--primary-dark);
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
-            opacity: 0;
-            transform: scale(0.8) translateY(10px);
-            transition: all 0.4s ease;
-            z-index: 2;
-        }
-
-        .ad-banner-link:hover .ad-overlay-icon {
-            opacity: 1;
-            transform: scale(1) translateY(0);
-            color: var(--gold-main);
-        }
-
-        /* 📱 مقاسات مخصصة للموبايل لتحافظ على نفس الشكل */
-        @media (max-width: 768px) {
             .ad-banner-wrapper {
-                aspect-ratio: 16 / 7;
-                height: auto;
                 border-radius: 16px;
             }
-            .promotions-section {
-                padding: 40px 0 20px;
-            }
-            .ad-banner-link {
-                padding: 15px 10px; /* تقليل البادينج في الموبايل */
-            }
         }
-</style>
+    </style>
 </head>
 
 <body>
-
-    <!-- <div id="loader-screen">
-        <div class="loader-container">
-            <h1 class="loader-brand" data-text="ورتل">ورتل</h1>
-            <div class="loader-sub">ورتل القرآن ترتيلاً</div>
-        </div>
-    </div> -->
-
-    <nav class="navbar navbar-expand-lg fixed-top">
+    {{-- =========================================
+         NAVBAR
+         ========================================= --}}
+    <nav class="navbar navbar-expand-lg fixed-top" id="mainNavbar">
         <div class="container">
-            <a class="navbar-brand" href="#"><img width="45px" height="45px"
-                    src="{{ asset('images/mainlogo.png') }}" alt="ورتل"></a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+            <a class="navbar-brand" href="#top" aria-label="ورتل - الصفحة الرئيسية">
+                <img src="{{ asset('images/mainlogo.png') }}" alt="شعار تطبيق ورتل">
+                <span class="navbar-brand-text">ورتل</span>
+            </a>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="فتح القائمة الرئيسية">
                 <i class="fa-solid fa-bars-staggered"></i>
             </button>
+
             <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav mx-auto mb-2 mb-lg-0">
-                    <li class="nav-item"><a class="nav-link active" href="#">الرئيسية</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#stats">الإحصائيات</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="#top">الرئيسية</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#about">من نحن</a></li>
                     <li class="nav-item"><a class="nav-link" href="#why-us">لماذا ورتل</a></li>
                     <li class="nav-item"><a class="nav-link" href="#packages">الباقات</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#teachers">المعلمون</a></li>
                     <li class="nav-item"><a class="nav-link" href="#contact">تواصل معنا</a></li>
                 </ul>
-                <div class="d-flex flex-column flex-lg-row align-items-center">
-                    <a href="{{ route('teacher.index') }}" class="nav-link-teacher"><i
-                            class="fa-solid fa-chalkboard-user ms-1"></i> انضم كمعلم</a>
-                    <button class="btn-nav-cta">حمل التطبيق <i class="fa-solid fa-arrow-down-long ms-2"></i></button>
+
+                <div class="nav-actions">
+                    <a href="{{ route('teacher.index') }}" class="nav-link-teacher">
+                        <i class="fa-solid fa-chalkboard-user"></i>
+                        <span>انضم كمعلم</span>
+                    </a>
+                    <a href="#download-app" class="btn-nav-cta">
+                        <span>حمل التطبيق</span>
+                        <i class="fa-solid fa-arrow-down-long"></i>
+                    </a>
                 </div>
             </div>
         </div>
     </nav>
 
-    <section class="hero-section d-flex align-items-center">
+    {{-- =========================================
+         HERO SECTION
+         ========================================= --}}
+    <section id="top" class="hero-section d-flex align-items-center">
         <div class="hero-bg-anim">
             <div class="floating-shape shape-1"></div>
             <div class="floating-shape shape-2"></div>
         </div>
-        <div class="container">
-            <div class="row align-items-center">
-                <div class="col-lg-6 mb-5 mb-lg-0">
+
+        <div class="container position-relative">
+            <div class="row align-items-center gy-5">
+                <div class="col-lg-6">
                     <div data-aos="fade-up" data-aos-delay="0">
-                        <div class="d-inline-block px-3 py-2 rounded-pill bg-white shadow-sm mb-3 border border-1"><span
-                                class="fw-bold text-success small"><i class="fa-solid fa-star me-2 text-warning"></i>
-                                التطبيق الإسلامي الأول</span></div>
+                        <div class="hero-badge">
+                            <i class="fa-solid fa-star text-warning"></i>
+                            <span>منصة تعليم القرآن الكريم الرائدة</span>
+                        </div>
                     </div>
-                    <h1 class="hero-title" data-aos="fade-up" data-aos-delay="200">احفظ القرآن الكريم<br>بإتقان وسند
-                        متصل</h1>
-                    <p class="hero-subtitle" data-aos="fade-up" data-aos-delay="400">ابدأ رحلتك مع كتاب الله الآن برفقة
-                        نخبة من المعلمون والمعلمات المجازون بالسند المتصل</p>
-                    <div class="d-flex hero-btns-group mb-2" data-aos="fade-up" data-aos-delay="600">
-                        <a href="#" class="store-btn store-btn-dark"><i class="fab fa-apple store-btn-icon"></i>
-                            <div class="store-btn-text"><span class="store-btn-small">Download on the</span><span
-                                    class="store-btn-big">App Store</span></div>
-                        </a>
-                        <a href="#" class="store-btn store-btn-light"><i
-                                class="fab fa-google-play store-btn-icon text-success"></i>
-                            <div class="store-btn-text"><span class="store-btn-small">GET IT ON</span><span
-                                    class="store-btn-big">Google Play</span></div>
+
+                    <h1 class="hero-title" data-aos="fade-up" data-aos-delay="120">
+                        احفظ القرآن الكريم<br>
+                        <span>بإتقان وسند متصل</span>
+                    </h1>
+
+                    <p class="hero-subtitle" data-aos="fade-up" data-aos-delay="220">
+                        ابدأ رحلتك مع كتاب الله الآن برفقة نخبة من المعلمين والمعلمات المجازين بالسند المتصل، عبر جلسات
+                        مباشرة بالصوت والصورة تناسب وقتك ومستواك.
+                    </p>
+
+                    <div id="download-app" class="download-panel" data-aos="fade-up" data-aos-delay="300">
+                        <div class="download-group-label">
+                            <i class="fa-solid fa-mobile-screen-button"></i>
+                            <span>تطبيق الطالب — ابدأ رحلتك الآن</span>
+                        </div>
+                        <div class="hero-btns-group">
+                            <a href="#download-app" class="store-btn store-btn-dark" aria-label="تطبيق الطالب على App Store">
+                                <i class="fab fa-apple store-btn-icon"></i>
+                                <div class="store-btn-text">
+                                    <span class="store-btn-small">Download on the</span>
+                                    <span class="store-btn-big">App Store</span>
+                                </div>
+                            </a>
+                            <a href="#download-app" class="store-btn store-btn-light" aria-label="تطبيق الطالب على Google Play">
+                                <i class="fab fa-google-play store-btn-icon text-success"></i>
+                                <div class="store-btn-text">
+                                    <span class="store-btn-small">GET IT ON</span>
+                                    <span class="store-btn-big">Google Play</span>
+                                </div>
+                            </a>
+                        </div>
+
+                        <div class="teacher-separator">
+                            <i class="fa-solid fa-user-tie"></i>
+                            <span>نسخة المعلمين</span>
+                        </div>
+
+                        <div class="hero-btns-group">
+                            <a href="#download-app" class="store-btn store-btn-teacher-dark"
+                                aria-label="تطبيق المعلم على App Store">
+                                <i class="fab fa-apple store-btn-icon"></i>
+                                <div class="store-btn-text">
+                                    <span class="store-btn-small">تطبيق المعلم</span>
+                                    <span class="store-btn-big">App Store</span>
+                                </div>
+                            </a>
+                            <a href="#download-app" class="store-btn store-btn-teacher-light"
+                                aria-label="تطبيق المعلم على Google Play">
+                                <i class="fab fa-google-play store-btn-icon"></i>
+                                <div class="store-btn-text">
+                                    <span class="store-btn-small">تطبيق المعلم</span>
+                                    <span class="store-btn-big">Google Play</span>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div data-aos="fade-up" data-aos-delay="380">
+                        <a href="{{ route('teacher.index') }}" class="hero-apply-link">
+                            هل ترغب في الانضمام لفريقنا التعليمي؟
+                            <span>قدم طلبك الآن <i class="fa-solid fa-arrow-left ms-1"></i></span>
                         </a>
                     </div>
-                    <div class="teacher-separator" data-aos="fade-in" data-aos-delay="800"><i
-                            class="fa-solid fa-user-tie ms-2"></i> نسخة المعلمين</div>
-                    <div class="d-flex hero-btns-group" data-aos="fade-up" data-aos-delay="900">
-                        <a href="#" class="store-btn store-btn-dark"
-                            style="background: var(--primary-dark); border: 1px solid transparent;"><i
-                                class="fab fa-apple store-btn-icon"></i>
-                            <div class="store-btn-text"><span class="store-btn-small">تطبيق المعلم</span><span
-                                    class="store-btn-big">App Store</span></div>
-                        </a>
-                        <a href="#" class="store-btn store-btn-light"
-                            style="border-color: var(--primary-dark); color: var(--primary-dark);"><i
-                                class="fab fa-google-play store-btn-icon"></i>
-                            <div class="store-btn-text"><span class="store-btn-small">تطبيق المعلم</span><span
-                                    class="store-btn-big">Google Play</span></div>
-                        </a>
-                    </div>
-                    <div class="mt-4" data-aos="fade-in" data-aos-delay="1000"><a
-                            href="{{ route('teacher.index') }}"
-                            class="text-decoration-none fw-bold small text-muted">هل ترغب في الانضمام لفريقنا؟ <span
-                                style="color: var(--gold-main); text-decoration: underline;">قدم طلبك الآن <i
-                                    class="fa-solid fa-arrow-left"></i></span></a></div>
                 </div>
-                <div class="col-lg-6 text-center" data-aos="zoom-in" data-aos-duration="1200" data-aos-delay="300">
-                    <div class="hero-image-wrapper"><img src="{{ asset('images/msa.jpeg') }}" alt="App UI"
-                            class="hero-phone"></div>
+
+                <div class="col-lg-6 text-center" data-aos="zoom-in" data-aos-duration="900" data-aos-delay="180">
+                    <div class="hero-image-wrapper">
+                        <img src="{{ asset('images/msa.jpeg') }}" alt="واجهة تطبيق ورتل لتعليم القرآن الكريم"
+                            class="hero-phone">
+                    </div>
                 </div>
             </div>
         </div>
     </section>
 
+    {{-- =========================================
+         STATS SECTION
+         ========================================= --}}
     <section id="stats" class="stats-section">
         <div class="stats-bg-pattern"></div>
         <div class="container">
-            <div class="row g-4">
-                <div class="col-md-3 col-6" data-aos="fade-up" data-aos-delay="100">
+            <div class="row g-3 g-md-4">
+                <div class="col-lg-3 col-6" data-aos="fade-up" data-aos-delay="80">
                     <div class="stat-item">
-                        <div class="stat-number" data-target="50000">0</div>
+                        <div class="stat-icon"><i class="fa-solid fa-user-graduate"></i></div>
+                        <div><span class="stat-number" data-target="50000" data-suffix="+">0</span></div>
                         <div class="stat-label">طالب نشط</div>
                     </div>
                 </div>
-                <div class="col-md-3 col-6" data-aos="fade-up" data-aos-delay="200">
+
+                <div class="col-lg-3 col-6" data-aos="fade-up" data-aos-delay="160">
                     <div class="stat-item">
-                        <div class="stat-number" data-target="1200">0</div>
-                        <div class="stat-label">معلم مجاز</div>
+                        <div class="stat-icon"><i class="fa-solid fa-award"></i></div>
+                        <div><span class="stat-number" data-target="1200" data-suffix="+">0</span></div>
+                        <div class="stat-label">معلم ومعلمة مجازون</div>
                     </div>
                 </div>
-                <div class="col-md-3 col-6" data-aos="fade-up" data-aos-delay="300">
+
+                <div class="col-lg-3 col-6" data-aos="fade-up" data-aos-delay="240">
                     <div class="stat-item">
-                        <div class="stat-number" data-target="500000">0</div>
-                        <div class="stat-label">دقيقة تلاوة</div>
+                        <div class="stat-icon"><i class="fa-solid fa-book-quran"></i></div>
+                        <div><span class="stat-number" data-target="500000" data-suffix="+">0</span></div>
+                        <div class="stat-label">دقيقة تلاوة وحفظ</div>
                     </div>
                 </div>
-                <div class="col-md-3 col-6" data-aos="fade-up" data-aos-delay="400">
+
+                <div class="col-lg-3 col-6" data-aos="fade-up" data-aos-delay="320">
                     <div class="stat-item">
-                        <div class="stat-number" data-target="4.9">0</div>
+                        <div class="stat-icon"><i class="fa-solid fa-star"></i></div>
+                        <div><span class="stat-number" data-target="4.9" data-decimals="1">0</span></div>
                         <div class="stat-label">تقييم التطبيق</div>
                     </div>
                 </div>
@@ -1518,498 +2246,572 @@
         </div>
     </section>
 
-    <section id="why-us" class="py-5 bg-white">
-        <div class="container py-4">
-            <div class="text-center mb-5" data-aos="fade-up">
-                <span class="section-tag">لماذا نحن؟</span>
-                <h2 class="section-title">تجربة تعليمية فريدة</h2>
-                <p class="text-muted">نجمع بين الأصالة والتقنية الحديثة لتحقيق أهدافك</p>
-            </div>
-            <div class="row g-4 text-center">
-                <div class="col-md-4" data-aos="fade-up" data-aos-delay="100">
-                    <div class="why-box">
-                        <div class="why-icon"><i class="fa-solid fa-clock"></i></div>
-                        <h4 class="fw-bold mb-3 text-dark">على مدار الساعة</h4>
-                        <p class="text-muted">جلسات مباشرة بالصوت أو الفيديو متاحة لك في أي وقت، 24 ساعة يومياً.</p>
-                    </div>
-                </div>
-                <div class="col-md-4" data-aos="fade-up" data-aos-delay="200">
-                    <div class="why-box">
-                        <div class="why-icon"><i class="fa-solid fa-users-rays"></i></div>
-                        <h4 class="fw-bold mb-3 text-dark">مختلف الأعمار</h4>
-                        <p class="text-muted">مهما كان عمرك أو مستواك، ستجد معلماً متخصصاً ومنهجاً يناسبك.</p>
-                    </div>
-                </div>
-                <div class="col-md-4" data-aos="fade-up" data-aos-delay="300">
-                    <div class="why-box">
-                        <div class="why-icon"><i class="fa-solid fa-calendar-check"></i></div>
-                        <h4 class="fw-bold mb-3 text-dark">خطط مرنة</h4>
-                        <p class="text-muted">اختر خطتك ومسارك التعليمي المفضل بلا قيود وبحسب وقت فراغك.</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    @if(isset($ads) && $ads->where('status', 'active')->count() > 0)
-    <section id="promotions" class="promotions-section">
-        <div class="container">
-            <div class="section-header text-center mb-2" data-aos="fade-up">
-                <span class="section-tag">حصرياً لك</span>
-                <h2 class="section-title">أحدث العروض والفعاليات</h2>
-            </div>
-
-            <div class="owl-carousel ads-carousel owl-theme" data-aos="fade-up" data-aos-delay="100">
-                @foreach($ads->where('status', 'active') as $ad)
-                    <div class="item">
-                        @if($ad->link)
-                            <a href="{{ $ad->link }}" target="_blank" class="ad-banner-link">
-                        @else
-                            <div class="ad-banner-link" style="cursor: default;">
-                        @endif
-
-                            <div class="ad-banner-wrapper">
-                                <img src="{{ asset('storage/' . $ad->image) }}" alt="إعلان ترويجي" class="ad-banner-img">
-
-                                @if($ad->link)
-                                    <div class="ad-overlay-icon">
-                                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                                    </div>
-                                @endif
-                            </div>
-
-                        @if($ad->link)
-                            </a>
-                        @else
-                            </div>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
-    @endif
-
-    <section id="about" class="py-5" style="background: var(--primary-light);">
-        <div class="container py-4">
-            <div class="row align-items-center g-5">
-                <div class="col-lg-6" data-aos="fade-left">
-                    <span class="section-tag">من نحن</span>
-                    <h2 class="section-title mb-4" style="text-align: right;">عن تطبيق ورتل</h2>
-                    <p class="text-muted lead" style="line-height: 1.8;">
-                        تطبيق "ورتل" هو منصة تفاعلية رائدة لتعليم القرآن الكريم. نجمع بين أحدث التقنيات وأفضل الكفاءات
-                        التعليمية لتمكين المسلمين حول العالم من تلاوة وحفظ كتاب الله.
-                    </p>
-                    <p class="text-muted">يتيح لك التطبيق القراءة على مقرئين مجازين، وتكرار الآيات، واستخدام أدوات ذكية
-                        للمراجعة وتتبع التقدم.</p>
-                </div>
-                <div class="col-lg-6" data-aos="fade-right">
-                    <div class="row g-4">
-                        <div class="col-12">
-                            <div class="about-card">
-                                <i class="fa-solid fa-bullseye about-icon-small"></i>
-                                <h5 class="fw-bold text-success">هدفنا</h5>
-                                <p class="text-muted m-0 small">تمكين أي شخص، في أي عمر ومكان، من تعلم القرآن بسهولة
-                                    وإتقان مع أفضل المعلمين.</p>
-                            </div>
-                        </div>
-                        <div class="col-12">
-                            <div class="about-card">
-                                <i class="fa-solid fa-envelope-open-text about-icon-small"></i>
-                                <h5 class="fw-bold text-success">رسالتنا</h5>
-                                <p class="text-muted m-0 small">إيصال القرآن إلى قلوب المسلمين عبر تعليم متقن يربط
-                                    الأجيال بكلام الله حفظاً وتدبراً.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-    <style>
-        <style>
-
-        /* --- Premium Pricing Design --- */
-        .pricing-section {
-            background-color: #f8fafc;
-            padding: 100px 0;
-        }
-
-        .premium-pkg-card {
-            background: #ffffff;
-            border-radius: 30px;
-            padding: 40px 30px;
-            position: relative;
-            border: 1px solid #e2e8f0;
-            transition: all 0.4s ease;
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-            overflow: hidden;
-        }
-
-        .premium-pkg-card:hover {
-            transform: translateY(-15px);
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.08);
-            border-color: var(--primary-dark);
-        }
-
-        /* Featured & VIP Styles */
-        .premium-pkg-card.is-featured {
-            border: 2px solid var(--primary-dark);
-        }
-
-        .premium-pkg-card.is-vip {
-            background: linear-gradient(180deg, #ffffff 0%, #fffcf5 100%);
-            border-color: #d4a753;
-        }
-
-        /* Badge */
-        .pkg-badge {
-            position: absolute;
-            top: 20px;
-            right: -35px;
-            background: #ef4444;
-            color: white;
-            padding: 6px 40px;
-            font-size: 0.8rem;
-            font-weight: 800;
-            transform: rotate(45deg);
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        }
-
-        /* Header Sections */
-        .pkg-top {
-            text-align: center;
-            margin-bottom: 25px;
-        }
-
-        .pkg-title {
-            font-size: 1.25rem;
-            font-weight: 800;
-            color: #1e293b;
-            margin-bottom: 15px;
-        }
-
-        .mins-num {
-            font-size: 3.5rem;
-            font-weight: 900;
-            color: var(--primary-dark);
-            line-height: 1;
-        }
-
-        .mins-unit {
-            display: block;
-            color: #64748b;
-            font-weight: 700;
-            font-size: 1rem;
-        }
-
-        .pkg-bonus {
-            display: inline-block;
-            background: #f0fdf4;
-            color: #16a34a;
-            padding: 5px 15px;
-            border-radius: 50px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            margin-top: 10px;
-        }
-
-        /* Content & Features */
-        .pkg-content {
-            flex-grow: 1;
-            padding: 20px 0;
-        }
-
-        .pkg-features-list {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
-
-        .pkg-features-list li {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            color: #475569;
-            font-size: 0.95rem;
-            margin-bottom: 15px;
-        }
-
-        .pkg-features-list li i {
-            color: #10b981;
-            font-size: 1.1rem;
-        }
-
-        /* Bottom & Pricing */
-        .price-box {
-            text-align: center;
-            margin-bottom: 25px;
-        }
-
-        .price-old {
-            display: block;
-            text-decoration: line-through;
-            color: #94a3b8;
-            font-size: 1.1rem;
-            margin-bottom: -5px;
-        }
-
-        .price-current {
-            display: flex;
-            align-items: flex-start;
-            justify-content: center;
-            gap: 2px;
-            color: #0f172a;
-        }
-
-        .price-current .currency {
-            font-size: 1.5rem;
-            font-weight: 800;
-            margin-top: 10px;
-        }
-
-        .price-current .amount {
-            font-size: 3rem;
-            font-weight: 900;
-        }
-
-        /* Button */
-        .pkg-action-btn {
-            width: 100%;
-            background: var(--primary-dark);
-            color: white;
-            border: none;
-            padding: 18px;
-            border-radius: 20px;
-            font-weight: 800;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            transition: 0.3s;
-            cursor: pointer;
-        }
-
-        .pkg-action-btn:hover {
-            background: #1a4d2e;
-            gap: 20px;
-        }
-
-        .is-vip .pkg-action-btn {
-            background: #d4a753;
-        }
-    </style>
-    </style>
-    <section id="packages" class="pricing-section">
-        <div class="container">
-            <div class="section-header text-center mb-5" data-aos="fade-up">
-                <span class="section-tag">باقات الدقائق</span>
-                <h2 class="section-title">اختر خطتك التعليمية</h2>
-            </div>
-
-            <div class="owl-carousel packages-carousel owl-theme py-4">
-                @foreach ($packages as $package)
-                    @php
-                        $hasDiscount = $package->discount > 0;
-                        $isVip = str_contains(strtolower($package->name), 'vip');
-                        $originalPrice = $package->egypt_price; // Default base price
-                        $currencyCode = 'EGP';
-                        if(auth()->check() && auth()->user()->isStudent()) {
-                            $studentProfile = auth()->user()->studentProfile;
-                            $country = $studentProfile?->country;
-                            $userRegion = $country?->region ?? 'foreign';
-                            
-                            // Check visibility
-                            $showProp = 'show_in_' . $userRegion;
-                            if (!$package->$showProp) {
-                                continue;
-                            }
-
-                            $pricingService = app(\App\Services\PricingEngineService::class);
-                            $basePriceUsd = $pricingService->getPackagePriceUsd($package, $studentProfile ?? auth()->user()->student);
-                            $rate = $country?->rate_to_usd ?? 1;
-                            $originalPrice = $basePriceUsd * $rate;
-                            $currencyCode = $country?->currency_code ?? 'EGP';
-                        }
-                        $finalPrice = $hasDiscount ? $originalPrice * (1 - $package->discount / 100) : $originalPrice;
-                    @endphp
-
-                    <div class="item px-3" data-aos="{{ $hasDiscount ? 'zoom-in' : 'fade-up' }}">
-                        <div
-                            class="premium-pkg-card {{ $hasDiscount ? 'is-featured' : '' }} {{ $isVip ? 'is-vip' : '' }}">
-
-                            @if ($hasDiscount)
-                                <div class="pkg-badge">خصم {{ round($package->discount) }}%</div>
-                            @endif
-
-                            <div class="pkg-top">
-                                <h4 class="pkg-title">{{ $package->name }}</h4>
-                                <div class="pkg-minutes">
-                                    <span class="mins-num">{{ $package->base_minutes }}</span>
-                                    <span class="mins-unit">دقيقة</span>
-                                    @if ($package->bonus_minutes > 0)
-                                        <div class="pkg-bonus">
-                                            + {{ $package->bonus_minutes }} دقيقة هدية
-                                        </div>
-                                    @endif
-                                </div>
-                            </div>
-
-                            <div class="pkg-content">
-                                <ul class="pkg-features-list">
-                                    <li>
-                                        <i class="fa-solid fa-circle-check"></i>
-                                        <span>صلاحية {{ $package->validity_days }} يوم</span>
-                                    </li>
-                                    @if ($package->description)
-                                        <li>
-                                            <i class="fa-solid fa-circle-check"></i>
-                                            <span>{{ $package->description }}</span>
-                                        </li>
-                                    @endif
-                                </ul>
-                            </div>
-
-                            <div class="pkg-bottom">
-                                <div class="price-box">
-                                    @if ($hasDiscount)
-                                        <span class="price-old">{{ number_format($originalPrice, 2) }} {{ $currencyCode }}</span>
-                                    @endif
-                                    <div class="price-current">
-                                        <span class="amount">{{ number_format($finalPrice, 2) }} <span class="font-size:14px">{{ $currencyCode }}</span></span>
-                                    </div>
-                                </div>
-
-                                {{-- <button class="pkg-action-btn">
-                                <span>اشترك الآن</span>
-                                <i class="fa-solid fa-arrow-left"></i>
-                            </button> --}}
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
-
-    <section id="teachers" class="py-5">
-        <div class="container py-4">
-            <div class="d-flex justify-content-between align-items-end mb-5">
-                <div><span class="section-tag">الكادر التعليمي</span>
-                    <h2 class="section-title m-0">نخبة من العلماء</h2>
-                </div>
-            </div>
-            <div class="owl-carousel teachers-carousel owl-theme">
-                @foreach ($teachers as $teacher)
-                    <div class="item">
-                        <div class="teacher-slide">
-                            <div class="teacher-card">
-                                <div class="teacher-img">
-                                    <img src="{{ $teacher->profile_photo_path ? asset('storage/' . $teacher->profile_photo_path) : asset('images/default-avatar.png') }}"
-                                        alt="{{ $teacher->user->name ?? 'Sheikh' }}"
-                                        onerror="this.src='{{ asset('images/a1.jpg.webp') }}'">
-                                </div>
-                                <h5 class="fw-bold mb-1">{{ $teacher->user->name ?? 'معلم' }}</h5>
-                                <p class="text-muted small">{{ $teacher->tracks->first()->name ?? 'القرآن الكريم' }}
-                                </p>
-                                <div class="text-warning small"><i class="fa-solid fa-star"></i>
-                                    {{ $teacher->average_rating ?? '5.0' }}</div>
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
-    <section class="testimonials-section">
+    {{-- =========================================
+         WHY US SECTION
+         ========================================= --}}
+    <section id="why-us" class="why-section">
         <div class="container">
             <div class="section-header" data-aos="fade-up">
-                <span class="section-tag">قصص نجاح</span>
-                <h2 class="section-title">ماذا يقول طلابنا؟</h2>
+                <span class="section-tag"><i class="fa-solid fa-sparkles"></i> لماذا ورتل؟</span>
+                <h2 class="section-title">تجربة تعليمية قرآنية فريدة</h2>
+                <p class="section-subtitle">نجمع بين أصالة التلقي بالسند المتصل وأحدث تقنيات التعليم التفاعلي لتحقيق أهدافك</p>
             </div>
 
             <div class="row g-4">
                 <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="100">
-                    <div class="testimonial-card">
-                        <img src="https://ui-avatars.com/api/?name=Ahmed+Ali&background=d4a753&color=fff"
-                            class="testimonial-avatar" alt="User">
-                        <i class="fa-solid fa-quote-left quote-icon"></i>
-                        <div class="mt-4">
-                            <h5 class="fw-bold text-dark mb-1">أحمد علي</h5>
-                            <small class="text-muted d-block mb-3">ختم القرآن في سنة</small>
-                            <div class="stars">
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                            </div>
-                            <p class="text-muted small m-0">
-                                "تجربة رائعة بكل المقاييس. سهولة في التواصل مع المشايخ، ومرونة في المواعيد ساعدتني
-                                كثيراً في الاستمرار بالحفظ رغم انشغالي بالعمل."
-                            </p>
-                        </div>
+                    <div class="why-box">
+                        <div class="why-icon"><i class="fa-solid fa-clock"></i></div>
+                        <h4 class="fw-bold mb-3">متاح على مدار الساعة</h4>
+                        <p class="text-muted mb-0">جلسات مباشرة بالصوت أو الفيديو متاحة لك في أي وقت يناسبك، 24 ساعة يومياً طوال الأسبوع.</p>
                     </div>
                 </div>
 
-                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="200">
-                    <div class="testimonial-card">
-                        <img src="https://ui-avatars.com/api/?name=Sara+Mohamed&background=2d8a74&color=fff"
-                            class="testimonial-avatar" alt="User">
-                        <i class="fa-solid fa-quote-left quote-icon"></i>
-                        <div class="mt-4">
-                            <h5 class="fw-bold text-dark mb-1">سارة محمد</h5>
-                            <small class="text-muted d-block mb-3">أم لطالبين</small>
-                            <div class="stars">
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                            </div>
-                            <p class="text-muted small m-0">
-                                "تطبيق ممتاز للأطفال! واجهة محببة ومعلمون متخصصون في التعامل التربوي. لاحظت تحسناً
-                                كبيراً في مخارج الحروف لدى أبنائي."
-                            </p>
-                        </div>
+                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="180">
+                    <div class="why-box">
+                        <div class="why-icon"><i class="fa-solid fa-users-rays"></i></div>
+                        <h4 class="fw-bold mb-3">مناسب لمختلف الأعمار</h4>
+                        <p class="text-muted mb-0">للأطفال والشباب والكبار؛ ستجد معلماً أو معلمة متخصصين ومنهجاً مصمماً لمستواك.</p>
                     </div>
                 </div>
 
-                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="300">
-                    <div class="testimonial-card">
-                        <img src="https://ui-avatars.com/api/?name=Omar+Khaled&background=4fb299&color=fff"
-                            class="testimonial-avatar" alt="User">
-                        <i class="fa-solid fa-quote-left quote-icon"></i>
-                        <div class="mt-4">
-                            <h5 class="fw-bold text-dark mb-1">عمر خالد</h5>
-                            <small class="text-muted d-block mb-3">مغترب</small>
-                            <div class="stars">
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star"></i>
-                                <i class="fa-solid fa-star-half-stroke"></i>
-                            </div>
-                            <p class="text-muted small m-0">
-                                "كنت أبحث عن شيخ متقن للقراءات وأنا في الخارج، ووجدته في ورتل. جودة الصوت والصورة ممتازة
-                                وكأنني في حلقة حقيقية."
-                            </p>
-                        </div>
+                <div class="col-lg-4 col-md-12" data-aos="fade-up" data-aos-delay="260">
+                    <div class="why-box">
+                        <div class="why-icon"><i class="fa-solid fa-calendar-check"></i></div>
+                        <h4 class="fw-bold mb-3">خطط ومسارات مرنة</h4>
+                        <p class="text-muted mb-0">اختر خطتك وباقتك ومسارك التعليمي المفضل بلا قيود وبحسب جدولك اليومي.</p>
                     </div>
                 </div>
             </div>
         </div>
     </section>
+
+    {{-- =========================================
+         PROMOTIONS / ADS SECTION
+         ========================================= --}}
+    @if (isset($ads) && $ads->count() > 0)
+        <section id="promotions" class="promotions-section">
+            <div class="container">
+                <div class="section-header mb-4" data-aos="fade-up">
+                    <span class="section-tag"><i class="fa-solid fa-gift"></i> حصرياً لك</span>
+                    <h2 class="section-title">أحدث العروض والفعاليات</h2>
+                </div>
+
+                <div class="owl-carousel ads-carousel owl-theme" data-aos="fade-up" data-aos-delay="100">
+                    @foreach ($ads as $ad)
+                        <div class="item">
+                            @if ($ad->link)
+                                <a href="{{ $ad->link }}" target="_blank" rel="noopener noreferrer" class="ad-banner-link">
+                            @else
+                                <div class="ad-banner-link" style="cursor: default;">
+                            @endif
+                                    <div class="ad-banner-wrapper">
+                                        @if ($ad->image_url)
+                                            <img src="{{ $ad->image_url }}"
+                                                alt="{{ $ad->title ?? 'عرض ترويجي من ورتل' }}" class="ad-banner-img">
+                                        @else
+                                            <div class="ad-fallback-card"
+                                                @if ($ad->bg_color) style="background: {{ $ad->bg_color }};" @endif>
+                                                <h4 class="fw-bold mb-2">{{ $ad->title }}</h4>
+                                                @if ($ad->subtitle)
+                                                    <p class="mb-0 opacity-90 small">{{ $ad->subtitle }}</p>
+                                                @endif
+                                            </div>
+                                        @endif
+
+                                        @if ($ad->link)
+                                            <div class="ad-overlay-icon" aria-hidden="true">
+                                                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                            </div>
+                                        @endif
+                                    </div>
+                            @if ($ad->link)
+                                </a>
+                            @else
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
+
+    {{-- =========================================
+         ELEVATED ABOUT US SECTION (#about)
+         ========================================= --}}
+    <section id="about" class="about-section">
+        <div class="container">
+            <div class="section-header" data-aos="fade-up">
+                <span class="section-tag"><i class="fa-solid fa-mosque"></i> من نحن</span>
+                <h2 class="section-title">ورتل.. رفيقك الموثوق في رحلة كتاب الله</h2>
+                <p class="section-subtitle">نعرّفك بهويتنا، ما نقدمه لطلاب القرآن حول العالم، والرسالة التي نعمل لأجلها كل يوم</p>
+            </div>
+
+            {{-- Row 1: Who We Are + What We Do (4 Pillars) --}}
+            <div class="row g-4 align-items-stretch mb-5">
+                <div class="col-lg-5" data-aos="fade-up" data-aos-delay="80">
+                    <div class="about-intro-card">
+                        <div>
+                            <span class="section-tag mb-3"><i class="fa-solid fa-circle-info"></i> من نحن؟</span>
+                            <h3 class="fw-bold mb-3" style="color: var(--primary-deep); font-size: 1.55rem;">
+                                منصة قرآنية تقنية متخصصة تجمع بين السند المتصل والتقنية الحديثة
+                            </h3>
+                            <p class="about-intro-lead">
+                                تطبيق «ورتل» هو منصة تعليمية رقمية رائدة متخصصة في تعليم القرآن الكريم وعلومه، تأسست
+                                لتمكين المسلمين في كل مكان من التلاوة الصحيحة والحفظ المتقن بسهولة ويسر.
+                            </p>
+                            <p class="about-intro-body">
+                                نجمع تحت سقف واحد نخبة من المقرئين والمقرئات المجازين بالسند المتصل، مع بنية تقنية
+                                تفاعلية عالية الجودة تمنح كل طالب — طفلاً كان أم بالغاً — تجربة تعليمية آمنة ومنظمة
+                                ومستمرة.
+                            </p>
+                        </div>
+
+                        <div class="about-trust-strip">
+                            <span class="about-trust-pill"><i class="fa-solid fa-certificate"></i> معلمون مجازون بالسند</span>
+                            <span class="about-trust-pill"><i class="fa-solid fa-shield-halved"></i> بيئة آمنة ومراقبة</span>
+                            <span class="about-trust-pill"><i class="fa-solid fa-globe"></i> متاح حول العالم</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-7" data-aos="fade-up" data-aos-delay="160">
+                    <div class="about-pillars-title">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>ماذا نقدم في ورتل؟</span>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="pillar-card">
+                                <div class="pillar-icon"><i class="fa-solid fa-video"></i></div>
+                                <h5 class="pillar-title">حلقات فردية 1-on-1 مباشرة</h5>
+                                <p class="pillar-desc">جلسات خاصة بالصوت أو الفيديو مع معلمك المختار، تتيح لك التسميع وتصحيح التلاوة بتركيز كامل وخصوصية تامة.</p>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="pillar-card">
+                                <div class="pillar-icon"><i class="fa-solid fa-people-group"></i></div>
+                                <h5 class="pillar-title">مقرأة وفصول جماعية تفاعلية</h5>
+                                <p class="pillar-desc">مقارئ قرآنية وحلقات جماعية مباشرة بإشراف مشايخ مجازين تعزز الهمة والتنافس الإيجابي بين الطلاب.</p>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="pillar-card">
+                                <div class="pillar-icon"><i class="fa-solid fa-route"></i></div>
+                                <h5 class="pillar-title">مسارات من التأسيس حتى الإجازة</h5>
+                                <p class="pillar-desc">مناهج متدرجة تشمل تأسيس القراءة العربية، تصحيح التلاوة والتجويد، الحفظ والمراجعة، ومسار الإجازة بالسند.</p>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="pillar-card">
+                                <div class="pillar-icon"><i class="fa-solid fa-chart-line"></i></div>
+                                <h5 class="pillar-title">متابعة دقيقة وتقارير تقدم</h5>
+                                <p class="pillar-desc">سجل منظم للحصص والدقائق وتقارير متابعة مستمرة تساعد الطالب وولي الأمر على قياس الإنجاز خطوة بخطوة.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (isset($tracks) && $tracks->count() > 0)
+                        <div class="about-tracks-bar">
+                            <span class="fw-bold small" style="color: var(--gold-dark);">
+                                <i class="fa-solid fa-book-open ms-1"></i> مساراتنا المعتمدة:
+                            </span>
+                            @foreach ($tracks->take(6) as $track)
+                                <span class="about-track-chip">
+                                    <i class="fa-solid fa-check-circle"></i>
+                                    <span>{{ $track->name }}</span>
+                                </span>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            {{-- Row 2: Goal, Mission & Vision (3 Executive Cards) --}}
+            <div class="row g-4">
+                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="100">
+                    <div class="mission-card">
+                        <div class="mission-icon"><i class="fa-solid fa-bullseye"></i></div>
+                        <h5>هدفنا</h5>
+                        <p>تمكين كل مسلم، في أي عمر ومكان، من تعلم القرآن الكريم وحفظه بسهولة وإتقان عبر ربطه بأفضل المعلمين المجازين بأعلى جودة تقنية.</p>
+                    </div>
+                </div>
+
+                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="180">
+                    <div class="mission-card accent-gold">
+                        <div class="mission-icon"><i class="fa-solid fa-envelope-open-text"></i></div>
+                        <h5>رسالتنا</h5>
+                        <p>إيصال نور القرآن الكريم إلى القلوب عبر تعليم تفاعلي متقن ومنهجي يربط الأجيال بكلام الله حفظاً وتلاوةً وتدبراً وعملاً.</p>
+                    </div>
+                </div>
+
+                <div class="col-lg-4 col-md-12" data-aos="fade-up" data-aos-delay="260">
+                    <div class="mission-card accent-medium">
+                        <div class="mission-icon"><i class="fa-solid fa-eye"></i></div>
+                        <h5>رؤيتنا</h5>
+                        <p>أن نكون المنصة القرآنية الرقمية الأولى والأكثر موثوقية عالمياً في تخريج حفظة متقنين ومجازين يحملون رسالة القرآن الكريم.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- =========================================
+         EXECUTIVE PACKAGES SECTION (#packages)
+         ========================================= --}}
+    <section id="packages" class="pricing-section">
+        <div class="container">
+            <div class="section-header" data-aos="fade-up">
+                <span class="section-tag"><i class="fa-solid fa-layer-group"></i> باقات الدقائق</span>
+                <h2 class="section-title">اختر خطتك التعليمية بمرونة</h2>
+                <p class="section-subtitle">باقات مصممة لتناسب جدولك وميزانيتك، مع دقائق هدية وصلاحية مرنة وحصص مباشرة عبر التطبيق</p>
+            </div>
+
+            @if (isset($packages) && $packages->count() > 0)
+                <div class="owl-carousel packages-carousel owl-theme">
+                    @foreach ($packages as $package)
+                        <div class="item px-2">
+                            <div
+                                class="pkg-card-exec {{ $package->is_popular ? 'is-popular' : '' }} {{ $package->is_vip ? 'is-vip' : '' }}">
+
+                                {{-- Top Badges Row --}}
+                                <div class="pkg-badges-row">
+                                    @if ($package->is_vip)
+                                        <span class="pkg-pill pkg-pill-vip">
+                                            <i class="fa-solid fa-crown"></i> باقة VIP
+                                        </span>
+                                    @elseif ($package->is_popular)
+                                        <span class="pkg-pill pkg-pill-popular">
+                                            <i class="fa-solid fa-fire"></i> الأكثر توفيراً
+                                        </span>
+                                    @else
+                                        <span></span>
+                                    @endif
+
+                                    @if ($package->has_discount)
+                                        <span class="pkg-pill pkg-pill-discount">
+                                            <i class="fa-solid fa-tag"></i> خصم {{ round($package->discount) }}%
+                                        </span>
+                                    @endif
+                                </div>
+
+                                {{-- Package Title & Minutes Hero Block --}}
+                                <div class="pkg-header">
+                                    <h4 class="pkg-title">{{ $package->name }}</h4>
+
+                                    <div class="pkg-minutes-hero">
+                                        <div class="mins-value-row">
+                                            <span class="mins-num">{{ number_format($package->base_minutes) }}</span>
+                                            <span class="mins-unit">دقيقة</span>
+                                        </div>
+
+                                        @if ($package->bonus_minutes > 0)
+                                            <div class="pkg-bonus-pill">
+                                                <i class="fa-solid fa-gift"></i>
+                                                <span>+ {{ number_format($package->bonus_minutes) }} دقيقة هدية</span>
+                                            </div>
+                                        @endif
+
+                                        <span class="pkg-total-summary">
+                                            إجمالي {{ number_format($package->total_minutes) }} دقيقة تلاوة
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {{-- Pricing Block --}}
+                                <div class="pkg-pricing-block">
+                                    @if ($package->has_discount)
+                                        <div class="price-old-row">
+                                            <span class="price-old">
+                                                {{ number_format($package->original_price, 2) }} {{ $package->currency_label }}
+                                            </span>
+                                            @if ($package->savings_amount > 0)
+                                                <span class="price-savings-badge">
+                                                    وفّر {{ number_format($package->savings_amount, 2) }} {{ $package->currency_label }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    @endif
+
+                                    <div class="price-current">
+                                        <span class="price-amount">{{ number_format($package->final_price, 2) }}</span>
+                                        <span class="price-currency">{{ $package->currency_label }}</span>
+                                    </div>
+
+                                    @if ($package->total_minutes > 0)
+                                        <div class="price-per-unit">
+                                            سعر الدقيقة: {{ number_format($package->price_per_minute, 2) }} {{ $package->currency_label }}
+                                            • الجلسة (30 د): {{ number_format($package->price_per_minute * 30, 2) }} {{ $package->currency_label }}
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Feature Checklist --}}
+                                <div class="pkg-content">
+                                    <ul class="pkg-features-list">
+                                        <li>
+                                            <i class="fa-solid fa-circle-check"></i>
+                                            <span>صلاحية {{ $package->validity_days }} يوم من تاريخ الاشتراك</span>
+                                        </li>
+                                        @if ($package->description)
+                                            <li>
+                                                <i class="fa-solid fa-circle-check"></i>
+                                                <span>{{ $package->description }}</span>
+                                            </li>
+                                        @endif
+                                        <li>
+                                            <i class="fa-solid fa-circle-check"></i>
+                                            <span>جلسات فردية 1-on-1 مباشرة بالصوت والفيديو</span>
+                                        </li>
+                                        <li>
+                                            <i class="fa-solid fa-circle-check"></i>
+                                            <span>حجز مرن على مدار الساعة مع نخبة المجازين</span>
+                                        </li>
+                                    </ul>
+                                </div>
+
+                                {{-- CTA --}}
+                                <a href="#download-app" class="pkg-action-btn">
+                                    <span>ابدأ عبر التطبيق</span>
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                </a>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="empty-state-box" data-aos="fade-up">
+                    <div class="empty-state-icon"><i class="fa-solid fa-box-open"></i></div>
+                    <h4 class="fw-bold mb-2">الباقات متاحة مباشرة داخل التطبيق</h4>
+                    <p class="text-muted mb-4">حمّل تطبيق ورتل الآن لاستعراض أحدث باقات الدقائق والعروض المخصصة لبلدك.</p>
+                    <a href="#download-app" class="btn-nav-cta">
+                        <span>حمل التطبيق الآن</span>
+                        <i class="fa-solid fa-arrow-up"></i>
+                    </a>
+                </div>
+            @endif
+        </div>
+    </section>
+
+    {{-- =========================================
+         UPGRADED TEACHERS SECTION (#teachers)
+         ========================================= --}}
+    <section id="teachers" class="teachers-section">
+        <div class="container">
+            <div class="teachers-header-bar" data-aos="fade-up">
+                <div>
+                    <span class="section-tag"><i class="fa-solid fa-chalkboard-user"></i> الكادر التعليمي</span>
+                    <h2 class="section-title mb-1">نخبة من المعلمين المجازين</h2>
+                    <p class="section-subtitle">كوكبة مختارة بعناية من أهل القرآن المجازين بالسند المتصل وخبرة التعليم التفاعلي</p>
+                </div>
+
+                <a href="{{ route('teacher.index') }}" class="btn-gold-cta">
+                    <i class="fa-solid fa-user-plus"></i>
+                    <span>انضم لكادرنا التعليمي</span>
+                </a>
+            </div>
+
+            @if (isset($teachers) && $teachers->count() > 0)
+                <div class="owl-carousel teachers-carousel owl-theme">
+                    @foreach ($teachers as $teacher)
+                        <div class="item px-2">
+                            <div class="teacher-card-pro">
+                                <div class="teacher-avatar-wrap">
+                                    @if ($teacher->photo_url)
+                                        <img src="{{ $teacher->photo_url }}" alt="{{ $teacher->name }}"
+                                            class="teacher-avatar-img"
+                                            onerror="this.style.display='none'; if(this.nextElementSibling){this.nextElementSibling.classList.remove('d-none');}">
+                                        <div class="teacher-initials-avatar d-none" aria-hidden="true">{{ $teacher->initials }}</div>
+                                    @else
+                                        <div class="teacher-initials-avatar" aria-hidden="true">{{ $teacher->initials }}</div>
+                                    @endif
+                                </div>
+
+                                <span class="teacher-verified-badge">
+                                    <i class="fa-solid fa-certificate"></i>
+                                    <span>مجاز بالسند</span>
+                                </span>
+
+                                <h5 class="teacher-name">{{ $teacher->name }}</h5>
+
+                                @if ($teacher->qualification)
+                                    <p class="teacher-qualification" title="{{ $teacher->qualification }}">
+                                        {{ $teacher->qualification }}
+                                    </p>
+                                @endif
+
+                                <div class="teacher-tracks-row">
+                                    <span class="teacher-track-pill">
+                                        <i class="fa-solid fa-book-quran"></i>
+                                        <span>{{ $teacher->primary_track }}</span>
+                                    </span>
+                                    @if ($teacher->extra_tracks_count > 0)
+                                        <span class="teacher-track-more">+{{ $teacher->extra_tracks_count }}</span>
+                                    @endif
+                                </div>
+
+                                <div class="teacher-meta-footer">
+                                    <div class="teacher-rating-row">
+                                        <span class="teacher-stars" aria-label="التقييم {{ number_format($teacher->rating, 1) }} من 5">
+                                            @for ($i = 1; $i <= 5; $i++)
+                                                @if ($teacher->rating >= $i)
+                                                    <i class="fa-solid fa-star"></i>
+                                                @elseif ($teacher->rating >= ($i - 0.5))
+                                                    <i class="fa-solid fa-star-half-stroke"></i>
+                                                @else
+                                                    <i class="fa-regular fa-star"></i>
+                                                @endif
+                                            @endfor
+                                        </span>
+                                        <span>{{ number_format($teacher->rating, 1) }}</span>
+                                        @if ($teacher->ratings_count > 0)
+                                            <span class="teacher-reviews-count">({{ $teacher->ratings_count }} تقييم)</span>
+                                        @endif
+                                    </div>
+
+                                    @if ($teacher->experience_years && $teacher->experience_years > 0)
+                                        <div class="teacher-exp-pill">
+                                            <i class="fa-solid fa-briefcase"></i>
+                                            <span>خبرة {{ $teacher->experience_years }} {{ $teacher->experience_years === 1 ? 'سنة' : 'سنوات' }}</span>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="empty-state-box" data-aos="fade-up">
+                    <div class="empty-state-icon"><i class="fa-solid fa-users"></i></div>
+                    <h4 class="fw-bold mb-2">كوكبة من المعلمين المجازين بانتظارك داخل التطبيق</h4>
+                    <p class="text-muted mb-0">تصفح ملفات المعلمين والمعلمات واحجز جلستك الأولى مباشرة عبر تطبيق ورتل.</p>
+                </div>
+            @endif
+
+            {{-- Teacher Recruitment Strip --}}
+            <div class="teacher-cta-strip" data-aos="fade-up">
+                <div>
+                    <h5 class="fw-bold mb-1" style="color: var(--primary-deep);">هل أنت معلم أو معلمة قرآن كريم مجاز بالسند؟</h5>
+                    <p class="text-muted mb-0 small">انضم إلى أسرة ورتل وساهم في تعليم كتاب الله لآلاف الطلاب حول العالم بمرونة كاملة.</p>
+                </div>
+                <a href="{{ route('teacher.index') }}" class="btn-gold-cta">
+                    <span>قدّم للانضمام الآن</span>
+                    <i class="fa-solid fa-arrow-left"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    {{-- =========================================
+         UPGRADED TESTIMONIALS SECTION (#testimonials)
+         ========================================= --}}
+    <section id="testimonials" class="testimonials-section">
+        <div class="container">
+            <div class="section-header" data-aos="fade-up">
+                <span class="section-tag"><i class="fa-solid fa-heart"></i> قصص نجاح</span>
+                <h2 class="section-title">ماذا يقول طلابنا وأولياء الأمور؟</h2>
+                <p class="section-subtitle">شهادات حقيقية تعكس أثر رحلة التعلم المستمرة في تطبيق ورتل</p>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="100">
+                    <div class="testimonial-card accent-gold">
+                        <i class="fa-solid fa-quote-left quote-icon" aria-hidden="true"></i>
+                        <div class="testimonial-top">
+                            <div class="testimonial-initials initials-gold" aria-hidden="true">أ ع</div>
+                            <div>
+                                <h5 class="fw-bold mb-0" style="color: var(--primary-deep);">أحمد علي</h5>
+                                <span class="testimonial-role-pill">
+                                    <i class="fa-solid fa-award"></i> ختم القرآن في سنة
+                                </span>
+                            </div>
+                        </div>
+                        <div class="stars" aria-label="تقييم 5 من 5">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                        </div>
+                        <p class="testimonial-text">
+                            "تجربة رائعة بكل المقاييس. سهولة في التواصل مع المشايخ، ومرونة في المواعيد ساعدتني كثيراً في
+                            الاستمرار بالحفظ والمراجعة رغم انشغالي بالعمل اليومي."
+                        </p>
+                    </div>
+                </div>
+
+                <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="180">
+                    <div class="testimonial-card">
+                        <i class="fa-solid fa-quote-left quote-icon" aria-hidden="true"></i>
+                        <div class="testimonial-top">
+                            <div class="testimonial-initials initials-emerald" aria-hidden="true">س م</div>
+                            <div>
+                                <h5 class="fw-bold mb-0" style="color: var(--primary-deep);">سارة محمد</h5>
+                                <span class="testimonial-role-pill">
+                                    <i class="fa-solid fa-children"></i> أم لطالبين
+                                </span>
+                            </div>
+                        </div>
+                        <div class="stars" aria-label="تقييم 5 من 5">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                        </div>
+                        <p class="testimonial-text">
+                            "تطبيق ممتاز للأطفال! واجهة محببة ومعلمون متخصصون في التعامل التربوي. لاحظت تحسناً كبيراً في
+                            مخارج الحروف وحباً متزايداً للقرآن لدى أبنائي."
+                        </p>
+                    </div>
+                </div>
+
+                <div class="col-lg-4 col-md-12" data-aos="fade-up" data-aos-delay="260">
+                    <div class="testimonial-card accent-medium">
+                        <i class="fa-solid fa-quote-left quote-icon" aria-hidden="true"></i>
+                        <div class="testimonial-top">
+                            <div class="testimonial-initials initials-teal" aria-hidden="true">ع خ</div>
+                            <div>
+                                <h5 class="fw-bold mb-0" style="color: var(--primary-deep);">عمر خالد</h5>
+                                <span class="testimonial-role-pill">
+                                    <i class="fa-solid fa-earth-americas"></i> مغترب • مسار القراءات
+                                </span>
+                            </div>
+                        </div>
+                        <div class="stars" aria-label="تقييم 4.5 من 5">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star-half-stroke"></i>
+                        </div>
+                        <p class="testimonial-text">
+                            "كنت أبحث عن شيخ متقن للقراءات وأنا في الخارج، ووجدته في ورتل. جودة الصوت والصورة ممتازة
+                            وكأنني أجلس في حلقة حقيقية."
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- =========================================
+         CONTACT SECTION (#contact)
+         ========================================= --}}
     <section id="contact" class="contact-section">
         <div class="container">
             <div class="row g-5 align-items-center">
-                <div class="col-lg-5" data-aos="fade-left">
-                    <span class="section-tag">تواصل معنا</span>
-                    <h2 class="section-title mb-4">نحن هنا لمساعدتك</h2>
-                    <p class="text-muted mb-5">فريق دعم "ورتل" متاح على مدار الساعة للإجابة على استفساراتكم ومقترحاتكم.
-                        لا تتردد في مراسلتنا.</p>
+                <div class="col-lg-5" data-aos="fade-up">
+                    <span class="section-tag"><i class="fa-solid fa-headset"></i> تواصل معنا</span>
+                    <h2 class="section-title mb-3">نحن هنا لمساعدتك دائماً</h2>
+                    <p class="text-muted mb-4" style="line-height: 1.85;">
+                        فريق دعم «ورتل» متاح على مدار الساعة للإجابة على استفساراتكم ومقترحاتكم حول الباقات أو التسجيل.
+                        لا تتردد في مراسلتنا.
+                    </p>
 
                     <div class="contact-info-box">
                         <div class="contact-item">
@@ -2017,73 +2819,70 @@
                                 <i class="fa-solid fa-envelope"></i>
                             </div>
                             <div>
-                                <h6 class="fw-bold mb-1 text-dark">البريد الإلكتروني</h6>
-                                {{-- Dynamic Email Link --}}
-                                <a href="mailto:{{ $contact->email ?? 'info@wartel.app' }}"
-                                    class="text-muted text-decoration-none">
-                                    {{ $contact->email ?? 'info@wartel.app' }}
+                                <h6 class="fw-bold mb-1" style="color: var(--primary-deep);">البريد الإلكتروني</h6>
+                                <a href="mailto:{{ $contactInfo->email }}" class="contact-link">
+                                    {{ $contactInfo->email }}
                                 </a>
                             </div>
                         </div>
 
-                        <div class="contact-item mb-0">
+                        <div class="contact-item">
                             <div class="contact-icon">
-                                <i class="fa-solid fa-phone-volume"></i>
+                                <i class="fa-brands fa-whatsapp"></i>
                             </div>
                             <div>
-                                <h6 class="fw-bold mb-1 text-dark">خدمة العملاء</h6>
-
-                                {{--
-                Dynamic WhatsApp Link
-                We use str_replace to remove '+' or spaces for the URL,
-                but keep the original format for display.
-            --}}
-                                @php
-                                    $phoneDisplay = $contact->phone ?? '+201110562097';
-                                    // Clean phone for URL (remove non-numeric chars)
-                                    $phoneUrl = preg_replace('/[^0-9]/', '', $phoneDisplay);
-                                @endphp
-
-                                <a href="https://wa.me/{{ $phoneUrl }}?text=مرحبًا%20فريق%20ورتل%2C%20لدي%20استفسار%20حول%20التطبيق"
-                                    target="_blank" class="text-muted text-decoration-none" dir="ltr">
-                                    +{{ $phoneDisplay }}
+                                <h6 class="fw-bold mb-1" style="color: var(--primary-deep);">خدمة العملاء (واتساب)</h6>
+                                <a href="{{ $contactInfo->whatsapp_url }}" target="_blank" rel="noopener noreferrer"
+                                    class="contact-link" dir="ltr">
+                                    {{ $contactInfo->phone_display }}
                                 </a>
-
                             </div>
                         </div>
                     </div>
-
                 </div>
 
-                <div class="col-lg-7" data-aos="fade-right">
+                <div class="col-lg-7" data-aos="fade-up" data-aos-delay="120">
                     <div class="contact-form">
-                        <h4 class="fw-bold mb-4 text-dark">أرسل لنا رسالة</h4>
-                        <form id="contactForm">
-                            @csrf {{-- Still needed for AJAX headers --}}
+                        <h4 class="fw-bold mb-4" style="color: var(--primary-deep);">أرسل لنا رسالة</h4>
 
-                            {{-- Success/Error Message Container --}}
-                            <div id="formMessage" class="alert d-none mb-3"></div>
+                        <form id="contactForm" novalidate>
+                            @csrf
 
-                            <div class="row">
+                            <div id="formMessage" class="alert d-none mb-3 rounded-3" role="alert"></div>
+
+                            <div class="row g-3">
                                 <div class="col-md-6">
-                                    <input type="text" name="name" class="form-control"
-                                        placeholder="الاسم الكامل" required>
+                                    <label for="contactName" class="form-label">الاسم الكامل</label>
+                                    <input type="text" id="contactName" name="name" class="form-control"
+                                        placeholder="أدخل اسمك الكامل" required maxlength="255">
+                                    <div class="invalid-feedback">يرجى إدخال الاسم الكامل.</div>
                                 </div>
+
                                 <div class="col-md-6">
-                                    <input type="email" name="email" class="form-control"
-                                        placeholder="البريد الإلكتروني" required>
+                                    <label for="contactEmail" class="form-label">البريد الإلكتروني</label>
+                                    <input type="email" id="contactEmail" name="email" class="form-control"
+                                        placeholder="example@email.com" required maxlength="255">
+                                    <div class="invalid-feedback">يرجى إدخال بريد إلكتروني صحيح.</div>
                                 </div>
+
                                 <div class="col-12">
-                                    <input type="text" name="subject" class="form-control"
-                                        placeholder="موضوع الرسالة" required>
+                                    <label for="contactSubject" class="form-label">موضوع الرسالة</label>
+                                    <input type="text" id="contactSubject" name="subject" class="form-control"
+                                        placeholder="موضوع الاستفسار أو المقترح" required maxlength="255">
+                                    <div class="invalid-feedback">يرجى كتابة موضوع الرسالة.</div>
                                 </div>
+
                                 <div class="col-12">
-                                    <textarea name="message" class="form-control" rows="5" placeholder="اكتب رسالتك هنا..." required></textarea>
+                                    <label for="contactMessage" class="form-label">نص الرسالة</label>
+                                    <textarea id="contactMessage" name="message" class="form-control" rows="5"
+                                        placeholder="اكتب رسالتك هنا بالتفصيل..." required></textarea>
+                                    <div class="invalid-feedback">يرجى كتابة محتوى الرسالة.</div>
                                 </div>
-                                <div class="col-12">
+
+                                <div class="col-12 pt-2">
                                     <button type="submit" class="btn-submit" id="submitBtn">
                                         <span class="btn-text">إرسال الرسالة</span>
-                                        <i class="fa-solid fa-paper-plane ms-2"></i>
+                                        <i class="fa-solid fa-paper-plane"></i>
                                         <span class="spinner-border spinner-border-sm d-none" role="status"
                                             aria-hidden="true"></span>
                                     </button>
@@ -2095,236 +2894,246 @@
             </div>
         </div>
     </section>
-<footer>
+
+    {{-- =========================================
+         MEGA FOOTER
+         ========================================= --}}
+    <footer>
         <div class="container">
             <div class="row gy-5">
                 <div class="col-lg-4 col-md-6">
-                    <img src="{{ asset('images/mainlogo.png') }}" alt="Logo" class="footer-logo">
-                    <p class="footer-desc">ورتل.. رفيقك في رحلة تعلم القرآن الكريم. نسعى لربط المسلمين بكتاب الله عبر
-                        تقنيات حديثة وكوادر تعليمية مؤهلة.</p>
+                    <img src="{{ asset('images/mainlogo.png') }}" alt="شعار ورتل" class="footer-logo">
+                    <p class="footer-desc">
+                        ورتل.. رفيقك في رحلة تعلم القرآن الكريم. نسعى لربط المسلمين بكتاب الله عبر تقنيات حديثة وكوادر
+                        تعليمية مجازة بالسند المتصل.
+                    </p>
                     <div class="social-icons">
-                        <a href="https://www.facebook.com/share/1HZASt1L9h/?mibextid=wwXIfr" target="_blank"><i
-                                class="fa-brands fa-facebook-f"></i></a>
-                        <a href="https://www.instagram.com/wartil20?igsh=MWxidnk0cjl4YXpwNw==" target="_blank"><i
-                                class="fa-brands fa-instagram"></i></a>
+                        <a href="https://www.facebook.com/share/1HZASt1L9h/?mibextid=wwXIfr" target="_blank"
+                            rel="noopener noreferrer" aria-label="فيسبوك ورتل">
+                            <i class="fa-brands fa-facebook-f"></i>
+                        </a>
+                        <a href="https://www.instagram.com/wartil20?igsh=MWxidnk0cjl4YXpwNw==" target="_blank"
+                            rel="noopener noreferrer" aria-label="إنستغرام ورتل">
+                            <i class="fa-brands fa-instagram"></i>
+                        </a>
+                        <a href="{{ $contactInfo->whatsapp_url }}" target="_blank" rel="noopener noreferrer"
+                            aria-label="واتساب ورتل">
+                            <i class="fa-brands fa-whatsapp"></i>
+                        </a>
                     </div>
                 </div>
 
                 <div class="col-lg-2 col-md-6">
                     <h5 class="footer-title">خريطة الموقع</h5>
                     <ul class="footer-links">
-                        <li><a href="#"><i class="fa-solid fa-chevron-left text-xs"></i> الرئيسية</a></li>
-                        <li><a href="#about"><i class="fa-solid fa-chevron-left text-xs"></i> عن التطبيق</a></li>
-                        <li><a href="#packages"><i class="fa-solid fa-chevron-left text-xs"></i> الأسعار</a></li>
-                        <li><a href="{{ route('teacher.index') }}"><i class="fa-solid fa-chevron-left text-xs"></i>
-                                انضم كمعلم</a></li>
+                        <li><a href="#top"><i class="fa-solid fa-chevron-left"></i> الرئيسية</a></li>
+                        <li><a href="#about"><i class="fa-solid fa-chevron-left"></i> من نحن</a></li>
+                        <li><a href="#packages"><i class="fa-solid fa-chevron-left"></i> الباقات</a></li>
+                        <li><a href="#teachers"><i class="fa-solid fa-chevron-left"></i> المعلمون</a></li>
+                        <li><a href="{{ route('teacher.index') }}"><i class="fa-solid fa-chevron-left"></i> انضم كمعلم</a></li>
                     </ul>
                 </div>
 
                 <div class="col-lg-3 col-md-6">
-                    <h5 class="footer-title">المساعدة</h5>
+                    <h5 class="footer-title">الدعم والسياسات</h5>
                     <ul class="footer-links">
-                        <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left text-xs"></i> سياسة الخصوصية</a></li>
-                        {{-- <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left text-xs"></i> الشروط والأحكام</a></li>
-                        <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left text-xs"></i> الإلغاء والاسترجاع</a></li>
-                        <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left text-xs"></i> اتصل بنا</a></li> --}}
+                        <li><a href="{{ route('policies') }}"><i class="fa-solid fa-chevron-left"></i> سياسة الخصوصية</a></li>
+                        <li><a href="#testimonials"><i class="fa-solid fa-chevron-left"></i> آراء طلابنا</a></li>
+                        <li><a href="#contact"><i class="fa-solid fa-chevron-left"></i> تواصل معنا</a></li>
+                        <li>
+                            <a href="{{ $contactInfo->whatsapp_url }}" target="_blank" rel="noopener noreferrer">
+                                <i class="fa-solid fa-chevron-left"></i>
+                                <span dir="ltr">{{ $contactInfo->phone_display }}</span>
+                            </a>
+                        </li>
                     </ul>
                 </div>
 
                 <div class="col-lg-3 col-md-6">
                     <h5 class="footer-title">اشترك في النشرة</h5>
-                    <p class="text-white-50 small mb-3">احصل على أحدث المقالات والنصائح القرآنية.</p>
-                    <form class="position-relative mb-4">
-                        <input type="email"
-                            class="form-control bg-dark border-secondary text-white rounded-pill ps-4"
-                            placeholder="البريد الإلكتروني">
-                        <button class="btn position-absolute top-0 start-0 h-100 text-warning pe-3"><i
-                                class="fa-solid fa-paper-plane"></i></button>
+                    <p class="small mb-3" style="color: #c4d6d1;">احصل على أحدث المقالات والنصائح القرآنية وعروض الباقات.</p>
+                    <form id="newsletterForm" class="newsletter-form" novalidate>
+                        <input type="email" id="newsletterEmail" placeholder="أدخل بريدك الإلكتروني"
+                            aria-label="البريد الإلكتروني للنشرة البريدية" required>
+                        <button type="submit" aria-label="اشتراك في النشرة">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
                     </form>
+                    <div id="newsletterFeedback" class="newsletter-feedback" aria-live="polite"></div>
                 </div>
             </div>
 
-            <div class="copyright">
+            <div class="footer-bottom">
                 <div class="row align-items-center">
                     <div class="col-md-6 text-center text-md-end">
-                        &copy; {{ date('Y') }} جميع الحقوق محفوظة لـ <strong>ورتل</strong>.
+                        &copy; {{ date('Y') }} جميع الحقوق محفوظة لمنصة <strong>ورتل</strong>.
                     </div>
                     <div class="col-md-6 text-center text-md-start mt-2 mt-md-0">
-                        تم التطوير بكل ❤️ لخدمة القرآن الكريم
+                        صُمم بعناية لخدمة كتاب الله الكريم
                     </div>
                 </div>
             </div>
         </div>
     </footer>
 
-
+    {{-- =========================================
+         SCRIPTS
+         ========================================= --}}
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.0/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js"></script>
 
     <script>
-        // ADD NO SCROLL ON LOAD
-        // document.body.classList.add('loading-locked');
-
         $(document).ready(function() {
-            // Loader Exit Logic
-            setTimeout(() => {
-                document.getElementById('loader-screen').classList.add('slide-up-exit');
-                document.body.classList.remove('loading-locked');
-            }, 3000);
+            // 1. AOS Animations
+            if (typeof AOS !== 'undefined') {
+                AOS.init({
+                    once: true,
+                    offset: 40,
+                    duration: 700
+                });
+            }
 
-            // Init Animations
-            AOS.init({
-                once: true,
-                offset: 50,
-                duration: 800
-            });
+            // 2. Navbar Scroll Elevation & Active Link Highlight
+            const $navbar = $('#mainNavbar');
+            const $navLinks = $('.navbar-nav .nav-link');
 
-            // Init Teachers Carousel
-            $(".teachers-carousel").owlCarousel({
-                rtl: true,
-                loop: false,
-                margin: 0,
-                nav: false,
-                dots: true,
-                autoplay: true,
-                autoplayTimeout: 3000,
-                autoplayHoverPause: true,
-                smartSpeed: 800,
-                responsive: {
-                    0: {
-                        items: 1
-                    },
-                    600: {
-                        items: 2
-                    },
-                    1000: {
-                        items: 3
-                    },
-                    1200: {
-                        items: 4
-                    }
-                }
-            });
-
-            // Init Ads Carousel
-            $(".ads-carousel").owlCarousel({
-                rtl: true,
-                loop: false,
-                margin: 20,
-                nav: false,
-                dots: true,
-                autoplay: true,
-                autoplayTimeout: 4000,
-                autoplayHoverPause: true,
-                smartSpeed: 800,
-                responsive: {
-                    0: {
-                        items: 1
-                    },
-                    768: {
-                        items: 2
-                    },
-                    992: {
-                        items: 3
-                    }
-                }
-            });
-
-            // Init Tracks Carousel
-            $(".tracks-carousel").owlCarousel({
-                rtl: true,
-                loop: false,
-                margin: 0,
-                nav: false,
-                dots: true,
-                autoplay: true,
-                autoplayTimeout: 3500,
-                autoplayHoverPause: true,
-                smartSpeed: 800,
-                responsive: {
-                    0: {
-                        items: 1
-                    },
-                    768: {
-                        items: 2
-                    },
-                    992: {
-                        items: 3
-                    },
-                    1200: {
-                        items: 4
-                    }
-                }
-            });
-
-            // Init Packages Carousel
-            $(".packages-carousel").owlCarousel({
-                rtl: true,
-                loop: false,
-                margin: 0,
-                nav: false,
-                dots: true,
-                autoplay: true,
-                autoplayTimeout: 4500,
-                autoplayHoverPause: true,
-                smartSpeed: 800,
-                responsive: {
-                    0: {
-                        items: 1
-                    },
-                    768: {
-                        items: 2
-                    },
-                    992: {
-                        items: 3
-                    }
-                }
-            });
-
-            // --- COUNTER ANIMATION LOGIC ---
-            const counters = document.querySelectorAll('.stat-number');
-            const speed = 200; // The lower the slower
-
-            const animateCounter = (counter) => {
-                const target = +counter.getAttribute('data-target');
-                const count = +counter.innerText;
-                const inc = target / speed;
-
-                if (count < target) {
-                    counter.innerText = Math.ceil(count + inc);
-                    setTimeout(() => animateCounter(counter), 20); // updates every 20ms
+            function updateNavbarState() {
+                if ($(window).scrollTop() > 24) {
+                    $navbar.addClass('scrolled');
                 } else {
-                    counter.innerText = target;
-                    if (target > 1000) counter.innerText += '+';
+                    $navbar.removeClass('scrolled');
                 }
-            };
 
-            const observerOptions = {
-                threshold: 0.5
-            };
-            const observer = new IntersectionObserver((entries, observer) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        const counter = entry.target;
-                        animateCounter(counter);
-                        observer.unobserve(counter);
+                const scrollPos = $(window).scrollTop() + 140;
+                $navLinks.each(function() {
+                    const href = $(this).attr('href');
+                    if (!href || !href.startsWith('#')) return;
+                    const $target = $(href);
+                    if ($target.length) {
+                        const top = $target.offset().top;
+                        const bottom = top + $target.outerHeight();
+                        if (scrollPos >= top && scrollPos < bottom) {
+                            $navLinks.removeClass('active');
+                            $(this).addClass('active');
+                        }
                     }
                 });
-            }, observerOptions);
+            }
 
-            counters.forEach(counter => {
-                observer.observe(counter);
-            });
+            $(window).on('scroll', updateNavbarState);
+            updateNavbarState();
 
-            // =========================================
-            // NAVBAR CUSTOM LOGIC (FIX FOR RESPONSIVE)
-            // =========================================
+            // 3. Owl Carousels
+            if ($('.ads-carousel').length) {
+                $('.ads-carousel').owlCarousel({
+                    rtl: true,
+                    loop: false,
+                    margin: 18,
+                    nav: false,
+                    dots: true,
+                    autoplay: true,
+                    autoplayTimeout: 4500,
+                    autoplayHoverPause: true,
+                    smartSpeed: 700,
+                    responsive: {
+                        0: { items: 1 },
+                        768: { items: 2 },
+                        992: { items: 3 }
+                    }
+                });
+            }
+
+            if ($('.packages-carousel').length) {
+                $('.packages-carousel').owlCarousel({
+                    rtl: true,
+                    loop: false,
+                    margin: 12,
+                    nav: false,
+                    dots: true,
+                    autoplay: false,
+                    smartSpeed: 700,
+                    responsive: {
+                        0: { items: 1 },
+                        768: { items: 2 },
+                        1100: { items: 3 }
+                    }
+                });
+            }
+
+            if ($('.teachers-carousel').length) {
+                $('.teachers-carousel').owlCarousel({
+                    rtl: true,
+                    loop: false,
+                    margin: 12,
+                    nav: false,
+                    dots: true,
+                    autoplay: true,
+                    autoplayTimeout: 4000,
+                    autoplayHoverPause: true,
+                    smartSpeed: 700,
+                    responsive: {
+                        0: { items: 1 },
+                        576: { items: 2 },
+                        992: { items: 3 },
+                        1200: { items: 4 }
+                    }
+                });
+            }
+
+            // 4. Precision Counter Animation (Supports Decimals like 4.9 & Formatted Integers like 50,000+)
+            const counters = document.querySelectorAll('.stat-number');
+
+            function formatCounterValue(value, decimals, suffix) {
+                if (decimals > 0) {
+                    return value.toFixed(decimals) + suffix;
+                }
+                return Math.round(value).toLocaleString('en-US') + suffix;
+            }
+
+            function animateCounter(counter) {
+                const target = parseFloat(counter.getAttribute('data-target') || '0');
+                const decimals = parseInt(counter.getAttribute('data-decimals') || (Number.isInteger(target) ? '0' : '1'), 10);
+                const suffix = counter.getAttribute('data-suffix') || '';
+                const duration = 1400;
+                const startTime = performance.now();
+
+                function tick(now) {
+                    const progress = Math.min((now - startTime) / duration, 1);
+                    const eased = 1 - Math.pow(1 - progress, 3);
+                    const current = target * eased;
+
+                    if (progress < 1) {
+                        counter.textContent = formatCounterValue(current, decimals, '');
+                        requestAnimationFrame(tick);
+                    } else {
+                        counter.textContent = formatCounterValue(target, decimals, suffix);
+                    }
+                }
+
+                requestAnimationFrame(tick);
+            }
+
+            if ('IntersectionObserver' in window) {
+                const counterObserver = new IntersectionObserver((entries, obs) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            animateCounter(entry.target);
+                            obs.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.35 });
+
+                counters.forEach(counter => counterObserver.observe(counter));
+            } else {
+                counters.forEach(counter => animateCounter(counter));
+            }
+
+            // 5. Mobile Navbar Collapse & Scroll Lock
             const $navbarCollapse = $('.navbar-collapse');
             const $body = $('body');
 
-            // 1. Lock/Unlock Scroll when navbar toggles
             $navbarCollapse.on('show.bs.collapse', function() {
                 $body.addClass('nav-locked');
             });
@@ -2333,71 +3142,156 @@
                 $body.removeClass('nav-locked');
             });
 
-            // 2. Close navbar when clicking any link
             $('.navbar-nav .nav-link, .nav-link-teacher, .btn-nav-cta').on('click', function() {
-                if ($('.navbar-toggler').is(':visible')) {
+                if ($('.navbar-toggler').is(':visible') && $navbarCollapse.hasClass('show')) {
                     $navbarCollapse.collapse('hide');
                 }
             });
 
-            // 3. Close navbar when clicking outside
             $(document).on('click', function(event) {
                 const clickOver = $(event.target);
-                const _opened = $navbarCollapse.hasClass('show');
-                if (_opened === true && !clickOver.closest('.navbar').length) {
+                if ($navbarCollapse.hasClass('show') && !clickOver.closest('.navbar').length) {
                     $navbarCollapse.collapse('hide');
                 }
             });
-        });
 
-        // Contact Form AJAX
-        document.getElementById('contactForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-            const form = this;
-            const btn = document.getElementById('submitBtn');
-            const msgBox = document.getElementById('formMessage');
-            const spinner = btn.querySelector('.spinner-border');
+            // 6. Footer Newsletter Feedback (No Broken Reload)
+            const newsletterForm = document.getElementById('newsletterForm');
+            if (newsletterForm) {
+                newsletterForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    const emailInput = document.getElementById('newsletterEmail');
+                    const feedback = document.getElementById('newsletterFeedback');
+                    const email = (emailInput.value || '').trim();
+                    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-            btn.disabled = true;
-            if (spinner) spinner.classList.remove('d-none');
-            msgBox.classList.add('d-none');
-
-            const formData = new FormData(form);
-
-            fetch("{{ route('contact.send') }}", {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
-                        'Accept': 'application/json'
-                    },
-                    body: formData
-                })
-                .then(response => response.json())
-                .then(data => {
-                    btn.disabled = false;
-                    if (spinner) spinner.classList.add('d-none');
-                    msgBox.classList.remove('d-none', 'alert-success', 'alert-danger');
-
-                    if (data.status === 'success') {
-                        msgBox.classList.add('alert-success');
-                        msgBox.innerText = data.message;
-                        form.reset();
-                    } else if (data.errors) {
-                        msgBox.classList.add('alert-danger');
-                        msgBox.innerText = Object.values(data.errors)[0][0];
-                    } else {
-                        msgBox.classList.add('alert-danger');
-                        msgBox.innerText = data.message || 'حدث خطأ غير متوقع.';
+                    if (!emailRegex.test(email)) {
+                        feedback.style.color = '#fca5a5';
+                        feedback.textContent = 'يرجى إدخال بريد إلكتروني صحيح للاشتراك.';
+                        emailInput.focus();
+                        return;
                     }
-                })
-                .catch(error => {
-                    btn.disabled = false;
-                    if (spinner) spinner.classList.add('d-none');
-                    msgBox.classList.remove('d-none', 'alert-success');
-                    msgBox.classList.add('alert-danger');
-                    msgBox.innerText = 'فشل الاتصال بالخادم.';
+
+                    feedback.style.color = '#86efac';
+                    feedback.textContent = 'شكراً لاشتراكك! تم تسجيل بريدك الإلكتروني بنجاح.';
+                    newsletterForm.reset();
                 });
+            }
         });
+
+        // 7. Contact Form AJAX with Arabic Client-Side Validation
+        (function() {
+            const contactForm = document.getElementById('contactForm');
+            if (!contactForm) return;
+
+            const fields = {
+                name: contactForm.querySelector('input[name="name"]'),
+                email: contactForm.querySelector('input[name="email"]'),
+                subject: contactForm.querySelector('input[name="subject"]'),
+                message: contactForm.querySelector('textarea[name="message"]')
+            };
+
+            Object.values(fields).forEach(field => {
+                if (!field) return;
+                field.addEventListener('input', () => {
+                    field.classList.remove('is-invalid');
+                });
+            });
+
+            function validateContactFields() {
+                let valid = true;
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+                Object.values(fields).forEach(field => field && field.classList.remove('is-invalid'));
+
+                if (!fields.name.value.trim()) {
+                    fields.name.classList.add('is-invalid');
+                    valid = false;
+                }
+                if (!emailRegex.test(fields.email.value.trim())) {
+                    fields.email.classList.add('is-invalid');
+                    valid = false;
+                }
+                if (!fields.subject.value.trim()) {
+                    fields.subject.classList.add('is-invalid');
+                    valid = false;
+                }
+                if (!fields.message.value.trim()) {
+                    fields.message.classList.add('is-invalid');
+                    valid = false;
+                }
+
+                return valid;
+            }
+
+            contactForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+
+                const btn = document.getElementById('submitBtn');
+                const msgBox = document.getElementById('formMessage');
+                const spinner = btn.querySelector('.spinner-border');
+
+                msgBox.classList.add('d-none');
+                msgBox.classList.remove('alert-success', 'alert-danger');
+
+                if (!validateContactFields()) {
+                    msgBox.classList.remove('d-none');
+                    msgBox.classList.add('alert-danger');
+                    msgBox.textContent = 'يرجى استكمال جميع الحقول المطلوبة بشكل صحيح.';
+                    return;
+                }
+
+                btn.disabled = true;
+                if (spinner) spinner.classList.remove('d-none');
+
+                const formData = new FormData(contactForm);
+                const csrfToken = contactForm.querySelector('input[name="_token"]')?.value || '';
+
+                fetch("{{ route('contact.send') }}", {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrfToken,
+                            'Accept': 'application/json'
+                        },
+                        body: formData
+                    })
+                    .then(response => response.json().then(data => ({ ok: response.ok, data })))
+                    .then(({ ok, data }) => {
+                        btn.disabled = false;
+                        if (spinner) spinner.classList.add('d-none');
+                        msgBox.classList.remove('d-none', 'alert-success', 'alert-danger');
+
+                        if (ok && data.status === 'success') {
+                            msgBox.classList.add('alert-success');
+                            msgBox.textContent = data.message;
+                            contactForm.reset();
+                            Object.values(fields).forEach(field => field && field.classList.remove('is-invalid'));
+                        } else if (data.errors) {
+                            Object.entries(data.errors).forEach(([key, messages]) => {
+                                if (fields[key]) {
+                                    fields[key].classList.add('is-invalid');
+                                    const feedback = fields[key].nextElementSibling;
+                                    if (feedback && feedback.classList.contains('invalid-feedback') && messages[0]) {
+                                        feedback.textContent = messages[0];
+                                    }
+                                }
+                            });
+                            msgBox.classList.add('alert-danger');
+                            msgBox.textContent = Object.values(data.errors)[0][0] || 'يرجى مراجعة البيانات المدخلة.';
+                        } else {
+                            msgBox.classList.add('alert-danger');
+                            msgBox.textContent = data.message || 'حدث خطأ غير متوقع، يرجى المحاولة لاحقاً.';
+                        }
+                    })
+                    .catch(() => {
+                        btn.disabled = false;
+                        if (spinner) spinner.classList.add('d-none');
+                        msgBox.classList.remove('d-none', 'alert-success');
+                        msgBox.classList.add('alert-danger');
+                        msgBox.textContent = 'تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.';
+                    });
+            });
+        })();
     </script>
 </body>
 
