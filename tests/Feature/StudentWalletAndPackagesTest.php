@@ -128,25 +128,25 @@ class StudentWalletAndPackagesTest extends TestCase
     private function createStudentWithCountry(): User
     {
         $country = Country::create([
-            'name'            => 'Egypt',
-            'code'            => 'EG',
-            'currency_code'   => 'EGP',
-            'currency_name'   => 'Egyptian Pound',
+            'name' => 'Egypt',
+            'code' => 'EG',
+            'currency_code' => 'EGP',
+            'currency_name' => 'Egyptian Pound',
             'currency_symbol' => 'ج.م',
-            'rate_to_usd'     => 50,
-            'region'          => 'egypt',
-            'status'          => true,
+            'rate_to_usd' => 50,
+            'region' => 'egypt',
+            'status' => true,
         ]);
 
         $user = User::create([
-            'name'     => 'Mohamed Student',
-            'email'    => 'student@example.com',
+            'name' => 'Mohamed Student',
+            'email' => 'student@example.com',
             'password' => Hash::make('password123'),
-            'role'     => 'student',
+            'role' => 'student',
         ]);
 
         Student::create([
-            'user_id'    => $user->id,
+            'user_id' => $user->id,
             'country_id' => $country->id,
         ]);
 
@@ -156,21 +156,21 @@ class StudentWalletAndPackagesTest extends TestCase
     public function test_free_signup_minutes_appear_in_profile_wallet_and_user_packages(): void
     {
         Setting::create([
-            'teacher_application_status'  => 'open',
-            'free_minutes_enabled'        => true,
-            'free_minutes_amount'         => 10,
-            'free_minutes_validity_days'  => 30,
+            'teacher_application_status' => 'open',
+            'free_minutes_enabled' => true,
+            'free_minutes_amount' => 10,
+            'free_minutes_validity_days' => 30,
         ]);
 
         $user = $this->createStudentWithCountry();
 
         UserPackage::create([
-            'user_id'           => $user->id,
-            'package_id'        => null,
+            'user_id' => $user->id,
+            'package_id' => null,
             'remaining_minutes' => 10,
-            'expires_at'        => now()->addDays(30),
-            'status'            => 'active',
-            'is_gift'           => true,
+            'expires_at' => now()->addDays(30),
+            'status' => 'active',
+            'is_gift' => true,
         ]);
 
         Sanctum::actingAs($user);
@@ -223,54 +223,54 @@ class StudentWalletAndPackagesTest extends TestCase
     public function test_combined_partially_used_free_minutes_and_paid_package_totals_match(): void
     {
         Setting::create([
-            'teacher_application_status'  => 'open',
-            'free_minutes_enabled'        => true,
-            'free_minutes_amount'         => 10,
-            'free_minutes_validity_days'  => 30,
+            'teacher_application_status' => 'open',
+            'free_minutes_enabled' => true,
+            'free_minutes_amount' => 10,
+            'free_minutes_validity_days' => 30,
         ]);
 
         $user = $this->createStudentWithCountry();
 
         // Student used 4 out of 10 free minutes
         UserPackage::create([
-            'user_id'           => $user->id,
-            'package_id'        => null,
+            'user_id' => $user->id,
+            'package_id' => null,
             'remaining_minutes' => 6,
-            'expires_at'        => now()->addDays(25),
-            'status'            => 'active',
-            'is_gift'           => true,
+            'expires_at' => now()->addDays(25),
+            'status' => 'active',
+            'is_gift' => true,
         ]);
 
         DB::table('call_sessions')->insert([
-            'student_id'       => $user->id,
-            'status'           => 'ended',
+            'student_id' => $user->id,
+            'status' => 'ended',
             'duration_minutes' => 4,
-            'started_at'       => now()->subHour(),
-            'created_at'       => now(),
-            'updated_at'       => now(),
+            'started_at' => now()->subHour(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         // Plus an active paid package (100 base + 20 bonus = 120)
         $paidPackage = Package::create([
-            'name'          => 'باقة بشائر',
-            'egypt_price'   => 10,
-            'arab_price'    => 15,
+            'name' => 'باقة بشائر',
+            'egypt_price' => 10,
+            'arab_price' => 15,
             'foreign_price' => 20,
-            'discount'      => 10,
-            'base_minutes'  => 100,
+            'discount' => 10,
+            'base_minutes' => 100,
             'bonus_minutes' => 20,
             'validity_days' => 30,
-            'description'   => 'باقة 120 دقيقة',
-            'status'        => 'active',
+            'description' => 'باقة 120 دقيقة',
+            'status' => 'active',
         ]);
 
         UserPackage::create([
-            'user_id'           => $user->id,
-            'package_id'        => $paidPackage->id,
+            'user_id' => $user->id,
+            'package_id' => $paidPackage->id,
             'remaining_minutes' => 120,
-            'expires_at'        => now()->addDays(30),
-            'status'            => 'active',
-            'is_gift'           => false,
+            'expires_at' => now()->addDays(30),
+            'status' => 'active',
+            'is_gift' => false,
         ]);
 
         Sanctum::actingAs($user);
@@ -294,32 +294,32 @@ class StudentWalletAndPackagesTest extends TestCase
     public function test_orphaned_deleted_package_is_excluded_while_expired_free_minutes_are_tracked(): void
     {
         Setting::create([
-            'teacher_application_status'  => 'open',
-            'free_minutes_enabled'        => true,
-            'free_minutes_amount'         => 10,
-            'free_minutes_validity_days'  => 30,
+            'teacher_application_status' => 'open',
+            'free_minutes_enabled' => true,
+            'free_minutes_amount' => 10,
+            'free_minutes_validity_days' => 30,
         ]);
 
         $user = $this->createStudentWithCountry();
 
         // Expired free minutes (status already past expiry date)
         UserPackage::create([
-            'user_id'           => $user->id,
-            'package_id'        => null,
+            'user_id' => $user->id,
+            'package_id' => null,
             'remaining_minutes' => 10,
-            'expires_at'        => now()->subDay(),
-            'status'            => 'expired',
-            'is_gift'           => true,
+            'expires_at' => now()->subDay(),
+            'status' => 'expired',
+            'is_gift' => true,
         ]);
 
         // Orphaned UserPackage whose package_id no longer exists
         UserPackage::create([
-            'user_id'           => $user->id,
-            'package_id'        => 99999,
+            'user_id' => $user->id,
+            'package_id' => 99999,
             'remaining_minutes' => 50,
-            'expires_at'        => now()->addDays(10),
-            'status'            => 'active',
-            'is_gift'           => false,
+            'expires_at' => now()->addDays(10),
+            'status' => 'active',
+            'is_gift' => false,
         ]);
 
         Sanctum::actingAs($user);
@@ -337,5 +337,120 @@ class StudentWalletAndPackagesTest extends TestCase
             ->assertJsonPath('summary.total_active_remaining_minutes', 0)
             ->assertJsonCount(1, 'packages.data');
     }
-}
 
+    public function test_wallet_transactions_distinguishes_admin_gifted_package_from_purchased_package(): void
+    {
+        Setting::create([
+            'teacher_application_status' => 'open',
+            'free_minutes_enabled' => true,
+            'free_minutes_amount' => 10,
+            'free_minutes_validity_days' => 30,
+        ]);
+
+        $user = $this->createStudentWithCountry();
+
+        $purchasedPackage = Package::create([
+            'name' => 'باقة بشائر',
+            'egypt_price' => 10,
+            'arab_price' => 15,
+            'foreign_price' => 20,
+            'discount' => 0,
+            'base_minutes' => 100,
+            'bonus_minutes' => 20,
+            'validity_days' => 30,
+            'description' => 'باقة مشتراة',
+            'status' => 'active',
+        ]);
+
+        $giftedPackage = Package::create([
+            'name' => 'باقة الإتقان',
+            'egypt_price' => 20,
+            'arab_price' => 30,
+            'foreign_price' => 40,
+            'discount' => 0,
+            'base_minutes' => 60,
+            'bonus_minutes' => 30,
+            'validity_days' => 30,
+            'description' => 'باقة هدية من الإدارة',
+            'status' => 'active',
+        ]);
+
+        // 1. Purchased package (is_gift = false, as created by StudentXPayController / StudentBuyPackageController)
+        $purchasedUp = UserPackage::create([
+            'user_id' => $user->id,
+            'package_id' => $purchasedPackage->id,
+            'remaining_minutes' => 120,
+            'expires_at' => now()->addDays(30),
+            'status' => 'active',
+            'is_gift' => false,
+        ]);
+        $purchasedUp->forceFill(['created_at' => now()->subMinutes(10)])->save();
+
+        // 2. Admin-gifted package (exact same columns as Admin\StudentsController::giftPackage)
+        $giftedUp = UserPackage::create([
+            'user_id' => $user->id,
+            'package_id' => $giftedPackage->id,
+            'remaining_minutes' => $giftedPackage->base_minutes + $giftedPackage->bonus_minutes,
+            'expires_at' => now()->addDays($giftedPackage->validity_days),
+            'status' => 'active',
+            'is_gift' => true,
+        ]);
+        $giftedUp->forceFill(['created_at' => now()->subMinutes(5)])->save();
+
+        // 3. Free signup welcome minutes (package_id = null, is_gift = true)
+        $freeUp = UserPackage::create([
+            'user_id' => $user->id,
+            'package_id' => null,
+            'remaining_minutes' => 10,
+            'expires_at' => now()->addDays(30),
+            'status' => 'active',
+            'is_gift' => true,
+        ]);
+        $freeUp->forceFill(['created_at' => now()->subMinutes(15)])->save();
+
+        Sanctum::actingAs($user);
+
+        $response = $this->getJson('/api/student/wallet/transactions');
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('message', 'تم جلب سجل العمليات بنجاح.')
+            ->assertJsonCount(3, 'data');
+
+        $items = collect($response->json('data'));
+        $expectedKeys = ['id', 'title', 'subtitle', 'minutes', 'type', 'datetime', 'icon_type'];
+
+        // Admin-gifted package (newest, index 0)
+        $giftItem = $items->firstWhere('id', $giftedUp->id);
+        $this->assertNotNull($giftItem);
+        $this->assertSame($expectedKeys, array_keys($giftItem));
+        $this->assertSame('هدية من الإدارة: باقة الإتقان', $giftItem['title']);
+        $this->assertSame('باقة هدية مضافة لحسابك', $giftItem['subtitle']);
+        $this->assertSame('+90 دقيقة', $giftItem['minutes']);
+        $this->assertSame('in', $giftItem['type']);
+        $this->assertSame('purchase', $giftItem['icon_type']);
+        $this->assertIsInt($giftItem['id']);
+        $this->assertIsString($giftItem['datetime']);
+
+        // Purchased package (unchanged labels & contract)
+        $purchaseItem = $items->firstWhere('id', $purchasedUp->id);
+        $this->assertNotNull($purchaseItem);
+        $this->assertSame($expectedKeys, array_keys($purchaseItem));
+        $this->assertSame('شراء باقة: باقة بشائر', $purchaseItem['title']);
+        $this->assertSame('عملية شحن ناجحة', $purchaseItem['subtitle']);
+        $this->assertSame('+120 دقيقة', $purchaseItem['minutes']);
+        $this->assertSame('in', $purchaseItem['type']);
+        $this->assertSame('purchase', $purchaseItem['icon_type']);
+
+        // Free signup minutes (unchanged labels & contract)
+        $freeItem = $items->firstWhere('id', $freeUp->id);
+        $this->assertNotNull($freeItem);
+        $this->assertSame($expectedKeys, array_keys($freeItem));
+        $this->assertSame('دقائق مجانية', $freeItem['title']);
+        $this->assertSame('رصيد ترحيبي مجاني', $freeItem['subtitle']);
+        $this->assertSame('+10 دقيقة', $freeItem['minutes']);
+        $this->assertSame('in', $freeItem['type']);
+        $this->assertSame('gift_received', $freeItem['icon_type']);
+    }
+}
