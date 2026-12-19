@@ -500,78 +500,232 @@
         .hero-image-wrapper {
             position: relative;
             display: flex;
+            flex-direction: column;
             justify-content: center;
             align-items: center;
-            padding: 16px 12px;
+            padding: 8px 6px 14px;
             width: 100%;
         }
 
         .hero-image-wrapper::before {
             content: '';
             position: absolute;
-            width: min(350px, 92%);
-            height: 92%;
-            border-radius: 46px;
-            background: linear-gradient(135deg, rgba(45, 138, 116, 0.22) 0%, rgba(212, 167, 83, 0.24) 100%);
-            transform: rotate(-4deg);
+            top: 56px;
+            width: min(380px, 90%);
+            height: calc(100% - 76px);
+            border-radius: 48px;
+            background: radial-gradient(circle at 30% 25%, rgba(45, 138, 116, 0.22) 0%, transparent 62%),
+                radial-gradient(circle at 75% 80%, rgba(212, 167, 83, 0.25) 0%, transparent 62%);
+            filter: blur(18px);
             z-index: 0;
             pointer-events: none;
         }
 
-        /* Realistic Smartphone Hardware Frame */
-        .hero-phone-mockup {
+        /* Glassmorphic Top Pill Switcher */
+        .phone-mode-switcher {
             position: relative;
-            z-index: 1;
-            width: 100%;
-            max-width: 340px;
-            padding: 10px;
-            border-radius: 46px;
-            background: linear-gradient(145deg, #273e37 0%, #101f1b 45%, #1c312b 100%);
-            box-shadow:
-                0 30px 68px rgba(15, 41, 34, 0.26),
-                0 12px 26px rgba(15, 41, 34, 0.14),
-                inset 0 0 0 1.5px rgba(255, 255, 255, 0.18),
-                inset 0 0 0 3px rgba(0, 0, 0, 0.35);
-            animation: floatPhone 5.5s ease-in-out infinite;
-            pointer-events: none;
-            user-select: none;
-            -webkit-user-select: none;
+            z-index: 12;
+            display: inline-grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-items: center;
+            padding: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(45, 138, 116, 0.18);
+            box-shadow: 0 10px 26px rgba(30, 77, 66, 0.09);
+            margin-bottom: 18px;
+            min-width: 248px;
         }
 
-        /* Side Hardware Buttons (Volume Left, Power Right) */
-        .hero-phone-mockup::before {
+        .phone-switcher-indicator {
+            position: absolute;
+            top: 4px;
+            bottom: 4px;
+            right: 4px;
+            width: calc(50% - 4px);
+            border-radius: 999px;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-deep) 100%);
+            box-shadow: 0 6px 16px rgba(45, 138, 116, 0.28);
+            transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .phone-mode-switcher[data-active="teacher"] .phone-switcher-indicator {
+            transform: translateX(-100%);
+        }
+
+        .phone-switch-btn {
+            position: relative;
+            z-index: 1;
+            border: none;
+            background: transparent;
+            color: var(--primary-deep);
+            font-family: inherit;
+            font-size: 0.84rem;
+            font-weight: 800;
+            padding: 8px 16px;
+            min-height: 38px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: color 0.3s ease;
+            white-space: nowrap;
+        }
+
+        .phone-switch-btn.is-active {
+            color: #ffffff;
+        }
+
+        .phone-switch-btn:focus-visible {
+            outline: 2px solid var(--gold-main);
+            outline-offset: 2px;
+        }
+
+        /* 3D Dual-Phone Interactive Stage */
+        .dual-phone-stage {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 440px;
+            height: 608px;
+            perspective: 1400px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .phone-device {
+            position: absolute;
+            top: 0;
+            left: calc(50% - 122px);
+            width: 312px;
+            padding: 9px;
+            border-radius: 44px;
+            background: linear-gradient(145deg, #273e37 0%, #101f1b 45%, #1c312b 100%);
+            box-shadow:
+                0 28px 64px rgba(15, 41, 34, 0.28),
+                0 12px 24px rgba(15, 41, 34, 0.14),
+                inset 0 0 0 1.5px rgba(255, 255, 255, 0.18),
+                inset 0 0 0 3px rgba(0, 0, 0, 0.35);
+            transform-style: preserve-3d;
+            will-change: transform, opacity;
+            transition:
+                transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.55s ease,
+                box-shadow 0.55s ease;
+        }
+
+        /* Realistic Side Hardware Buttons */
+        .phone-device::before {
             content: '';
             position: absolute;
             left: -3px;
-            top: 108px;
+            top: 102px;
             width: 3px;
-            height: 36px;
+            height: 34px;
             border-radius: 3px 0 0 3px;
             background: linear-gradient(180deg, #355249, #152621);
-            box-shadow: 0 46px 0 #1f352f, 0 -30px 0 -0.5px #233a33;
+            box-shadow: 0 42px 0 #1f352f, 0 -28px 0 -0.5px #233a33;
         }
 
-        .hero-phone-mockup::after {
+        .phone-device::after {
             content: '';
             position: absolute;
             right: -3px;
-            top: 142px;
+            top: 136px;
             width: 3px;
-            height: 54px;
+            height: 50px;
             border-radius: 0 3px 3px 0;
             background: linear-gradient(180deg, #355249, #152621);
         }
 
+        /* Front Active Phone */
+        .phone-device.is-front {
+            z-index: 10;
+            transform: translateX(0) translateY(0) scale(1) rotateY(0deg);
+            opacity: 1;
+            cursor: default;
+            pointer-events: auto;
+        }
+
+        /* Peeking Background Phone */
+        .phone-device.is-back {
+            z-index: 4;
+            transform: translateX(-82px) translateY(22px) scale(0.86) rotateY(10deg);
+            opacity: 0.92;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow:
+                0 20px 44px rgba(15, 41, 34, 0.2),
+                inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+        }
+
+        .phone-device.is-back:hover {
+            transform: translateX(-90px) translateY(15px) scale(0.89) rotateY(6deg);
+            opacity: 0.98;
+            box-shadow:
+                0 26px 56px rgba(15, 41, 34, 0.26),
+                inset 0 0 0 1.5px rgba(212, 167, 83, 0.45);
+        }
+
+        .phone-device.is-back:focus-visible {
+            outline: 3px solid var(--gold-main);
+            outline-offset: 4px;
+        }
+
+        /* Floating Peeking Edge Badge */
+        .phone-peek-badge {
+            position: absolute;
+            top: 50%;
+            left: -14px;
+            transform: translateY(-50%) scale(0.92);
+            z-index: 20;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, var(--gold-main) 0%, var(--gold-dark) 100%);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 10px 24px rgba(179, 137, 63, 0.42);
+            border: 2px solid #ffffff;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+
+        .phone-device.is-back .phone-peek-badge {
+            opacity: 1;
+            transform: translateY(-50%) scale(1);
+        }
+
+        .phone-device.is-back:hover .phone-peek-badge {
+            transform: translateY(-50%) scale(1.06);
+        }
+
+        /* Inner Screen (Non-Interactive Showcase) */
         .phone-screen {
             background: #f6faf9;
-            border-radius: 37px;
+            border-radius: 36px;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            height: 556px;
             direction: rtl;
             text-align: right;
             border: 1px solid rgba(0, 0, 0, 0.35);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
         }
 
         /* iOS Status Bar + Dynamic Island */
@@ -580,23 +734,22 @@
             align-items: center;
             justify-content: space-between;
             direction: ltr;
-            padding: 8px 18px 6px;
+            padding: 8px 16px 5px;
             background: #ffffff;
-            position: relative;
+            flex-shrink: 0;
         }
 
         .phone-time {
-            font-size: 0.68rem;
+            font-size: 0.65rem;
             font-weight: 800;
             color: #122620;
-            letter-spacing: 0.2px;
-            width: 48px;
+            width: 44px;
             text-align: left;
         }
 
         .phone-dynamic-island {
-            width: 84px;
-            height: 20px;
+            width: 78px;
+            height: 18px;
             border-radius: 999px;
             background: #0d1614;
             position: relative;
@@ -607,11 +760,11 @@
         .phone-dynamic-island::after {
             content: '';
             position: absolute;
-            right: 8px;
+            right: 7px;
             top: 50%;
             transform: translateY(-50%);
-            width: 7px;
-            height: 7px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
             background: radial-gradient(circle at 35% 35%, #2f6f62, #091311 70%);
             border: 1px solid rgba(255, 255, 255, 0.14);
@@ -621,28 +774,30 @@
             display: inline-flex;
             align-items: center;
             justify-content: flex-end;
-            gap: 5px;
-            font-size: 0.62rem;
+            gap: 4px;
+            font-size: 0.58rem;
             color: #122620;
-            width: 48px;
+            width: 44px;
         }
 
-        /* Crisp Wartil App UI Container */
+        /* Shared App Screen Body */
         .app-ui-body {
-            padding: 6px 12px 10px;
+            padding: 6px 11px 8px;
             display: flex;
             flex-direction: column;
             gap: 8px;
+            flex: 1 1 auto;
             background: linear-gradient(180deg, #ffffff 0%, #f6faf9 18%, #f6faf9 100%);
+            overflow: hidden;
         }
 
-        /* 1. App Top Header */
+        /* Shared Header */
         .app-top-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 8px;
-            padding: 2px 0 4px;
+            gap: 6px;
+            padding-bottom: 2px;
         }
 
         .app-header-user {
@@ -653,30 +808,42 @@
         }
 
         .app-menu-btn {
-            width: 30px;
-            height: 30px;
-            border-radius: 10px;
+            width: 28px;
+            height: 28px;
+            border-radius: 9px;
             background: linear-gradient(135deg, #2d8a74 0%, #1e6e5b 100%);
             color: #ffffff;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.76rem;
+            font-size: 0.72rem;
             flex-shrink: 0;
-            box-shadow: 0 4px 10px rgba(45, 138, 116, 0.25);
+            box-shadow: 0 4px 10px rgba(45, 138, 116, 0.24);
+        }
+
+        .app-menu-btn.is-soft {
+            background: #eef6f4;
+            color: var(--primary-deep);
+            border: 1px solid rgba(45, 138, 116, 0.16);
+            box-shadow: none;
         }
 
         .app-user-avatar {
             width: 30px;
             height: 30px;
             border-radius: 50%;
-            background: var(--primary-light);
             border: 1.5px solid rgba(45, 138, 116, 0.35);
             overflow: hidden;
             flex-shrink: 0;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+            background: var(--primary-light);
+        }
+
+        .app-user-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center top;
+            display: block;
         }
 
         .app-user-greeting {
@@ -686,14 +853,14 @@
 
         .app-greeting-sub {
             display: block;
-            font-size: 0.56rem;
+            font-size: 0.54rem;
             font-weight: 600;
             color: var(--text-muted);
         }
 
         .app-greeting-name {
             display: block;
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 800;
             color: var(--primary-deep);
             white-space: nowrap;
@@ -702,8 +869,8 @@
         }
 
         .app-bell-btn {
-            width: 30px;
-            height: 30px;
+            width: 28px;
+            height: 28px;
             border-radius: 50%;
             background: #f1f6f4;
             border: 1px solid rgba(45, 138, 116, 0.14);
@@ -711,15 +878,15 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.76rem;
+            font-size: 0.72rem;
             position: relative;
             flex-shrink: 0;
         }
 
         .app-bell-dot {
             position: absolute;
-            top: 6px;
-            right: 7px;
+            top: 5px;
+            right: 6px;
             width: 6px;
             height: 6px;
             border-radius: 50%;
@@ -727,27 +894,27 @@
             border: 1.5px solid #ffffff;
         }
 
-        /* 2. Quick Stats Row */
+        /* Student App: 2 Stat Cards */
         .app-stats-row {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 7px;
+            gap: 6px;
         }
 
         .app-stat-pill {
             background: #ffffff;
-            border: 1px solid rgba(45, 138, 116, 0.12);
+            border: 1px solid rgba(45, 138, 116, 0.13);
             border-radius: 12px;
             padding: 7px 8px;
             display: flex;
             align-items: center;
-            gap: 7px;
+            gap: 6px;
             box-shadow: 0 3px 10px rgba(30, 77, 66, 0.04);
         }
 
-        .app-stat-pill.is-wallet {
+        .app-stat-pill.is-gold {
             background: #fffdf7;
-            border-color: rgba(212, 167, 83, 0.28);
+            border-color: rgba(212, 167, 83, 0.3);
         }
 
         .app-stat-ico {
@@ -759,143 +926,117 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.68rem;
+            font-size: 0.66rem;
             flex-shrink: 0;
         }
 
-        .app-stat-pill.is-wallet .app-stat-ico {
+        .app-stat-pill.is-gold .app-stat-ico {
             background: var(--gold-light);
             color: var(--gold-dark);
         }
 
         .app-stat-meta {
-            line-height: 1.25;
+            line-height: 1.2;
             min-width: 0;
         }
 
         .app-stat-label {
             display: block;
-            font-size: 0.55rem;
+            font-size: 0.52rem;
             font-weight: 600;
             color: var(--text-muted);
+            white-space: nowrap;
         }
 
         .app-stat-val {
             display: block;
-            font-size: 0.68rem;
+            font-size: 0.66rem;
             font-weight: 800;
             color: var(--primary-deep);
             white-space: nowrap;
         }
 
-        /* 3. Upcoming Session Banner */
-        .app-upcoming-card {
-            background: linear-gradient(135deg, #1a4d2e 0%, #1e5b3f 55%, #16402a 100%);
-            border-radius: 14px;
-            padding: 10px 11px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            color: #ffffff;
-            box-shadow: 0 8px 18px rgba(26, 77, 46, 0.24);
-        }
-
-        .app-upcoming-info {
-            min-width: 0;
-            line-height: 1.3;
-        }
-
-        .app-upcoming-tag {
-            display: block;
-            font-size: 0.56rem;
-            font-weight: 600;
-            color: rgba(255, 255, 255, 0.78);
-            margin-bottom: 2px;
-        }
-
-        .app-upcoming-title {
-            display: block;
-            font-size: 0.69rem;
-            font-weight: 800;
-            color: #ffffff;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .app-join-pill {
-            background: #ffffff;
-            color: #1a4d2e;
-            font-size: 0.62rem;
-            font-weight: 800;
-            padding: 5px 10px;
-            border-radius: 999px;
-            white-space: nowrap;
-            flex-shrink: 0;
-            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
-        }
-
-        /* 4. Promotional Card */
-        .app-promo-card {
-            background: linear-gradient(135deg, #2d8a74 0%, #3aa38b 52%, #1e5e50 100%);
-            border-radius: 14px;
+        /* Student App: Rich Cream / Gold-Emerald Promo Banner */
+        .app-brand-banner {
+            background: linear-gradient(135deg, #fdf6e4 0%, #f1faf6 58%, #e4f5ee 100%);
+            border: 1px solid rgba(212, 167, 83, 0.42);
+            border-radius: 15px;
             padding: 11px 12px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            color: #ffffff;
             position: relative;
             overflow: hidden;
+            box-shadow: 0 6px 16px rgba(30, 77, 66, 0.06);
         }
 
-        .app-promo-card::after {
+        .app-brand-banner::before {
             content: '';
             position: absolute;
             top: -18px;
             left: -18px;
-            width: 68px;
-            height: 68px;
+            width: 72px;
+            height: 72px;
             border-radius: 50%;
-            background: rgba(212, 167, 83, 0.22);
+            background: rgba(212, 167, 83, 0.2);
         }
 
-        .app-promo-copy {
+        .app-brand-copy {
             position: relative;
             z-index: 1;
             min-width: 0;
         }
 
-        .app-promo-title {
-            display: block;
-            font-size: 0.72rem;
+        .app-brand-url {
+            display: inline-block;
+            font-size: 0.52rem;
             font-weight: 800;
-            line-height: 1.35;
-            margin-bottom: 2px;
+            color: var(--gold-dark);
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid rgba(212, 167, 83, 0.35);
+            padding: 1px 7px;
+            border-radius: 99px;
+            margin-bottom: 4px;
+            direction: ltr;
         }
 
-        .app-promo-sub {
+        .app-brand-title {
             display: block;
-            font-size: 0.58rem;
-            color: rgba(255, 255, 255, 0.88);
-            font-weight: 600;
+            font-size: 0.84rem;
+            font-weight: 900;
+            color: var(--primary-deep);
+            line-height: 1.25;
         }
 
-        .app-promo-sparkle {
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.18);
-            border: 1px solid rgba(255, 255, 255, 0.28);
-            color: #fde68a;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.85rem;
-            flex-shrink: 0;
+        .app-brand-sub {
+            display: block;
+            font-size: 0.6rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+            margin-top: 2px;
+        }
+
+        .app-brand-logo-box {
             position: relative;
             z-index: 1;
+            width: 46px;
+            height: 46px;
+            border-radius: 14px;
+            background: #ffffff;
+            border: 1.5px solid rgba(212, 167, 83, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px;
+            flex-shrink: 0;
+            box-shadow: 0 6px 14px rgba(30, 77, 66, 0.08);
+        }
+
+        .app-brand-logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
         }
 
         .app-promo-dots {
@@ -910,105 +1051,15 @@
             width: 5px;
             height: 5px;
             border-radius: 99px;
-            background: rgba(45, 138, 116, 0.25);
+            background: rgba(45, 138, 116, 0.24);
         }
 
         .app-promo-dots span.is-active {
-            width: 14px;
+            width: 15px;
             background: var(--primary-dark);
         }
 
-        /* 5. Live Maqra'a Bar */
-        .app-live-bar {
-            background: #fdf9ec;
-            border: 1px solid rgba(212, 167, 83, 0.36);
-            border-radius: 13px;
-            padding: 8px 10px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
-        .app-live-right {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
-        }
-
-        .app-live-play {
-            width: 30px;
-            height: 30px;
-            border-radius: 9px;
-            background: #172a25;
-            color: #ffffff;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.68rem;
-            flex-shrink: 0;
-        }
-
-        .app-live-info {
-            line-height: 1.25;
-            min-width: 0;
-        }
-
-        .app-live-title {
-            display: block;
-            font-size: 0.69rem;
-            font-weight: 800;
-            color: var(--primary-deep);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .app-live-count {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            font-size: 0.56rem;
-            font-weight: 700;
-            color: var(--text-muted);
-        }
-
-        .app-live-dot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: #ef4444;
-            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
-            animation: liveDotPulse 1.8s infinite;
-            flex-shrink: 0;
-        }
-
-        @keyframes liveDotPulse {
-            0% {
-                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
-            }
-            70% {
-                box-shadow: 0 0 0 5px rgba(239, 68, 68, 0);
-            }
-            100% {
-                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
-            }
-        }
-
-        .app-live-btn {
-            background: #ffffff;
-            color: var(--primary-dark);
-            border: 1px solid rgba(45, 138, 116, 0.25);
-            border-radius: 999px;
-            padding: 4px 10px;
-            font-size: 0.62rem;
-            font-weight: 800;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-
-        /* 6. Learning Tracks Row */
+        /* Shared Section Headings */
         .app-section-head {
             display: flex;
             align-items: center;
@@ -1017,17 +1068,18 @@
         }
 
         .app-section-title {
-            font-size: 0.72rem;
+            font-size: 0.7rem;
             font-weight: 800;
             color: var(--primary-deep);
         }
 
         .app-section-more {
-            font-size: 0.6rem;
+            font-size: 0.58rem;
             font-weight: 700;
             color: var(--primary-dark);
         }
 
+        /* Student App: Learning Tracks (3 Pastel Tiles) */
         .app-tracks-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1036,7 +1088,7 @@
 
         .app-track-tile {
             border-radius: 12px;
-            padding: 8px 5px;
+            padding: 9px 5px;
             text-align: center;
             display: flex;
             flex-direction: column;
@@ -1045,18 +1097,18 @@
         }
 
         .app-track-tile.tile-mint {
-            background: #e7f6f2;
-            color: #1e6c5a;
+            background: #e6f7f1;
+            color: #1f7a5c;
         }
 
-        .app-track-tile.tile-sky {
-            background: #eaf4fc;
-            color: #1f5f8b;
+        .app-track-tile.tile-teal {
+            background: #e5f5f7;
+            color: #1e6e7d;
         }
 
-        .app-track-tile.tile-gold {
-            background: #fdf4db;
-            color: #9e6f17;
+        .app-track-tile.tile-lavender {
+            background: #f1ecfb;
+            color: #5b4394;
         }
 
         .app-track-ico {
@@ -1067,18 +1119,18 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.66rem;
+            font-size: 0.65rem;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
         }
 
         .app-track-name {
-            font-size: 0.59rem;
+            font-size: 0.56rem;
             font-weight: 800;
             color: var(--primary-deep);
-            line-height: 1.2;
+            line-height: 1.25;
         }
 
-        /* 7. Featured Teachers Section */
+        /* Student App: Featured Teachers */
         .app-teachers-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1087,36 +1139,33 @@
 
         .app-teacher-card {
             background: #ffffff;
-            border: 1px solid rgba(45, 138, 116, 0.13);
+            border: 1px solid rgba(45, 138, 116, 0.14);
             border-radius: 13px;
-            padding: 8px;
+            padding: 8px 7px;
             box-shadow: 0 4px 12px rgba(30, 77, 66, 0.04);
             display: flex;
             flex-direction: column;
-            gap: 6px;
-        }
-
-        .app-teacher-top {
-            display: flex;
             align-items: center;
-            gap: 6px;
+            text-align: center;
+            gap: 5px;
         }
 
         .app-teacher-ava {
             position: relative;
-            width: 34px;
-            height: 34px;
+            width: 40px;
+            height: 40px;
             border-radius: 50%;
+            border: 2px solid var(--primary-light);
+            box-shadow: 0 4px 10px rgba(30, 77, 66, 0.1);
             flex-shrink: 0;
-            background: var(--primary-light);
-            border: 1.5px solid rgba(45, 138, 116, 0.25);
-            overflow: visible;
         }
 
-        .app-teacher-ava svg {
+        .app-teacher-ava img {
             width: 100%;
             height: 100%;
             border-radius: 50%;
+            object-fit: cover;
+            object-position: center top;
             display: block;
         }
 
@@ -1124,79 +1173,265 @@
             position: absolute;
             bottom: 0;
             left: 0;
-            width: 8px;
-            height: 8px;
+            width: 9px;
+            height: 9px;
             border-radius: 50%;
             background: #16a34a;
             border: 1.5px solid #ffffff;
         }
 
-        .app-teacher-meta {
-            min-width: 0;
-            line-height: 1.25;
-        }
-
         .app-teacher-name {
             display: block;
-            font-size: 0.62rem;
+            font-size: 0.61rem;
             font-weight: 800;
             color: var(--primary-deep);
+            line-height: 1.25;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-        }
-
-        .app-teacher-sub {
-            display: block;
-            font-size: 0.55rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .app-teacher-foot {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 4px;
-            padding-top: 4px;
-            border-top: 1px dashed rgba(45, 138, 116, 0.14);
+            max-width: 100%;
         }
 
         .app-teacher-rate {
             display: inline-flex;
             align-items: center;
             gap: 3px;
-            font-size: 0.6rem;
+            font-size: 0.58rem;
             font-weight: 800;
             color: var(--primary-deep);
         }
 
         .app-teacher-rate i {
             color: #f59e0b;
-            font-size: 0.58rem;
+            font-size: 0.56rem;
         }
 
         .app-book-btn {
-            background: var(--primary-dark);
+            width: 100%;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-deep) 100%);
             color: #ffffff;
             border-radius: 999px;
-            padding: 3px 10px;
-            font-size: 0.58rem;
+            padding: 4px 8px;
+            font-size: 0.56rem;
             font-weight: 800;
             line-height: 1.2;
         }
 
-        /* 8. Bottom Navigation Bar + Home Indicator */
+        /* Teacher App: Dark Emerald Banner */
+        .teacher-hero-banner {
+            background: linear-gradient(135deg, #1a4d2e 0%, #1d5d46 58%, #133b27 100%);
+            border-radius: 16px;
+            padding: 14px 13px;
+            color: #ffffff;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 22px rgba(26, 77, 46, 0.24);
+        }
+
+        .teacher-hero-banner::after {
+            content: '';
+            position: absolute;
+            top: -22px;
+            left: -22px;
+            width: 86px;
+            height: 86px;
+            border-radius: 50%;
+            background: rgba(212, 167, 83, 0.18);
+        }
+
+        .teacher-banner-title {
+            position: relative;
+            z-index: 1;
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 900;
+            line-height: 1.3;
+            margin-bottom: 4px;
+        }
+
+        .teacher-banner-sub {
+            position: relative;
+            z-index: 1;
+            display: block;
+            font-size: 0.58rem;
+            color: rgba(255, 255, 255, 0.86);
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .teacher-banner-cta {
+            position: relative;
+            z-index: 1;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: linear-gradient(135deg, var(--gold-main), var(--gold-dark));
+            color: #ffffff;
+            border-radius: 999px;
+            padding: 5px 13px;
+            font-size: 0.6rem;
+            font-weight: 800;
+            box-shadow: 0 4px 12px rgba(212, 167, 83, 0.35);
+        }
+
+        /* Teacher App: Availability & Rating Card */
+        .teacher-status-card {
+            background: #ffffff;
+            border: 1px solid rgba(45, 138, 116, 0.15);
+            border-radius: 15px;
+            padding: 11px 12px;
+            box-shadow: 0 5px 14px rgba(30, 77, 66, 0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .teacher-avail-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .teacher-avail-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+        }
+
+        .teacher-avail-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #16a34a;
+            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+        }
+
+        .teacher-toggle-switch {
+            width: 38px;
+            height: 20px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #2d8a74, #16a34a);
+            position: relative;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
+            flex-shrink: 0;
+        }
+
+        .teacher-toggle-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        .teacher-rating-row-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding-top: 9px;
+            border-top: 1px dashed rgba(45, 138, 116, 0.18);
+        }
+
+        .teacher-rating-label {
+            font-size: 0.63rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .teacher-rating-score {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.72rem;
+            font-weight: 900;
+            color: var(--primary-deep);
+        }
+
+        .teacher-rating-stars {
+            color: #f59e0b;
+            font-size: 0.6rem;
+            display: inline-flex;
+            gap: 1.5px;
+        }
+
+        /* Teacher App: Recent Calls (4 Circular Student Avatars) */
+        .teacher-recent-card {
+            background: #ffffff;
+            border: 1px solid rgba(45, 138, 116, 0.13);
+            border-radius: 15px;
+            padding: 10px 10px 11px;
+            box-shadow: 0 4px 12px rgba(30, 77, 66, 0.04);
+        }
+
+        .recent-students-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
+            margin-top: 4px;
+        }
+
+        .recent-student-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            text-align: center;
+        }
+
+        .recent-student-ava {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 2px solid var(--primary-light);
+            box-shadow: 0 4px 10px rgba(30, 77, 66, 0.1);
+            overflow: hidden;
+            background: var(--primary-light);
+        }
+
+        .recent-student-ava img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center top;
+            display: block;
+        }
+
+        .recent-student-name {
+            font-size: 0.54rem;
+            font-weight: 800;
+            color: var(--primary-deep);
+            line-height: 1.2;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        /* Bottom Navigation Bars + Home Indicator */
         .app-bottom-nav {
             background: #ffffff;
             border-top: 1px solid rgba(30, 77, 66, 0.08);
-            padding: 6px 8px 4px;
+            padding: 5px 6px 3px;
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 2px;
+            flex-shrink: 0;
+        }
+
+        .app-bottom-nav.nav-cols-6 {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+
+        .app-bottom-nav.nav-cols-5 {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
         }
 
         .app-nav-item {
@@ -1205,15 +1440,16 @@
             align-items: center;
             justify-content: center;
             gap: 2px;
-            padding: 4px 2px;
-            border-radius: 10px;
+            padding: 4px 1px;
+            border-radius: 9px;
             color: #8ba39d;
-            font-size: 0.52rem;
+            font-size: 0.47rem;
             font-weight: 700;
+            white-space: nowrap;
         }
 
         .app-nav-item i {
-            font-size: 0.72rem;
+            font-size: 0.68rem;
         }
 
         .app-nav-item.is-active {
@@ -1223,28 +1459,17 @@
 
         .phone-home-indicator-wrap {
             background: #ffffff;
-            padding: 4px 0 7px;
+            padding: 4px 0 6px;
             display: flex;
             justify-content: center;
+            flex-shrink: 0;
         }
 
         .phone-home-indicator {
-            width: 104px;
+            width: 98px;
             height: 4px;
             border-radius: 999px;
             background: rgba(18, 38, 32, 0.22);
-        }
-
-        @keyframes floatPhone {
-
-            0%,
-            100% {
-                transform: translateY(0);
-            }
-
-            50% {
-                transform: translateY(-10px);
-            }
         }
 
         /* =========================================
@@ -2698,13 +2923,30 @@
             }
 
             .hero-image-wrapper {
-                margin-top: 24px;
-                padding: 10px 8px;
+                margin-top: 20px;
+                padding: 8px 4px 12px;
             }
 
-            .hero-phone-mockup {
-                max-width: 310px;
-                animation: none;
+            .dual-phone-stage {
+                max-width: 390px;
+                height: 560px;
+            }
+
+            .phone-device {
+                width: 282px;
+                left: calc(50% - 114px);
+            }
+
+            .phone-screen {
+                height: 518px;
+            }
+
+            .phone-device.is-back {
+                transform: translateX(-62px) translateY(18px) scale(0.85) rotateY(8deg);
+            }
+
+            .phone-device.is-back:hover {
+                transform: translateX(-68px) translateY(14px) scale(0.87) rotateY(6deg);
             }
 
             .teachers-header-bar {
@@ -2724,28 +2966,60 @@
                 padding: 96px 0 48px;
             }
 
-            .hero-phone-mockup {
-                max-width: 292px;
-                padding: 8px;
-                border-radius: 40px;
+            .phone-mode-switcher {
+                min-width: 232px;
+                margin-bottom: 14px;
+            }
+
+            .phone-switch-btn {
+                font-size: 0.78rem;
+                padding: 7px 12px;
+            }
+
+            .dual-phone-stage {
+                max-width: 328px;
+                height: 520px;
+            }
+
+            .phone-device {
+                width: 254px;
+                left: calc(50% - 110px);
+                padding: 7px;
+                border-radius: 38px;
             }
 
             .phone-screen {
-                border-radius: 32px;
+                height: 486px;
+                border-radius: 31px;
+            }
+
+            .phone-device.is-back {
+                transform: translateX(-36px) translateY(14px) scale(0.84) rotateY(6deg);
+            }
+
+            .phone-device.is-back:hover {
+                transform: translateX(-38px) translateY(12px) scale(0.85) rotateY(4deg);
+            }
+
+            .phone-peek-badge {
+                left: -8px;
+                padding: 5px 9px;
+                font-size: 0.64rem;
             }
 
             .app-ui-body {
-                padding: 6px 9px 8px;
-                gap: 7px;
+                padding: 5px 8px 6px;
+                gap: 6px;
             }
 
             .app-teacher-card {
-                padding: 6px;
+                padding: 6px 5px;
             }
 
-            .app-teacher-ava {
-                width: 30px;
-                height: 30px;
+            .app-teacher-ava,
+            .recent-student-ava {
+                width: 34px;
+                height: 34px;
             }
 
             .download-panel {
@@ -2934,208 +3208,336 @@
 
                 <div class="col-lg-6 text-center" data-aos="zoom-in" data-aos-duration="900" data-aos-delay="180">
                     <div class="hero-image-wrapper">
-                        <div class="hero-phone-mockup" role="img"
-                            aria-label="معاينة واجهة تطبيق ورتل لتعليم القرآن الكريم">
-                            <div class="phone-screen">
-                                {{-- Top iOS Status Bar & Dynamic Island --}}
-                                <div class="phone-status-bar">
-                                    <span class="phone-time">9:41</span>
-                                    <span class="phone-dynamic-island" aria-hidden="true"></span>
-                                    <span class="phone-status-icons" aria-hidden="true">
-                                        <i class="fa-solid fa-signal"></i>
-                                        <i class="fa-solid fa-wifi"></i>
-                                        <i class="fa-solid fa-battery-full"></i>
-                                    </span>
-                                </div>
+                        {{-- Sleek Glassmorphic Pill Switcher --}}
+                        <div class="phone-mode-switcher" id="phoneModeSwitcher" data-active="student" role="tablist"
+                            aria-label="تبديل معاينة التطبيق بين الطالب والمعلم">
+                            <span class="phone-switcher-indicator" aria-hidden="true"></span>
+                            <button type="button" class="phone-switch-btn is-active" data-target="student"
+                                role="tab" aria-selected="true">
+                                <i class="fa-solid fa-user-graduate"></i>
+                                <span>تطبيق الطالب</span>
+                            </button>
+                            <button type="button" class="phone-switch-btn" data-target="teacher"
+                                role="tab" aria-selected="false">
+                                <i class="fa-solid fa-chalkboard-user"></i>
+                                <span>تطبيق المعلم</span>
+                            </button>
+                        </div>
 
-                                {{-- Crisp Wartil Home Screen UI (RTL) --}}
-                                <div class="app-ui-body">
-                                    {{-- 1. App Top Header --}}
-                                    <div class="app-top-header">
-                                        <div class="app-header-user">
-                                            <span class="app-menu-btn"><i class="fa-solid fa-bars"></i></span>
-                                            <span class="app-user-avatar" aria-hidden="true">
-                                                <svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-                                                    <rect width="40" height="40" fill="#e5f5f0"/>
-                                                    <circle cx="20" cy="15.5" r="6.5" fill="#2d8a74"/>
-                                                    <path d="M9 36c1.8-6.4 6-9.5 11-9.5s9.2 3.1 11 9.5" fill="#2d8a74"/>
-                                                </svg>
+                        {{-- 3D Interactive Dual-Phone Stage --}}
+                        <div class="dual-phone-stage" id="dualPhoneStage">
+
+                            {{-- ============================================
+                                 PHONE 1: STUDENT APP (DEFAULT FRONT)
+                                 ============================================ --}}
+                            <div class="phone-device phone-student is-front" data-phone="student" role="button"
+                                tabindex="-1" aria-label="عرض واجهة تطبيق الطالب">
+                                <span class="phone-peek-badge" aria-hidden="true">
+                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                    <span>تطبيق الطالب</span>
+                                </span>
+
+                                <div class="phone-screen">
+                                    {{-- Top iOS Status Bar & Dynamic Island --}}
+                                    <div class="phone-status-bar">
+                                        <span class="phone-time">9:41</span>
+                                        <span class="phone-dynamic-island" aria-hidden="true"></span>
+                                        <span class="phone-status-icons" aria-hidden="true">
+                                            <i class="fa-solid fa-signal"></i>
+                                            <i class="fa-solid fa-wifi"></i>
+                                            <i class="fa-solid fa-battery-full"></i>
+                                        </span>
+                                    </div>
+
+                                    {{-- Student Home Screen UI (RTL) --}}
+                                    <div class="app-ui-body">
+                                        {{-- 1. Header --}}
+                                        <div class="app-top-header">
+                                            <div class="app-header-user">
+                                                <span class="app-menu-btn"><i class="fa-solid fa-bars"></i></span>
+                                                <span class="app-user-avatar">
+                                                    <img src="{{ asset('images/mockup-student-1.jpg') }}" alt="كريم">
+                                                </span>
+                                                <div class="app-user-greeting">
+                                                    <span class="app-greeting-sub">مرحباً بك،</span>
+                                                    <span class="app-greeting-name">كريم</span>
+                                                </div>
+                                            </div>
+                                            <span class="app-bell-btn">
+                                                <i class="fa-regular fa-bell"></i>
+                                                <span class="app-bell-dot"></span>
                                             </span>
-                                            <div class="app-user-greeting">
-                                                <span class="app-greeting-sub">مرحباً بك،</span>
-                                                <span class="app-greeting-name">أحمد محمد</span>
+                                        </div>
+
+                                        {{-- 2. Stat Cards --}}
+                                        <div class="app-stats-row">
+                                            <div class="app-stat-pill">
+                                                <span class="app-stat-ico"><i class="fa-solid fa-clock"></i></span>
+                                                <div class="app-stat-meta">
+                                                    <span class="app-stat-label">ساعات التعلم</span>
+                                                    <span class="app-stat-val">232 دقيقة</span>
+                                                </div>
+                                            </div>
+                                            <div class="app-stat-pill is-gold">
+                                                <span class="app-stat-ico"><i class="fa-solid fa-hourglass-half"></i></span>
+                                                <div class="app-stat-meta">
+                                                    <span class="app-stat-label">الرصيد المتبقي</span>
+                                                    <span class="app-stat-val">348 دقيقة</span>
+                                                </div>
                                             </div>
                                         </div>
-                                        <span class="app-bell-btn">
-                                            <i class="fa-regular fa-bell"></i>
-                                            <span class="app-bell-dot"></span>
+
+                                        {{-- 3. Wartil Brand Promo Banner --}}
+                                        <div class="app-brand-banner">
+                                            <div class="app-brand-copy">
+                                                <span class="app-brand-url">www.wartil.com</span>
+                                                <span class="app-brand-title">تطبيق ورتل</span>
+                                                <span class="app-brand-sub">رفيقك في طريق القرآن</span>
+                                            </div>
+                                            <div class="app-brand-logo-box">
+                                                <img src="{{ asset('images/mainlogo.png') }}" alt="ورتل">
+                                            </div>
+                                        </div>
+                                        <div class="app-promo-dots" aria-hidden="true">
+                                            <span></span>
+                                            <span class="is-active"></span>
+                                            <span></span>
+                                        </div>
+
+                                        {{-- 4. Learning Tracks --}}
+                                        <div>
+                                            <div class="app-section-head">
+                                                <span class="app-section-title">المسارات التعليمية</span>
+                                                <span class="app-section-more">عرض الكل</span>
+                                            </div>
+                                            <div class="app-tracks-grid">
+                                                <div class="app-track-tile tile-mint">
+                                                    <span class="app-track-ico"><i class="fa-solid fa-book-quran"></i></span>
+                                                    <span class="app-track-name">مسار الحفظ والتلقين</span>
+                                                </div>
+                                                <div class="app-track-tile tile-teal">
+                                                    <span class="app-track-ico"><i class="fa-solid fa-microphone-lines"></i></span>
+                                                    <span class="app-track-name">مسار تصحيح التلاوة</span>
+                                                </div>
+                                                <div class="app-track-tile tile-lavender">
+                                                    <span class="app-track-ico"><i class="fa-solid fa-award"></i></span>
+                                                    <span class="app-track-name">مسار الإجازة بالسند</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {{-- 5. Featured Teachers --}}
+                                        <div>
+                                            <div class="app-section-head">
+                                                <span class="app-section-title">المعلمون المتميزون</span>
+                                                <span class="app-section-more">عرض الكل</span>
+                                            </div>
+                                            <div class="app-teachers-grid">
+                                                <div class="app-teacher-card">
+                                                    <span class="app-teacher-ava">
+                                                        <img src="{{ asset('images/mockup-sheikh-1.jpg') }}"
+                                                            alt="الشيخ محمود عبد الله">
+                                                        <span class="app-teacher-online"></span>
+                                                    </span>
+                                                    <span class="app-teacher-name">الشيخ محمود عبد الله</span>
+                                                    <span class="app-teacher-rate"><i class="fa-solid fa-star"></i> 5.0</span>
+                                                    <span class="app-book-btn">حجز الآن</span>
+                                                </div>
+
+                                                <div class="app-teacher-card">
+                                                    <span class="app-teacher-ava">
+                                                        <img src="{{ asset('images/mockup-sheikh-2.jpg') }}"
+                                                            alt="الشيخ طارق السيد">
+                                                        <span class="app-teacher-online"></span>
+                                                    </span>
+                                                    <span class="app-teacher-name">الشيخ طارق السيد</span>
+                                                    <span class="app-teacher-rate"><i class="fa-solid fa-star"></i> 4.9</span>
+                                                    <span class="app-book-btn">حجز الآن</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- 6. Student Bottom Nav (6 Icons) --}}
+                                    <div class="app-bottom-nav nav-cols-6">
+                                        <div class="app-nav-item is-active">
+                                            <i class="fa-solid fa-house"></i>
+                                            <span>الرئيسية</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-chalkboard-user"></i>
+                                            <span>المعلمون</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-regular fa-calendar-check"></i>
+                                            <span>الحجوزات</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-book-quran"></i>
+                                            <span>المقرأة</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-video"></i>
+                                            <span>جلساتي</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-users"></i>
+                                            <span>التابعين</span>
+                                        </div>
+                                    </div>
+                                    <div class="phone-home-indicator-wrap" aria-hidden="true">
+                                        <span class="phone-home-indicator"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- ============================================
+                                 PHONE 2: TEACHER APP (PEEKING BEHIND)
+                                 ============================================ --}}
+                            <div class="phone-device phone-teacher is-back" data-phone="teacher" role="button"
+                                tabindex="0" aria-label="عرض واجهة تطبيق المعلم">
+                                <span class="phone-peek-badge" aria-hidden="true">
+                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                    <span>تطبيق المعلم</span>
+                                </span>
+
+                                <div class="phone-screen">
+                                    {{-- Top iOS Status Bar & Dynamic Island --}}
+                                    <div class="phone-status-bar">
+                                        <span class="phone-time">9:41</span>
+                                        <span class="phone-dynamic-island" aria-hidden="true"></span>
+                                        <span class="phone-status-icons" aria-hidden="true">
+                                            <i class="fa-solid fa-signal"></i>
+                                            <i class="fa-solid fa-wifi"></i>
+                                            <i class="fa-solid fa-battery-full"></i>
                                         </span>
                                     </div>
 
-                                    {{-- 2. Quick Stats Row --}}
-                                    <div class="app-stats-row">
-                                        <div class="app-stat-pill">
-                                            <span class="app-stat-ico"><i class="fa-solid fa-clock"></i></span>
-                                            <div class="app-stat-meta">
-                                                <span class="app-stat-label">ساعات التعلم</span>
-                                                <span class="app-stat-val">12.5 ساعة</span>
+                                    {{-- Teacher Home Screen UI (RTL) --}}
+                                    <div class="app-ui-body">
+                                        {{-- 1. Teacher Header --}}
+                                        <div class="app-top-header">
+                                            <div class="app-header-user">
+                                                <span class="app-menu-btn is-soft"><i class="fa-solid fa-bars"></i></span>
+                                                <span class="app-user-avatar">
+                                                    <img src="{{ asset('images/mockup-sheikh-1.jpg') }}"
+                                                        alt="الشيخ محمود عبد الله">
+                                                </span>
+                                                <div class="app-user-greeting">
+                                                    <span class="app-greeting-sub">أهلاً بك!</span>
+                                                    <span class="app-greeting-name">الشيخ محمود عبد الله</span>
+                                                </div>
                                             </div>
+                                            <span class="app-bell-btn">
+                                                <i class="fa-regular fa-bell"></i>
+                                                <span class="app-bell-dot"></span>
+                                            </span>
                                         </div>
-                                        <div class="app-stat-pill is-wallet">
-                                            <span class="app-stat-ico"><i class="fa-solid fa-wallet"></i></span>
-                                            <div class="app-stat-meta">
-                                                <span class="app-stat-label">محفظتي</span>
-                                                <span class="app-stat-val">350 ج.م</span>
+
+                                        {{-- 2. Dark Emerald Banner + Pagination Dots --}}
+                                        <div class="teacher-hero-banner">
+                                            <span class="teacher-banner-title">ابدأ رحلتك مع القرآن الآن</span>
+                                            <span class="teacher-banner-sub">مع معلمين متخصصين • جلسات مباشرة في أي وقت</span>
+                                            <span class="teacher-banner-cta">
+                                                <span>ابدأ الآن</span>
+                                                <i class="fa-solid fa-arrow-left"></i>
+                                            </span>
+                                        </div>
+                                        <div class="app-promo-dots" aria-hidden="true">
+                                            <span class="is-active"></span>
+                                            <span></span>
+                                            <span></span>
+                                        </div>
+
+                                        {{-- 3. Availability & Rating Card --}}
+                                        <div class="teacher-status-card">
+                                            <div class="teacher-avail-row">
+                                                <span class="teacher-avail-label">
+                                                    <span class="teacher-avail-dot"></span>
+                                                    <span>متاح</span>
+                                                </span>
+                                                <span class="teacher-toggle-switch" aria-hidden="true"></span>
                                             </div>
-                                        </div>
-                                    </div>
 
-                                    {{-- 3. Upcoming Session Banner --}}
-                                    <div class="app-upcoming-card">
-                                        <div class="app-upcoming-info">
-                                            <span class="app-upcoming-tag">جلستك القادمة</span>
-                                            <span class="app-upcoming-title">الشيخ كريم حسن | 12:30 م</span>
-                                        </div>
-                                        <span class="app-join-pill">دخول الآن</span>
-                                    </div>
-
-                                    {{-- 4. Promotional Card + Pagination Dots --}}
-                                    <div class="app-promo-card">
-                                        <div class="app-promo-copy">
-                                            <span class="app-promo-title">انضم لمقرأة الفجر مجاناً</span>
-                                            <span class="app-promo-sub">تلاوة مباركة كل صباح مع نخبة القراء</span>
-                                        </div>
-                                        <span class="app-promo-sparkle" aria-hidden="true">
-                                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                        </span>
-                                    </div>
-                                    <div class="app-promo-dots" aria-hidden="true">
-                                        <span></span>
-                                        <span class="is-active"></span>
-                                        <span></span>
-                                    </div>
-
-                                    {{-- 5. Live Maqra'a Bar --}}
-                                    <div class="app-live-bar">
-                                        <div class="app-live-right">
-                                            <span class="app-live-play"><i class="fa-solid fa-play"></i></span>
-                                            <div class="app-live-info">
-                                                <span class="app-live-title">مقرأة الفجر المباشرة</span>
-                                                <span class="app-live-count">
-                                                    <span class="app-live-dot"></span>
-                                                    <span>432 مشارك الآن</span>
+                                            <div class="teacher-rating-row-card">
+                                                <span class="teacher-rating-label">متوسط تقييماتك</span>
+                                                <span class="teacher-rating-score">
+                                                    <span class="teacher-rating-stars" aria-hidden="true">
+                                                        <i class="fa-solid fa-star"></i>
+                                                        <i class="fa-solid fa-star"></i>
+                                                        <i class="fa-solid fa-star"></i>
+                                                        <i class="fa-solid fa-star"></i>
+                                                        <i class="fa-solid fa-star"></i>
+                                                    </span>
+                                                    <span>4.92</span>
                                                 </span>
                                             </div>
                                         </div>
-                                        <span class="app-live-btn">انضم</span>
-                                    </div>
 
-                                    {{-- 6. Learning Tracks Row --}}
-                                    <div>
-                                        <div class="app-section-head">
-                                            <span class="app-section-title">المسارات التعليمية</span>
-                                        </div>
-                                        <div class="app-tracks-grid">
-                                            <div class="app-track-tile tile-mint">
-                                                <span class="app-track-ico"><i class="fa-solid fa-book-open"></i></span>
-                                                <span class="app-track-name">تأسيس القراءة</span>
+                                        {{-- 4. Recent Calls (4 Diverse Ordinary Students) --}}
+                                        <div class="teacher-recent-card">
+                                            <div class="app-section-head">
+                                                <span class="app-section-title">المكالمات الأخيرة</span>
+                                                <span class="app-section-more">عرض الكل</span>
                                             </div>
-                                            <div class="app-track-tile tile-sky">
-                                                <span class="app-track-ico"><i class="fa-solid fa-book-quran"></i></span>
-                                                <span class="app-track-name">مسار التحفيظ</span>
-                                            </div>
-                                            <div class="app-track-tile tile-gold">
-                                                <span class="app-track-ico"><i class="fa-solid fa-circle-check"></i></span>
-                                                <span class="app-track-name">تصحيح التلاوة</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {{-- 7. Featured Teachers Section (Ordinary Non-Famous Names & Custom SVG Avatars) --}}
-                                    <div>
-                                        <div class="app-section-head">
-                                            <span class="app-section-title">المعلمون المتميزون</span>
-                                            <span class="app-section-more">عرض الكل</span>
-                                        </div>
-                                        <div class="app-teachers-grid">
-                                            <div class="app-teacher-card">
-                                                <div class="app-teacher-top">
-                                                    <span class="app-teacher-ava">
-                                                        <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                                            <rect width="48" height="48" fill="#e6f5f0"/>
-                                                            <path d="M9 48c2.2-9 7.8-13.5 15-13.5S36.8 39 39 48" fill="#1e4d42"/>
-                                                            <path d="M19 35l5 5 5-5" fill="#ffffff"/>
-                                                            <circle cx="24" cy="21" r="8.5" fill="#d9a679"/>
-                                                            <path d="M15.6 17.8c1-5.8 4.4-8.8 8.4-8.8s7.4 3 8.4 8.8c-2.6-1.4-5.4-2-8.4-2s-5.8.6-8.4 2z" fill="#ffffff"/>
-                                                            <path d="M17.2 24.2c1.2 4.1 3.8 6 6.8 6s5.6-1.9 6.8-6c-1.8 1.4-4.2 2.1-6.8 2.1s-5-.7-6.8-2.1z" fill="#2d3b38"/>
-                                                        </svg>
-                                                        <span class="app-teacher-online"></span>
+                                            <div class="recent-students-grid">
+                                                <div class="recent-student-item">
+                                                    <span class="recent-student-ava">
+                                                        <img src="{{ asset('images/mockup-student-1.jpg') }}" alt="كريم أحمد">
                                                     </span>
-                                                    <div class="app-teacher-meta">
-                                                        <span class="app-teacher-name">الشيخ محمود عبد الله</span>
-                                                        <span class="app-teacher-sub">مجاز بالقراءات</span>
-                                                    </div>
+                                                    <span class="recent-student-name">كريم أحمد</span>
                                                 </div>
-                                                <div class="app-teacher-foot">
-                                                    <span class="app-teacher-rate"><i class="fa-solid fa-star"></i> 4.9</span>
-                                                    <span class="app-book-btn">حجز</span>
-                                                </div>
-                                            </div>
-
-                                            <div class="app-teacher-card">
-                                                <div class="app-teacher-top">
-                                                    <span class="app-teacher-ava">
-                                                        <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                                            <rect width="48" height="48" fill="#fdf5e6"/>
-                                                            <path d="M9 48c2.2-9 7.8-13.5 15-13.5S36.8 39 39 48" fill="#2d8a74"/>
-                                                            <path d="M19.5 35l4.5 5 4.5-5" fill="#fdf5e6"/>
-                                                            <circle cx="24" cy="21" r="8.5" fill="#cfa076"/>
-                                                            <path d="M15.8 17.5c1.1-5.4 4.3-8.3 8.2-8.3s7.1 2.9 8.2 8.3c-2.5-1.2-5.3-1.8-8.2-1.8s-5.7.6-8.2 1.8z" fill="#f3ebd8"/>
-                                                            <path d="M17.8 24.6c1.2 3.5 3.5 5.2 6.2 5.2s5-1.7 6.2-5.2c-1.6 1.2-3.8 1.8-6.2 1.8s-4.6-.6-6.2-1.8z" fill="#384440"/>
-                                                        </svg>
-                                                        <span class="app-teacher-online"></span>
+                                                <div class="recent-student-item">
+                                                    <span class="recent-student-ava">
+                                                        <img src="{{ asset('images/mockup-student-2.jpg') }}" alt="يوسف حسن">
                                                     </span>
-                                                    <div class="app-teacher-meta">
-                                                        <span class="app-teacher-name">الشيخ طارق السيد</span>
-                                                        <span class="app-teacher-sub">حفظ وتجويد</span>
-                                                    </div>
+                                                    <span class="recent-student-name">يوسف حسن</span>
                                                 </div>
-                                                <div class="app-teacher-foot">
-                                                    <span class="app-teacher-rate"><i class="fa-solid fa-star"></i> 4.8</span>
-                                                    <span class="app-book-btn">حجز</span>
+                                                <div class="recent-student-item">
+                                                    <span class="recent-student-ava">
+                                                        <img src="{{ asset('images/mockup-student-3.jpg') }}" alt="عمر خالد">
+                                                    </span>
+                                                    <span class="recent-student-name">عمر خالد</span>
+                                                </div>
+                                                <div class="recent-student-item">
+                                                    <span class="recent-student-ava">
+                                                        <img src="{{ asset('images/mockup-student-4.jpg') }}" alt="بلال سامي">
+                                                    </span>
+                                                    <span class="recent-student-name">بلال سامي</span>
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
-                                </div>
 
-                                {{-- 8. Bottom Navigation Bar + Home Indicator --}}
-                                <div class="app-bottom-nav">
-                                    <div class="app-nav-item is-active">
-                                        <i class="fa-solid fa-house"></i>
-                                        <span>الرئيسية</span>
+                                    {{-- 5. Teacher Bottom Nav (5 Icons) --}}
+                                    <div class="app-bottom-nav nav-cols-5">
+                                        <div class="app-nav-item is-active">
+                                            <i class="fa-solid fa-house"></i>
+                                            <span>الرئيسية</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-regular fa-calendar"></i>
+                                            <span>جدولي</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-video"></i>
+                                            <span>جلساتي</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-book-quran"></i>
+                                            <span>المقرأة</span>
+                                        </div>
+                                        <div class="app-nav-item">
+                                            <i class="fa-solid fa-wallet"></i>
+                                            <span>المحفظة</span>
+                                        </div>
                                     </div>
-                                    <div class="app-nav-item">
-                                        <i class="fa-solid fa-users"></i>
-                                        <span>المعلمون</span>
+                                    <div class="phone-home-indicator-wrap" aria-hidden="true">
+                                        <span class="phone-home-indicator"></span>
                                     </div>
-                                    <div class="app-nav-item">
-                                        <i class="fa-regular fa-calendar"></i>
-                                        <span>جدولي</span>
-                                    </div>
-                                    <div class="app-nav-item">
-                                        <i class="fa-solid fa-book-quran"></i>
-                                        <span>المقرأة</span>
-                                    </div>
-                                    <div class="app-nav-item">
-                                        <i class="fa-solid fa-video"></i>
-                                        <span>جلساتي</span>
-                                    </div>
-                                </div>
-                                <div class="phone-home-indicator-wrap" aria-hidden="true">
-                                    <span class="phone-home-indicator"></span>
                                 </div>
                             </div>
+
                         </div>
                     </div>
                 </div>
@@ -4254,6 +4656,58 @@
                         msgBox.classList.add('alert-danger');
                         msgBox.textContent = 'تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.';
                     });
+            });
+        })();
+
+        // 8. Interactive 3D Dual-Smartphone Showcase Swap Logic
+        (function () {
+            const switcher = document.getElementById('phoneModeSwitcher');
+            const stage = document.getElementById('dualPhoneStage');
+            if (!switcher || !stage) return;
+
+            const switchButtons = switcher.querySelectorAll('.phone-switch-btn');
+            const studentPhone = stage.querySelector('.phone-student');
+            const teacherPhone = stage.querySelector('.phone-teacher');
+            if (!studentPhone || !teacherPhone) return;
+
+            function setActivePhone(target) {
+                const isTeacher = target === 'teacher';
+                switcher.setAttribute('data-active', isTeacher ? 'teacher' : 'student');
+
+                switchButtons.forEach(btn => {
+                    const active = btn.getAttribute('data-target') === (isTeacher ? 'teacher' : 'student');
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+
+                studentPhone.classList.toggle('is-front', !isTeacher);
+                studentPhone.classList.toggle('is-back', isTeacher);
+                studentPhone.setAttribute('tabindex', isTeacher ? '0' : '-1');
+
+                teacherPhone.classList.toggle('is-front', isTeacher);
+                teacherPhone.classList.toggle('is-back', !isTeacher);
+                teacherPhone.setAttribute('tabindex', isTeacher ? '-1' : '0');
+            }
+
+            switchButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setActivePhone(btn.getAttribute('data-target'));
+                });
+            });
+
+            [studentPhone, teacherPhone].forEach(phone => {
+                const mode = phone.getAttribute('data-phone');
+                phone.addEventListener('click', () => {
+                    if (phone.classList.contains('is-back')) {
+                        setActivePhone(mode);
+                    }
+                });
+                phone.addEventListener('keydown', e => {
+                    if ((e.key === 'Enter' || e.key === ' ') && phone.classList.contains('is-back')) {
+                        e.preventDefault();
+                        setActivePhone(mode);
+                    }
+                });
             });
         })();
     </script>

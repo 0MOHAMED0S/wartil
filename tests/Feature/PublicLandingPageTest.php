@@ -401,14 +401,46 @@ class PublicLandingPageTest extends TestCase
         $response->assertSee('المعلمة فاطمة الزهراء');
         $response->assertDontSee('معلم قيد المراجعة');
 
-        // Realistic Hero Smartphone Mockup with ordinary non-famous teacher names
-        $this->assertStringContainsString('hero-phone-mockup', $html);
+        // Interactive 3D Dual-Phone Showcase (Student + Teacher App) with local non-famous portraits
+        $this->assertStringContainsString('phone-mode-switcher', $html);
+        $this->assertStringContainsString('data-target="student"', $html);
+        $this->assertStringContainsString('data-target="teacher"', $html);
+        $this->assertStringContainsString('dual-phone-stage', $html);
+        $this->assertStringContainsString('phone-device phone-student is-front', $html);
+        $this->assertStringContainsString('phone-device phone-teacher is-back', $html);
+
+        foreach ([
+            'images/mockup-sheikh-1.jpg',
+            'images/mockup-sheikh-2.jpg',
+            'images/mockup-student-1.jpg',
+            'images/mockup-student-2.jpg',
+            'images/mockup-student-3.jpg',
+            'images/mockup-student-4.jpg',
+        ] as $localPortrait) {
+            $this->assertFileExists(public_path($localPortrait));
+            $this->assertStringContainsString($localPortrait, $html);
+        }
+
+        // Student App & Teacher App authentic UI strings + diverse ordinary names
+        $this->assertStringContainsString('232 دقيقة', $html);
+        $this->assertStringContainsString('348 دقيقة', $html);
+        $this->assertStringContainsString('www.wartil.com', $html);
+        $this->assertStringContainsString('رفيقك في طريق القرآن', $html);
         $this->assertStringContainsString('الشيخ محمود عبد الله', $html);
         $this->assertStringContainsString('الشيخ طارق السيد', $html);
-        $this->assertStringContainsString('الشيخ كريم حسن | 12:30 م', $html);
-        $this->assertStringContainsString('350 ج.م', $html);
+        $this->assertStringContainsString('متوسط تقييماتك', $html);
+        $this->assertStringContainsString('4.92', $html);
+        $this->assertStringContainsString('المكالمات الأخيرة', $html);
+        $this->assertStringContainsString('كريم أحمد', $html);
+        $this->assertStringContainsString('يوسف حسن', $html);
+        $this->assertStringContainsString('عمر خالد', $html);
+        $this->assertStringContainsString('بلال سامي', $html);
+
+        // Zero famous reciters or legacy static screenshot
         $this->assertStringNotContainsString('msa.jpeg', $html);
         $this->assertStringNotContainsString('السديس', $html);
+        $this->assertStringNotContainsString('المعيقلي', $html);
+        $this->assertStringNotContainsString('العفاسي', $html);
 
         // Real teacher photo URLs with ZERO double storage/ prefixing
         $this->assertStringContainsString('/storage/teacher-applications/photos/sheikh1.jpg', $html);
