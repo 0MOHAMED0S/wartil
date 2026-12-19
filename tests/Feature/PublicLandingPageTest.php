@@ -393,13 +393,22 @@ class PublicLandingPageTest extends TestCase
         // Approved teachers appear with real ratings, experience & tracks; pending teacher does NOT
         $response->assertSee('الشيخ أحمد المنشاوي');
         $response->assertSee('ليسانس علوم القرآن');
-        $response->assertSee('خبرة 12 سنوات');
+        $this->assertMatchesRegularExpression('/خبرة\s+12\s+سنوات/u', $html);
         $response->assertSee('4.5');
         $response->assertSee('(2 تقييم)');
         $response->assertSee('+1');
         $response->assertSee('الشيخ محمود الحصري');
         $response->assertSee('المعلمة فاطمة الزهراء');
         $response->assertDontSee('معلم قيد المراجعة');
+
+        // Realistic Hero Smartphone Mockup with ordinary non-famous teacher names
+        $this->assertStringContainsString('hero-phone-mockup', $html);
+        $this->assertStringContainsString('الشيخ محمود عبد الله', $html);
+        $this->assertStringContainsString('الشيخ طارق السيد', $html);
+        $this->assertStringContainsString('الشيخ كريم حسن | 12:30 م', $html);
+        $this->assertStringContainsString('350 ج.م', $html);
+        $this->assertStringNotContainsString('msa.jpeg', $html);
+        $this->assertStringNotContainsString('السديس', $html);
 
         // Real teacher photo URLs with ZERO double storage/ prefixing
         $this->assertStringContainsString('/storage/teacher-applications/photos/sheikh1.jpg', $html);
@@ -556,4 +565,3 @@ class PublicLandingPageTest extends TestCase
             ]);
     }
 }
-
