@@ -8,117 +8,115 @@ use App\Models\Order;
 use App\Models\Package;
 use App\Models\Student;
 use App\Models\UserPackage;
-use App\Services\PayTabsGiftService;
 use App\Notifications\DynamicNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class GiftController extends Controller
 {
     public function buyGift(Request $request, \App\Services\XPayService $xpayService)
     {
         $request->validate([
-            'package_id'     => 'required|exists:packages,id',
+            'package_id' => 'required|exists:packages,id',
             'recipient_name' => 'required|string|max:255',
-            'occasion'       => 'required|string',
-            'message'        => 'nullable|string'
+            'occasion' => 'required|string',
+            'message' => 'nullable|string',
         ]);
 
         try {
             $user = auth()->user();
             $package = Package::findOrFail($request->package_id);
             $country = $user->country;
-
-            $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
-            $currency = ($country && $country->currency_code) ? $country->currency_code : 'EGP';
-
-            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student;
             $pricingService = app(\App\Services\PricingEngineService::class);
             $basePrice = $pricingService->getFinalPackagePriceUsd($package, $studentProfile);
 
-            $allowedCurrencies = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR', 'KWD', 'JOD', 'OMR', 'BHD', 'LYD', 'AUD', 'CAD', 'CNY'];
-            if (!in_array(strtoupper($currency), $allowedCurrencies)) {
-                $currency = 'EGP';
-                $price = (float) $basePrice; // Revert to base price which is in EGP
-            } else {
-                $price = (float) $basePrice * $rate;
-            }
+            $charge = $xpayService->resolveChargeDetails($basePrice, $country);
+            $currency = $charge['currency'];
+            $price = $charge['amount'];
 
             return DB::transaction(function () use ($user, $package, $price, $currency, $request, $xpayService, $country) {
                 $giftCard = GiftCard::create([
-                    'sender_id'      => $user->id,
-                    'package_id'     => $package->id,
-                    'minutes'        => $package->base_minutes + ($package->bonus_minutes ?? 0),
-                    'price'          => $price,
+                    'sender_id' => $user->id,
+                    'package_id' => $package->id,
+                    'minutes' => $package->base_minutes + ($package->bonus_minutes ?? 0),
+                    'price' => $price,
                     'recipient_name' => $request->recipient_name,
-                    'occasion'       => $request->occasion,
-                    'message'        => $request->message,
+                    'occasion' => $request->occasion,
+                    'message' => $request->message,
                     'payment_status' => 'pending',
-                    'status'         => 'active'
+                    'status' => 'active',
                 ]);
                 $order = Order::create([
-                    'user_id'      => $user->id,
-                    'package_id'   => $package->id,
-                    'country_id'   => optional($country)->id,
-                    'amount'       => $price,
-                    'currency'     => strtoupper($currency),
-                    'status'       => 'pending',
-                    'is_gift'      => true,
+                    'user_id' => $user->id,
+                    'package_id' => $package->id,
+                    'country_id' => optional($country)->id,
+                    'amount' => $price,
+                    'currency' => $currency,
+                    'status' => 'pending',
+                    'is_gift' => true,
                     'gift_card_id' => $giftCard->id,
                 ]);
 
                 // We pass the gift response URL to XPay
-                $redirectUrl = route('api.gifts.payment.response') . '?order_id=' . $order->id . '&session_id={CHECKOUT_SESSION_ID}';
+                $redirectUrl = route('api.gifts.payment.response').'?order_id='.$order->id.'&session_id={CHECKOUT_SESSION_ID}';
                 $payment = $xpayService->createPayment($order, $user, $redirectUrl);
 
                 if (isset($payment['url'])) {
                     return response()->json([
-                        'status'      => true,
+                        'status' => true,
                         'payment_url' => $payment['url'],
-                        'order_id'    => $order->id,
-                        'data'        => $payment
+                        'order_id' => $order->id,
+                        'data' => $payment,
                     ]);
                 }
 
+                $order->update(['status' => 'failed']);
+                $giftCard->update(['payment_status' => 'failed']);
+
                 return response()->json([
                     'error' => 'فشل في إنشاء طلب الدفع عبر XPay',
-                    'debug' => $payment
+                    'debug' => $payment,
                 ], 400);
             });
         } catch (\Throwable $e) {
-            Log::error('XPay Gift Purchase Error: ' . $e->getMessage());
+            Log::error('XPay Gift Purchase Error: '.$e->getMessage());
+
             return response()->json(['error' => 'حدث خطأ غير متوقع أثناء تجهيز الهدية'], 500);
         }
     }
+
     public function handleCallback(Request $request)
     {
         $payload = $request->all();
         $orderId = $payload['cartId'] ?? $payload['cart_id'] ?? null;
-        $status  = $payload['respStatus'] ?? $payload['payment_result']['response_status'] ?? null;
+        $status = $payload['respStatus'] ?? $payload['payment_result']['response_status'] ?? null;
         if ($status === 'A' && $orderId) {
             $order = Order::with('giftCard')->find($orderId);
             if ($order && $order->status !== 'paid' && $order->is_gift) {
                 DB::transaction(function () use ($order, $payload) {
                     $order->update([
                         'status' => 'paid',
-                        'transaction_id' => $payload['tranRef'] ?? $payload['tran_ref'] ?? null
+                        'transaction_id' => $payload['tranRef'] ?? $payload['tran_ref'] ?? null,
                     ]);
                     $giftCard = $order->giftCard;
                     if ($giftCard) {
-                        $couponCode = 'GFT-' . strtoupper(Str::random(6));
+                        $couponCode = 'GFT-'.strtoupper(Str::random(6));
                         $giftCard->update([
                             'payment_status' => 'paid',
-                            'coupon_code'    => $couponCode,
+                            'coupon_code' => $couponCode,
                         ]);
                         Log::info("Gift Order #{$order->id} paid successfully. Gift Code generated: {$couponCode}");
                     }
                 });
             }
         }
+
         return response('OK');
     }
+
     public function handleResponse(Request $request)
     {
         $data = $request->all();
@@ -128,16 +126,16 @@ class GiftController extends Controller
 
         if ($isSuccessful && $cartId) {
             $order = Order::with('giftCard')->find($cartId);
-            
+
             if ($order && $order->status !== 'paid') {
                 DB::transaction(function () use ($order) {
                     $order->update(['status' => 'paid']);
                     $giftCard = $order->giftCard;
-                    if ($giftCard && !$giftCard->coupon_code) {
-                        $couponCode = 'GFT-' . strtoupper(\Illuminate\Support\Str::random(6));
+                    if ($giftCard && ! $giftCard->coupon_code) {
+                        $couponCode = 'GFT-'.strtoupper(\Illuminate\Support\Str::random(6));
                         $giftCard->update([
                             'payment_status' => 'paid',
-                            'coupon_code'    => $couponCode,
+                            'coupon_code' => $couponCode,
                         ]);
                         \Illuminate\Support\Facades\Log::info("Gift Order #{$order->id} paid successfully via Response fallback. Gift Code: {$couponCode}");
                     }
@@ -145,47 +143,52 @@ class GiftController extends Controller
                 // Reload order after update
                 $order = $order->fresh(['giftCard']);
             }
-            
+
             $giftCard = $order ? $order->giftCard : null;
             if ($giftCard && $giftCard->coupon_code) {
                 $couponCode = $giftCard->coupon_code;
                 $cardLink = route('web.gifts.card.show', ['code' => $couponCode]);
                 $whatsappMessage = urlencode("أهديتك باقة دقائق في التطبيق! 🎁 اضغط على الرابط لفتح هديتك واستلامها: \n {$cardLink}");
                 $whatsappLink = "https://wa.me/?text={$whatsappMessage}";
+
                 return response()->json([
-                    'status'  => 'success',
+                    'status' => 'success',
                     'message' => 'تمت عملية الدفع بنجاح وتم إنشاء الهدية',
-                    'data'    => [
-                        'coupon_code'   => $couponCode,
-                        'card_link'     => $cardLink,
-                        'whatsapp_link' => $whatsappLink
-                    ]
+                    'data' => [
+                        'coupon_code' => $couponCode,
+                        'card_link' => $cardLink,
+                        'whatsapp_link' => $whatsappLink,
+                    ],
                 ], 200);
             }
         }
+
         return response()->json([
-            'status'  => 'error',
+            'status' => 'error',
             'message' => 'فشلت عملية الدفع أو تم إلغاؤها',
-            'received_status' => $status
+            'received_status' => $status,
         ], 400);
     }
+
     public function showGiftCard($code)
     {
         $giftCard = GiftCard::with('sender')->where('coupon_code', $code)->firstOrFail();
         $isClaimed = $giftCard->status === 'claimed';
+
         return view('gifts.card_view', compact('giftCard', 'isClaimed'));
     }
+
     public function claimGift(Request $request)
     {
         $request->validate([
-            'coupon_code' => 'required|string'
+            'coupon_code' => 'required|string',
         ]);
 
         try {
             $user = auth()->user();
             $giftCard = GiftCard::with('sender')->where('coupon_code', $request->coupon_code)->first();
 
-            if (!$giftCard) {
+            if (! $giftCard) {
                 return response()->json(['error' => 'كود الهدية غير صحيح أو غير موجود.'], 404);
             }
 
@@ -213,18 +216,18 @@ class GiftController extends Controller
 
             DB::transaction(function () use ($giftCard, $user) {
                 $giftCard->update([
-                    'status'             => 'claimed',
+                    'status' => 'claimed',
                     'claimed_by_user_id' => $user->id,
-                    'claimed_at'         => now(),
+                    'claimed_at' => now(),
                 ]);
 
                 $package = Package::find($giftCard->package_id);
                 UserPackage::create([
-                    'user_id'           => $user->id,
-                    'package_id'        => $package->id,
+                    'user_id' => $user->id,
+                    'package_id' => $package->id,
                     'remaining_minutes' => $package->base_minutes + ($package->bonus_minutes ?? 0),
-                    'expires_at'        => now()->addDays($package->validity_days),
-                    'status'            => 'active'
+                    'expires_at' => now()->addDays($package->validity_days),
+                    'status' => 'active',
                 ]);
 
                 if ($giftCard->sender) {
@@ -238,18 +241,20 @@ class GiftController extends Controller
             });
 
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'مبروك! تم تفعيل الباقة المهداة بنجاح.',
-                'data'    => [
+                'data' => [
                     'sender_name' => optional($giftCard->sender)->name,
-                    'message'     => $giftCard->message
-                ]
+                    'message' => $giftCard->message,
+                ],
             ]);
         } catch (\Throwable $e) {
-            Log::error('Claim Gift Error: ' . $e->getMessage());
+            Log::error('Claim Gift Error: '.$e->getMessage());
+
             return response()->json(['error' => 'حدث خطأ غير متوقع أثناء استلام الهدية'], 500);
         }
     }
+
     public function myGifts()
     {
         try {
@@ -261,15 +266,15 @@ class GiftController extends Controller
                 ->get()
                 ->map(function ($gift) {
                     return [
-                        'id'             => $gift->id,
+                        'id' => $gift->id,
                         'recipient_name' => $gift->recipient_name,
-                        'claimed_by'     => $gift->claimer ? $gift->claimer->name : null,
-                        'minutes'        => $gift->minutes,
-                        'occasion'       => $gift->occasion,
-                        'coupon_code'    => $gift->coupon_code,
-                        'status'         => $gift->status,
-                        'created_at'     => $gift->created_at->format('Y-m-d h:i A'),
-                        'share_link'     => url("/gifts/card/" . $gift->coupon_code),
+                        'claimed_by' => $gift->claimer ? $gift->claimer->name : null,
+                        'minutes' => $gift->minutes,
+                        'occasion' => $gift->occasion,
+                        'coupon_code' => $gift->coupon_code,
+                        'status' => $gift->status,
+                        'created_at' => $gift->created_at->format('Y-m-d h:i A'),
+                        'share_link' => url('/gifts/card/'.$gift->coupon_code),
                     ];
                 });
             $receivedGifts = GiftCard::with('sender:id,name')
@@ -278,24 +283,26 @@ class GiftController extends Controller
                 ->get()
                 ->map(function ($gift) {
                     return [
-                        'id'          => $gift->id,
+                        'id' => $gift->id,
                         'sender_name' => $gift->sender ? $gift->sender->name : 'صديق',
-                        'minutes'     => $gift->minutes,
-                        'occasion'    => $gift->occasion,
-                        'message'     => $gift->message,
-                        'claimed_at'  => $gift->claimed_at->format('Y-m-d h:i A'),
+                        'minutes' => $gift->minutes,
+                        'occasion' => $gift->occasion,
+                        'message' => $gift->message,
+                        'claimed_at' => $gift->claimed_at->format('Y-m-d h:i A'),
                     ];
                 });
+
             return response()->json([
                 'status' => true,
                 'message' => 'تم جلب سجل الهدايا بنجاح',
                 'data' => [
-                    'sent'     => $sentGifts,
+                    'sent' => $sentGifts,
                     'received' => $receivedGifts,
-                ]
+                ],
             ]);
         } catch (\Throwable $e) {
-            Log::error('Get My Gifts Error: ' . $e->getMessage());
+            Log::error('Get My Gifts Error: '.$e->getMessage());
+
             return response()->json(['error' => 'حدث خطأ غير متوقع أثناء جلب الهدايا'], 500);
         }
     }

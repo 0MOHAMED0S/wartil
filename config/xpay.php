@@ -7,4 +7,6 @@ return [
     'webhook_signature_header' => env('XPAY_WEBHOOK_SIGNATURE_HEADER', ''),
     'webhook_tolerance' => (int) env('XPAY_WEBHOOK_TOLERANCE', 300),
     'base_url' => env('XPAY_BASE_URL', 'https://api.xpay.app/'),
+    'default_currency' => env('XPAY_DEFAULT_CURRENCY', 'EGP'),
+    'allowed_currencies' => env('XPAY_ALLOWED_CURRENCIES'),
 ];

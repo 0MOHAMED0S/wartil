@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\Student;
 
 use App\Events\NewOrderPaid;
 use App\Http\Controllers\Controller;
-use App\Models\Country;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Package;
@@ -44,26 +43,13 @@ class StudentXPayController extends Controller
             }
 
             $country = $user->country;
-            $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
-            $currency = ($country && $country->currency_code) ? $country->currency_code : 'EGP';
-
             $studentProfile = $user->studentProfile ?? $user->student ?? new Student;
             $pricingService = app(PricingEngineService::class);
             $basePrice = $pricingService->getFinalPackagePriceUsd($package, $studentProfile);
 
-            $allowedCurrencies = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'QAR', 'KWD', 'JOD', 'OMR', 'BHD', 'LYD', 'AUD', 'CAD', 'CNY'];
-            $normalizedCurrency = strtoupper(trim((string) $currency));
-
-            if (! in_array($normalizedCurrency, $allowedCurrencies, true)) {
-                $currency = 'EGP';
-                $egpRate = (float) (Country::whereRaw('UPPER(currency_code) = ?', ['EGP'])
-                    ->where('rate_to_usd', '>', 0)
-                    ->value('rate_to_usd') ?? 1);
-                $convertedPrice = (float) $basePrice * $egpRate;
-            } else {
-                $currency = $normalizedCurrency;
-                $convertedPrice = (float) $basePrice * $rate;
-            }
+            $charge = $xpayService->resolveChargeDetails($basePrice, $country);
+            $currency = $charge['currency'];
+            $convertedPrice = $charge['converted_amount'];
 
             $discountAmount = 0;
             $couponId = null;
