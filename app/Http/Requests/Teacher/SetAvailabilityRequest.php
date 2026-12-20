@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Teacher;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\TeacherSlot;
+use Closure;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class SetAvailabilityRequest extends FormRequest
@@ -19,23 +21,43 @@ class SetAvailabilityRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'date'       => 'required|date|after_or_equal:today',
+            'date' => 'required|date|after_or_equal:today',
             'start_time' => 'required|date_format:H:i',
-            'end_time'   => 'required|date_format:H:i|after:start_time',
+            'end_time' => [
+                'required',
+                'date_format:H:i',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $startTime = $this->input('start_time');
+                    if (! is_string($startTime) || ! is_string($value)) {
+                        return;
+                    }
+
+                    if (
+                        TeacherSlot::parseTimeToMinutes($startTime) === null
+                        || TeacherSlot::parseTimeToMinutes($value) === null
+                    ) {
+                        return;
+                    }
+
+                    if (! TeacherSlot::isValidTimeRange($startTime, $value)) {
+                        $fail('يجب أن يكون وقت النهاية بعد وقت البداية.');
+                    }
+                },
+            ],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'date.required'           => 'حقل التاريخ مطلوب.',
-            'date.date'               => 'صيغة التاريخ غير صحيحة.',
-            'date.after_or_equal'     => 'يجب أن يكون التاريخ اليوم أو تاريخاً مستقبلياً.',
-            'start_time.required'     => 'وقت البداية مطلوب.',
-            'start_time.date_format'  => 'صيغة الوقت يجب أن تكون (ساعة:دقيقة).',
-            'end_time.required'       => 'وقت النهاية مطلوب.',
-            'end_time.date_format'    => 'صيغة الوقت يجب أن تكون (ساعة:دقيقة).',
-            'end_time.after'          => 'يجب أن يكون وقت النهاية بعد وقت البداية.',
+            'date.required' => 'حقل التاريخ مطلوب.',
+            'date.date' => 'صيغة التاريخ غير صحيحة.',
+            'date.after_or_equal' => 'يجب أن يكون التاريخ اليوم أو تاريخاً مستقبلياً.',
+            'start_time.required' => 'وقت البداية مطلوب.',
+            'start_time.date_format' => 'صيغة الوقت يجب أن تكون (ساعة:دقيقة).',
+            'end_time.required' => 'وقت النهاية مطلوب.',
+            'end_time.date_format' => 'صيغة الوقت يجب أن تكون (ساعة:دقيقة).',
+            'end_time.after' => 'يجب أن يكون وقت النهاية بعد وقت البداية.',
         ];
     }
 
@@ -43,9 +65,9 @@ class SetAvailabilityRequest extends FormRequest
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
-            'status'  => false,
+            'status' => false,
             'message' => 'خطأ في البيانات المدخلة',
-            'errors'  => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CallSession;
 use App\Models\SlotBooking;
 use App\Models\TeacherReport;
+use App\Models\TeacherSlot;
 use App\Services\AgoraService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -49,8 +50,8 @@ class StudentBookingController extends Controller
                 }
 
                 $teacher = $slot->teacher;
-                $slotStartDateTime = Carbon::parse($slot->date.' '.$slot->start_time);
-                $slotEndDateTime = Carbon::parse($slot->date.' '.$slot->end_time);
+                $slotStartDateTime = $slot->startDateTime();
+                $slotEndDateTime = $slot->endDateTime();
 
                 $callSession = CallSession::where('student_id', $user->id)
                     ->where('teacher_id', $slot->teacher_id)
@@ -113,13 +114,7 @@ class StudentBookingController extends Controller
                 ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
                 ->where('slot_bookings.user_id', $user->id)
                 ->whereIn('slot_bookings.status', ['scheduled', 'ongoing', 'completed'])
-                ->where(function ($query) use ($now) {
-                    $query->where('teacher_slots.date', '>', $now->toDateString())
-                        ->orWhere(function ($q) use ($now) {
-                            $q->where('teacher_slots.date', $now->toDateString())
-                                ->where('teacher_slots.end_time', '>', $now->toTimeString());
-                        });
-                })
+                ->tap(fn ($query) => TeacherSlot::applyNotEndedConstraint($query, $now, false, 'teacher_slots'))
                 ->orderBy('teacher_slots.date', 'asc')
                 ->orderBy('teacher_slots.start_time', 'asc')
                 ->select('slot_bookings.*')
@@ -128,8 +123,8 @@ class StudentBookingController extends Controller
             $bookingsPaginator->getCollection()->transform(function ($booking) use ($user, $now) {
                 $slot = $booking->slot;
                 $teacher = $slot->teacher;
-                $slotStart = Carbon::parse($slot->date.' '.$slot->start_time);
-                $slotEnd = Carbon::parse($slot->date.' '.$slot->end_time);
+                $slotStart = $slot->startDateTime();
+                $slotEnd = $slot->endDateTime();
 
                 $callSession = CallSession::where('student_id', $user->id)
                     ->where('teacher_id', $teacher->id)
@@ -270,8 +265,8 @@ class StudentBookingController extends Controller
             }
 
             $now = Carbon::now();
-            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
-            $slotEndTime = $slot->end_time ? Carbon::parse($slot->date.' '.$slot->end_time) : null;
+            $startTime = $slot->startDateTime();
+            $slotEndTime = $slot->endDateTime();
 
             if (in_array($booking->status, ['cancelled', 'missed'], true)) {
                 return response()->json(['status' => false, 'message' => 'انتهت هذه الجلسة بالفعل ولا يمكن الانضمام إليها.'], 400);

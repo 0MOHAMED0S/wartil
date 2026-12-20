@@ -9,12 +9,16 @@ use App\Http\Controllers\web\Admin\ContactSettingController;
 use App\Http\Controllers\web\Admin\CountryController;
 use App\Http\Controllers\web\Admin\CouponsController;
 use App\Http\Controllers\web\Admin\DashboardController;
+use App\Http\Controllers\web\Admin\DepartmentController;
 use App\Http\Controllers\web\Admin\PackageController;
 use App\Http\Controllers\web\Admin\ProfileController;
 use App\Http\Controllers\web\Admin\RecitationSessionController;
+use App\Http\Controllers\web\Admin\RoleController;
 use App\Http\Controllers\web\Admin\SettingController;
 use App\Http\Controllers\web\Admin\StudentsController;
 use App\Http\Controllers\web\Admin\SubscriptionsController;
+use App\Http\Controllers\web\Admin\SupervisorController;
+use App\Http\Controllers\web\Admin\SupervisorInvitationController;
 use App\Http\Controllers\web\Admin\TeacherController;
 use App\Http\Controllers\web\Admin\TrackController as AdminTrackController;
 use App\Http\Controllers\web\User\ContactController;
@@ -45,6 +49,12 @@ Route::prefix('admin')->group(function () {
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('admin.login');
 
     Route::post('/login', [AuthController::class, 'login'])->name('admin.login.post');
+
+    // Public Supervisor Invitation Activation Flow (Token-Gated)
+    Route::get('/supervisors/invite/{token}', [SupervisorInvitationController::class, 'show'])
+        ->name('admin.supervisors.invite.show');
+    Route::post('/supervisors/invite/{token}', [SupervisorInvitationController::class, 'activate'])
+        ->name('admin.supervisors.invite.activate');
 
     Route::middleware('admin')->group(function () {
 
@@ -96,6 +106,26 @@ Route::prefix('admin')->group(function () {
         Route::get('/teachers-export-pdf', [TeacherController::class, 'exportPdf'])->name('admin.teachers.export.pdf');
         Route::get('/students-export', [StudentsController::class, 'exportCsv'])->name('admin.students.export');
         Route::get('/students-export-pdf', [StudentsController::class, 'exportPdf'])->name('admin.students.export.pdf');
+
+        // Supervisors, Departments & Role Templates (Phase 1)
+        Route::get('/supervisors', [SupervisorController::class, 'index'])->name('admin.supervisors.index');
+        Route::get('/supervisors/guide-pdf', [SupervisorController::class, 'guidePdf'])->name('admin.supervisors.guide-pdf');
+        Route::post('/supervisors', [SupervisorController::class, 'store'])->name('admin.supervisors.store');
+        Route::post('/supervisors/preview-permissions', [SupervisorController::class, 'previewPermissions'])->name('admin.supervisors.preview-permissions');
+        Route::put('/supervisors/{supervisor}', [SupervisorController::class, 'update'])->name('admin.supervisors.update');
+        Route::patch('/supervisors/{supervisor}/status', [SupervisorController::class, 'updateStatus'])->name('admin.supervisors.status');
+        Route::post('/supervisors/{supervisor}/resend-invite', [SupervisorController::class, 'resendInvitation'])->name('admin.supervisors.resend_invite');
+
+        Route::post('/departments', [DepartmentController::class, 'store'])->name('admin.departments.store');
+        Route::put('/departments/{department}', [DepartmentController::class, 'update'])->name('admin.departments.update');
+        Route::patch('/departments/{department}/status', [DepartmentController::class, 'toggleStatus'])->name('admin.departments.status');
+        Route::delete('/departments/{department}', [DepartmentController::class, 'destroy'])->name('admin.departments.destroy');
+
+        Route::post('/roles', [RoleController::class, 'store'])->name('admin.roles.store');
+        Route::put('/roles/{role}', [RoleController::class, 'update'])->name('admin.roles.update');
+        Route::post('/roles/{role}/duplicate', [RoleController::class, 'duplicate'])->name('admin.roles.duplicate');
+        Route::patch('/roles/{role}/status', [RoleController::class, 'toggleStatus'])->name('admin.roles.status');
+        Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('admin.roles.destroy');
     });
 });
 

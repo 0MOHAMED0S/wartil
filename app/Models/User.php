@@ -58,6 +58,16 @@ class User extends Authenticatable
         return $this->role === 'student';
     }
 
+    public function isSupervisor(): bool
+    {
+        return $this->role === 'supervisor';
+    }
+
+    public function supervisorProfile()
+    {
+        return $this->hasOne(Supervisor::class, 'user_id');
+    }
+
     public function teacherProfile()
     {
         return $this->hasOne(Teacher::class, 'user_id');

@@ -49,8 +49,8 @@ class CompleteExpiredBookedSessions extends Command
                 continue;
             }
 
-            $slotEndTime = Carbon::parse($candidateSlot->date.' '.$candidateSlot->end_time);
-            if ($now->lessThan($slotEndTime)) {
+            $slotEndTime = $candidateSlot->endDateTime();
+            if (! $slotEndTime || $now->lessThan($slotEndTime)) {
                 continue;
             }
 
@@ -207,4 +207,3 @@ class CompleteExpiredBookedSessions extends Command
         }
     }
 }
-

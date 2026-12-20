@@ -419,6 +419,14 @@
                         <i class="fa-solid fa-globe"></i> الدول
                     </a>
                 </li>
+                @if (app(\App\Services\PermissionService::class)->can(auth()->user(), 'supervisors', 'view'))
+                    <li>
+                        <a href="{{ route('admin.supervisors.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.supervisors') ? 'active' : '' }}">
+                            <i class="fa-solid fa-user-shield"></i> المشرفون
+                        </a>
+                    </li>
+                @endif
                 <li>
                     <a href="{{ route('profile') }}"
                         class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'profile') ? 'active' : '' }}">

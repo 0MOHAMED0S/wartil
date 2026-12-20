@@ -42,13 +42,7 @@ class TeacherBookingController extends Controller
                 ->where('teacher_id', $teacher->id)
                 ->where('is_booked', true)
                 // المواعيد التي لم تنتهِ بعد (تاريخ اليوم وقته أو تاريخ مستقبلي)
-                ->where(function ($query) use ($now) {
-                    $query->where('date', '>', $now->toDateString())
-                        ->orWhere(function ($q) use ($now) {
-                            $q->where('date', $now->toDateString())
-                                ->where('end_time', '>', $now->toTimeString());
-                        });
-                })
+                ->tap(fn ($query) => TeacherSlot::applyNotEndedConstraint($query, $now, false, 'teacher_slots'))
                 ->orderBy('date', 'asc')
                 ->orderBy('start_time', 'asc')
                 ->first();
@@ -65,8 +59,8 @@ class TeacherBookingController extends Controller
             $booking = $soonestSlot->booking;
             $student = optional($booking)->user;
 
-            $slotStartDateTime = Carbon::parse($soonestSlot->date.' '.$soonestSlot->start_time);
-            $slotEndDateTime = Carbon::parse($soonestSlot->date.' '.$soonestSlot->end_time);
+            $slotStartDateTime = $soonestSlot->startDateTime();
+            $slotEndDateTime = $soonestSlot->endDateTime();
 
             $callSession = CallSession::where('teacher_id', $teacher->id)
                 ->where('student_id', optional($student)->id)
@@ -160,8 +154,8 @@ class TeacherBookingController extends Controller
                     return null;
                 }
 
-                $slotStartDateTime = Carbon::parse($slot->date.' '.$slot->start_time);
-                $slotEndDateTime = Carbon::parse($slot->date.' '.$slot->end_time);
+                $slotStartDateTime = $slot->startDateTime();
+                $slotEndDateTime = $slot->endDateTime();
 
                 // جلب جلسة المكالمة المرتبطة بالمعد
                 $callSession = CallSession::where('teacher_id', $teacher->id)
@@ -236,8 +230,8 @@ class TeacherBookingController extends Controller
     private function formatSlotData($slot, $teacher, $now)
     {
         $student = optional($slot->booking)->user;
-        $slotStartDateTime = Carbon::parse($slot->date.' '.$slot->start_time);
-        $slotEndDateTime = Carbon::parse($slot->date.' '.$slot->end_time);
+        $slotStartDateTime = $slot->startDateTime();
+        $slotEndDateTime = $slot->endDateTime();
 
         // جلب جلسة المكالمة مع التقييمات المرتبطة بها (Polymorphic Relation)
         $callSession = CallSession::where('teacher_id', $teacher->id)
@@ -294,8 +288,8 @@ class TeacherBookingController extends Controller
             }
 
             $now = Carbon::now();
-            $startTime = Carbon::parse($slot->date.' '.$slot->start_time);
-            $slotEndTime = $slot->end_time ? Carbon::parse($slot->date.' '.$slot->end_time) : null;
+            $startTime = $slot->startDateTime();
+            $slotEndTime = $slot->endDateTime();
 
             if (in_array($booking->status, ['cancelled', 'missed'], true)) {
                 return response()->json(['status' => false, 'message' => 'هذه المكالمة انتهت بالفعل.'], 400);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminLoginRequest;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -17,7 +18,7 @@ class AuthController extends Controller
 
     public function showLoginForm()
     {
-        if (Auth::guard('web')->check() && Auth::guard('web')->user()?->role === 'admin') {
+        if ($this->hasActiveDashboardSession()) {
             return redirect()->route('admin.dashboard');
         }
 
@@ -26,7 +27,7 @@ class AuthController extends Controller
 
     public function login(AdminLoginRequest $request)
     {
-        if (Auth::guard('web')->check() && Auth::guard('web')->user()?->role === 'admin') {
+        if ($this->hasActiveDashboardSession()) {
             return redirect()->route('admin.dashboard');
         }
 
@@ -45,7 +46,6 @@ class AuthController extends Controller
         $credentials = [
             'email' => $request->input('email'),
             'password' => $request->input('password'),
-            'role' => 'admin',
         ];
 
         if (! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
@@ -58,13 +58,50 @@ class AuthController extends Controller
                 ->onlyInput('email', 'remember');
         }
 
-        RateLimiter::clear($throttleKey);
+        /** @var User $user */
+        $user = Auth::guard('web')->user();
 
-        $request->session()->regenerate();
+        if ($user->role === 'admin') {
+            RateLimiter::clear($throttleKey);
+            $request->session()->regenerate();
 
-        return redirect()
-            ->intended(route('admin.dashboard'))
-            ->with('success', 'مرحباً بك في لوحة التحكم');
+            return redirect()
+                ->intended(route('admin.dashboard'))
+                ->with('success', 'مرحباً بك في لوحة التحكم');
+        }
+
+        if ($user->role === 'supervisor') {
+            $supervisor = $user->supervisorProfile()->first();
+
+            if (! $supervisor || ! $supervisor->isActive()) {
+                Auth::guard('web')->logout();
+                RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
+
+                return back()
+                    ->withErrors([
+                        'email' => 'حسابك غير مفعّل أو تم إيقافه، يرجى التواصل مع الإدارة.',
+                    ])
+                    ->onlyInput('email', 'remember');
+            }
+
+            RateLimiter::clear($throttleKey);
+            $request->session()->regenerate();
+            $supervisor->forceFill(['last_login_at' => now()])->save();
+
+            return redirect()
+                ->intended(route('admin.dashboard'))
+                ->with('success', 'مرحباً بك في لوحة التحكم');
+        }
+
+        // Reject student/teacher or other non-dashboard accounts without leaking role info
+        Auth::guard('web')->logout();
+        RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
+
+        return back()
+            ->withErrors([
+                'email' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
+            ])
+            ->onlyInput('email', 'remember');
     }
 
     public function logout(Request $request)
@@ -77,6 +114,27 @@ class AuthController extends Controller
         return redirect()
             ->route('admin.login')
             ->with('success', 'تم تسجيل الخروج بنجاح');
+    }
+
+    private function hasActiveDashboardSession(): bool
+    {
+        if (! Auth::guard('web')->check()) {
+            return false;
+        }
+
+        $user = Auth::guard('web')->user();
+
+        if ($user?->role === 'admin') {
+            return true;
+        }
+
+        if ($user?->role === 'supervisor') {
+            $supervisor = $user->supervisorProfile()->first();
+
+            return $supervisor !== null && $supervisor->isActive();
+        }
+
+        return false;
     }
 
     private function throttleKey(Request $request): string

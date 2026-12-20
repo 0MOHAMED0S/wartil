@@ -4,26 +4,60 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Support\Facades\Auth;
 
 class AdminMiddleware
 {
     /**
-     * Handle an incoming request.
-     *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * Allow Platform Owners (role === 'admin') unconditionally.
+     * Allow Supervisors (role === 'supervisor') ONLY while their supervisor profile is active.
+     * Immediately revoke sessions of suspended/archived/invited supervisors on their next request.
      */
     public function handle(Request $request, Closure $next)
-{
-    if (!auth()->check()) {
-        return redirect()->route('admin.login');
-    }
+    {
+        if (! Auth::guard('web')->check()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'غير مصرح بالدخول.'], 401);
+            }
 
-    if (!auth()->user()->isAdmin()) {
+            return redirect()->route('admin.login');
+        }
+
+        $user = Auth::guard('web')->user();
+
+        if ($user->isAdmin()) {
+            return $next($request);
+        }
+
+        if ($user->isSupervisor()) {
+            $supervisor = $user->supervisorProfile()->first();
+
+            if (! $supervisor || ! $supervisor->isActive()) {
+                Auth::guard('web')->logout();
+
+                if ($request->hasSession()) {
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                }
+
+                $message = 'تم إيقاف حسابك أو إلغاء صلاحية الوصول.';
+
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $message], 403);
+                }
+
+                return redirect()
+                    ->route('admin.login')
+                    ->withErrors(['email' => $message]);
+            }
+
+            if ($supervisor->last_action_at === null || $supervisor->last_action_at->lt(now()->subMinute())) {
+                $supervisor->forceFill(['last_action_at' => now()])->saveQuietly();
+            }
+
+            return $next($request);
+        }
+
         abort(403);
     }
-
-    return $next($request);
-}
-
 }

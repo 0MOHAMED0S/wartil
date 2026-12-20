@@ -338,8 +338,8 @@ class StudentTeacherController extends Controller
                     return ['outcome' => 'already_booked'];
                 }
 
-                $slotStart = Carbon::parse($slot->date.' '.$slot->start_time);
-                $slotEnd = Carbon::parse($slot->date.' '.$slot->end_time);
+                $slotStart = $slot->startDateTime();
+                $slotEnd = $slot->endDateTime();
 
                 if ($slotStart->isPast()) {
                     return ['outcome' => 'past_slot'];

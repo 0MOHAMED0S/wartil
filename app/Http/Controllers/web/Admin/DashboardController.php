@@ -10,6 +10,7 @@ use App\Models\Package;
 use App\Models\SlotBooking;
 use App\Models\Teacher;
 use App\Models\Teacher_application;
+use App\Models\TeacherSlot;
 use App\Models\User;
 use App\Models\WithdrawalRequest;
 use Carbon\Carbon;
@@ -96,25 +97,13 @@ class DashboardController extends Controller
         $liveBookedSessions = SlotBooking::query()
             ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
             ->where('slot_bookings.status', 'ongoing')
-            ->where(function ($query) use ($todayDate, $nowTime) {
-                $query->where('teacher_slots.date', '>', $todayDate)
-                    ->orWhere(function ($q) use ($todayDate, $nowTime) {
-                        $q->where('teacher_slots.date', $todayDate)
-                            ->where('teacher_slots.end_time', '>=', $nowTime);
-                    });
-            })
+            ->tap(fn ($query) => TeacherSlot::applyNotEndedConstraint($query, $now, true, 'teacher_slots'))
             ->count();
 
         $scheduledBookings = SlotBooking::query()
             ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
             ->where('slot_bookings.status', 'scheduled')
-            ->where(function ($query) use ($todayDate, $nowTime) {
-                $query->where('teacher_slots.date', '>', $todayDate)
-                    ->orWhere(function ($q) use ($todayDate, $nowTime) {
-                        $q->where('teacher_slots.date', $todayDate)
-                            ->where('teacher_slots.end_time', '>=', $nowTime);
-                    });
-            })
+            ->tap(fn ($query) => TeacherSlot::applyNotEndedConstraint($query, $now, true, 'teacher_slots'))
             ->count();
 
         $totalCalls = CallSession::count();

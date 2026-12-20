@@ -48,7 +48,12 @@ class CheckMissedSessions extends Command
             }
 
             // حساب وقت انتهاء الحصة وإضافة فترة السماح
-            $slotEndTime = Carbon::parse($slot->date.' '.$slot->end_time)->addMinutes($gracePeriodMinutes);
+            $resolvedEndTime = $slot->endDateTime();
+            if (! $resolvedEndTime) {
+                continue;
+            }
+
+            $slotEndTime = $resolvedEndTime->copy()->addMinutes($gracePeriodMinutes);
 
             // إذا كان الوقت الحالي قد تجاوز وقت انتهاء الحصة + 15 دقيقة
             if ($now->greaterThan($slotEndTime)) {

@@ -9,6 +9,7 @@ use App\Models\OtpCode;
 use App\Models\SlotBooking;
 use App\Models\Student;
 use App\Models\TeacherReport;
+use App\Models\TeacherSlot;
 use App\Models\User;
 use App\Models\UserPackage;
 use App\Services\OtpService;
@@ -182,13 +183,7 @@ class DependentController extends Controller
                 ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
                 ->where('slot_bookings.user_id', $dependent->id)
                 ->whereIn('slot_bookings.status', ['scheduled', 'ongoing'])
-                ->where(function ($query) use ($now) {
-                    $query->where('teacher_slots.date', '>', $now->toDateString())
-                        ->orWhere(function ($q) use ($now) {
-                            $q->where('teacher_slots.date', $now->toDateString())
-                                ->where('teacher_slots.end_time', '>', $now->toTimeString());
-                        });
-                })
+                ->tap(fn ($query) => TeacherSlot::applyNotEndedConstraint($query, $now, false, 'teacher_slots'))
                 ->orderBy('teacher_slots.date', 'asc')
                 ->orderBy('teacher_slots.start_time', 'asc')
                 ->select('slot_bookings.*', 'teacher_slots.date as slot_date', 'teacher_slots.start_time as slot_start_time')

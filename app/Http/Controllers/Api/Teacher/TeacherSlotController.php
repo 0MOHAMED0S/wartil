@@ -30,15 +30,30 @@ class TeacherSlotController extends Controller
         try {
             $date = $request->date;
             $startTime = Carbon::parse($date.' '.$request->start_time);
-            $endTime = Carbon::parse($date.' '.$request->end_time);
+            $endTime = TeacherSlot::resolveEndDateTime($date, $request->start_time, $request->end_time);
             $duration = 30;
 
             return DB::transaction(function () use ($startTime, $endTime, $teacher, $date, $duration) {
 
-                $existingSlots = TeacherSlot::where('teacher_id', $teacher->id)
+                $existingRanges = TeacherSlot::where('teacher_id', $teacher->id)
                     ->where('date', $date)
-                    ->pluck('start_time')
-                    ->toArray();
+                    ->get(['start_time', 'end_time'])
+                    ->map(function (TeacherSlot $slot): ?array {
+                        $rangeStart = TeacherSlot::parseTimeToMinutes($slot->start_time);
+                        $rangeEnd = TeacherSlot::resolveEndMinutes((string) $slot->start_time, (string) $slot->end_time);
+
+                        if ($rangeStart === null || $rangeEnd === null) {
+                            return null;
+                        }
+
+                        return [
+                            'start' => $rangeStart,
+                            'end' => $rangeEnd,
+                        ];
+                    })
+                    ->filter()
+                    ->values()
+                    ->all();
 
                 $slotsToInsert = [];
                 $tempStart = $startTime->copy();
@@ -47,7 +62,20 @@ class TeacherSlotController extends Controller
                     $slotStart = $tempStart->format('H:i:s');
                     $slotEnd = $tempStart->copy()->addMinutes($duration)->format('H:i:s');
 
-                    if (! in_array($slotStart, $existingSlots)) {
+                    $candStart = TeacherSlot::parseTimeToMinutes($slotStart);
+                    $candEnd = TeacherSlot::resolveEndMinutes($slotStart, $slotEnd);
+
+                    $hasOverlap = false;
+                    if ($candStart !== null && $candEnd !== null) {
+                        foreach ($existingRanges as $range) {
+                            if ($candStart < $range['end'] && $candEnd > $range['start']) {
+                                $hasOverlap = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (! $hasOverlap) {
                         $slotsToInsert[] = [
                             'teacher_id' => $teacher->id,
                             'date' => $date,
@@ -57,7 +85,13 @@ class TeacherSlotController extends Controller
                             'created_at' => now(),
                             'updated_at' => now(),
                         ];
-                        $existingSlots[] = $slotStart;
+
+                        if ($candStart !== null && $candEnd !== null) {
+                            $existingRanges[] = [
+                                'start' => $candStart,
+                                'end' => $candEnd,
+                            ];
+                        }
                     }
                     $tempStart->addMinutes($duration);
                 }
