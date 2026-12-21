@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Package\StorePackageRequest;
 use App\Http\Requests\Admin\Package\UpdatePackageRequest;
 use App\Models\Package;
+use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -48,7 +49,26 @@ class PackageController extends Controller
             $data['show_in_foreign'] = $request->has('show_in_foreign');
             $data['status'] = 'active';
 
-            Package::create($data);
+            $package = Package::create($data);
+
+            AuditLogService::record(
+                'packages',
+                'create',
+                "إنشاء باقة جديدة: {$package->name}",
+                $package,
+                "الباقة: {$package->name}",
+                null,
+                [
+                    'name' => $package->name,
+                    'egypt_price' => $package->egypt_price,
+                    'arab_price' => $package->arab_price,
+                    'foreign_price' => $package->foreign_price,
+                    'base_minutes' => $package->base_minutes,
+                    'bonus_minutes' => $package->bonus_minutes,
+                    'validity_days' => $package->validity_days,
+                    'status' => $package->status,
+                ]
+            );
 
             return redirect()
                 ->route('packages.index')
@@ -88,8 +108,40 @@ class PackageController extends Controller
                 }
             }
 
+            $oldSnapshot = [
+                'name' => $package->name,
+                'egypt_price' => $package->egypt_price,
+                'arab_price' => $package->arab_price,
+                'foreign_price' => $package->foreign_price,
+                'discount' => $package->discount,
+                'base_minutes' => $package->base_minutes,
+                'bonus_minutes' => $package->bonus_minutes,
+                'validity_days' => $package->validity_days,
+                'status' => $package->status,
+            ];
+
             \Illuminate\Support\Facades\Log::info('Package Update Data', ['id' => $package->id, 'data' => $data]);
             $package->forceFill($data)->save();
+
+            AuditLogService::record(
+                'packages',
+                'update',
+                "تحديث بيانات الباقة: {$package->name}",
+                $package,
+                "الباقة: {$package->name}",
+                $oldSnapshot,
+                [
+                    'name' => $package->name,
+                    'egypt_price' => $package->egypt_price,
+                    'arab_price' => $package->arab_price,
+                    'foreign_price' => $package->foreign_price,
+                    'discount' => $package->discount,
+                    'base_minutes' => $package->base_minutes,
+                    'bonus_minutes' => $package->bonus_minutes,
+                    'validity_days' => $package->validity_days,
+                    'status' => $package->status,
+                ]
+            );
 
             return redirect()
                 ->route('packages.index')
@@ -121,8 +173,25 @@ class PackageController extends Controller
             // إذا كان لديك جدول آخر مثل الطلبات (orders) يمكنك إضافة الشرط أيضاً:
             // if ($package->orders()->exists()) { ... }
 
+            $snapshot = [
+                'id' => (int) $package->id,
+                'name' => (string) $package->name,
+                'egypt_price' => $package->egypt_price,
+                'status' => $package->status,
+            ];
+
             // إذا لم تكن مرتبطة بأي شيء، قم بحذفها
             $package->delete();
+
+            AuditLogService::record(
+                'packages',
+                'delete',
+                "حذف الباقة: {$snapshot['name']}",
+                $package,
+                "الباقة: {$snapshot['name']}",
+                $snapshot,
+                null
+            );
 
             return redirect()
                 ->route('packages.index')

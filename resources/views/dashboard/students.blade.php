@@ -565,7 +565,7 @@
                 <div class="kpi-card d-flex align-items-center justify-content-between gap-3">
                     <div class="text-start">
                         <small class="text-muted fw-bold d-block mb-1">دقائق الرصيد النشطة</small>
-                        <h4 class="m-0 fw-bold text-dark">{{ number_format($totalMinutesRegistered) }}</h4>
+                        <h4 class="m-0 fw-bold text-dark">{{ is_numeric($totalMinutesRegistered) ? number_format($totalMinutesRegistered) : $totalMinutesRegistered }}</h4>
                         <small class="text-muted d-block mt-2" style="font-size: 0.72rem;">رصيد صالح وغير منتهي فقط</small>
                     </div>
                     <div class="stat-icon bg-warning bg-opacity-10 text-warning rounded-4">
@@ -689,18 +689,20 @@
                         @endif
                     </div>
 
-                    <div class="d-flex align-items-center gap-2">
-                        @if (Route::has('admin.students.export'))
-                            <a href="{{ route('admin.students.export', request()->query()) }}" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-bold">
-                                <i class="fa-solid fa-file-csv me-1"></i> تصدير CSV
-                            </a>
-                        @endif
-                        @if (Route::has('admin.students.export.pdf'))
-                            <a href="{{ route('admin.students.export.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-bold">
-                                <i class="fa-solid fa-file-pdf me-1"></i> تصدير PDF
-                            </a>
-                        @endif
-                    </div>
+                    @canPerm('students', 'export')
+                        <div class="d-flex align-items-center gap-2">
+                            @if (Route::has('admin.students.export'))
+                                <a href="{{ route('admin.students.export', request()->query()) }}" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-bold">
+                                    <i class="fa-solid fa-file-csv me-1"></i> تصدير CSV
+                                </a>
+                            @endif
+                            @if (Route::has('admin.students.export.pdf'))
+                                <a href="{{ route('admin.students.export.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-bold">
+                                    <i class="fa-solid fa-file-pdf me-1"></i> تصدير PDF
+                                </a>
+                            @endif
+                        </div>
+                    @endcanPerm
                 </div>
             </div>
         </form>
@@ -788,10 +790,14 @@
                                     </td>
 
                                     <td class="p-3 border-bottom-0 text-center">
-                                        <span class="fw-bold {{ $student->total_minutes > 0 ? 'text-dark' : 'text-danger' }}">
-                                            {{ number_format($student->total_minutes) }}
-                                        </span>
-                                        <small class="text-muted d-block" style="font-size: 0.7rem;">دقيقة نشطة</small>
+                                        @if (is_numeric($student->total_minutes))
+                                            <span class="fw-bold {{ $student->total_minutes > 0 ? 'text-dark' : 'text-danger' }}">
+                                                {{ number_format($student->total_minutes) }}
+                                            </span>
+                                            <small class="text-muted d-block" style="font-size: 0.7rem;">دقيقة نشطة</small>
+                                        @else
+                                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">{{ $student->total_minutes }}</span>
+                                        @endif
                                     </td>
 
                                     <td class="p-3 border-bottom-0 text-center">
@@ -807,14 +813,16 @@
                                                 data-student-id="{{ $student->id }}" title="عرض الملف 360°">
                                                 <i class="fa-solid fa-eye"></i>
                                             </button>
-                                            <button type="button" class="action-btn text-primary js-edit-student"
-                                                data-student-id="{{ $student->id }}" title="تعديل البيانات">
-                                                <i class="fa-solid fa-pen"></i>
-                                            </button>
-                                            <button type="button" class="action-btn text-warning js-gift-student"
-                                                data-student-id="{{ $student->id }}" title="إهداء باقة">
-                                                <i class="fa-solid fa-gift"></i>
-                                            </button>
+                                            @canPerm('students', 'edit')
+                                                <button type="button" class="action-btn text-primary js-edit-student"
+                                                    data-student-id="{{ $student->id }}" title="تعديل البيانات">
+                                                    <i class="fa-solid fa-pen"></i>
+                                                </button>
+                                                <button type="button" class="action-btn text-warning js-gift-student"
+                                                    data-student-id="{{ $student->id }}" title="إهداء باقة">
+                                                    <i class="fa-solid fa-gift"></i>
+                                                </button>
+                                            @endcanPerm
                                         </div>
                                     </td>
                                 </tr>
@@ -979,14 +987,16 @@
                                     </div>
                                 </div>
 
-                                <div class="d-flex gap-2 mt-3">
-                                    <button type="button" id="modalQuickEditBtn" class="btn btn-outline-primary btn-sm rounded-pill flex-grow-1 fw-bold">
-                                        <i class="fa-solid fa-pen me-1"></i> تعديل البيانات
-                                    </button>
-                                    <button type="button" id="modalQuickGiftBtn" class="btn btn-outline-warning btn-sm rounded-pill flex-grow-1 fw-bold">
-                                        <i class="fa-solid fa-gift me-1"></i> إهداء باقة
-                                    </button>
-                                </div>
+                                @canPerm('students', 'edit')
+                                    <div class="d-flex gap-2 mt-3">
+                                        <button type="button" id="modalQuickEditBtn" class="btn btn-outline-primary btn-sm rounded-pill flex-grow-1 fw-bold">
+                                            <i class="fa-solid fa-pen me-1"></i> تعديل البيانات
+                                        </button>
+                                        <button type="button" id="modalQuickGiftBtn" class="btn btn-outline-warning btn-sm rounded-pill flex-grow-1 fw-bold">
+                                            <i class="fa-solid fa-gift me-1"></i> إهداء باقة
+                                        </button>
+                                    </div>
+                                @endcanPerm
                             </div>
                         </div>
 
@@ -1275,7 +1285,9 @@
                     hierarchyBadge.textContent = 'حساب مستقل';
                 }
 
-                document.getElementById('modalActiveMinutes').textContent = Number(student.total_minutes || 0).toLocaleString();
+                document.getElementById('modalActiveMinutes').textContent = typeof student.total_minutes === 'number'
+                    ? Number(student.total_minutes).toLocaleString()
+                    : String(student.total_minutes ?? '0');
                 document.getElementById('modalCompletedCalls').textContent = Number(student.completed_calls_count || 0).toLocaleString();
                 document.getElementById('modalCompletedBookings').textContent = Number(student.completed_bookings_count || 0).toLocaleString();
 
@@ -1395,13 +1407,13 @@
                 });
 
                 // أزرار الانتقال السريع من داخل مودال التفاصيل
-                document.getElementById('modalQuickEditBtn').addEventListener('click', () => {
+                document.getElementById('modalQuickEditBtn')?.addEventListener('click', () => {
                     if (!activeDetailsStudentId) return;
                     bootstrap.Modal.getOrCreateInstance(document.getElementById('studentDetailsModal')).hide();
                     showEditModal(activeDetailsStudentId);
                 });
 
-                document.getElementById('modalQuickGiftBtn').addEventListener('click', () => {
+                document.getElementById('modalQuickGiftBtn')?.addEventListener('click', () => {
                     if (!activeDetailsStudentId) return;
                     bootstrap.Modal.getOrCreateInstance(document.getElementById('studentDetailsModal')).hide();
                     showGiftModal(activeDetailsStudentId);

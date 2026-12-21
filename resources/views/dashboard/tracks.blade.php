@@ -590,9 +590,11 @@
                     إدارة مناهج التلاوة والحفظ، متابعة فئات التسعير بالجنيه المصري، وإسناد المسارات للمعلمين.
                 </p>
             </div>
-            <button type="button" class="btn btn-premium" data-bs-toggle="modal" data-bs-target="#addTrackModal">
-                <i class="fa-solid fa-plus me-2"></i> إضافة مسار جديد
-            </button>
+            @canPerm('tracks', 'create')
+                <button type="button" class="btn btn-premium" data-bs-toggle="modal" data-bs-target="#addTrackModal">
+                    <i class="fa-solid fa-plus me-2"></i> إضافة مسار جديد
+                </button>
+            @endcanPerm
         </div>
 
         {{-- 1. Executive 4-Card KPI Row --}}
@@ -699,15 +701,17 @@
         </div>
 
         <div class="row g-3 mb-5" id="tracksGrid">
-            <div class="col-12 col-md-6 col-lg-4 col-xl-3">
-                <div class="add-track-card" data-bs-toggle="modal" data-bs-target="#addTrackModal">
-                    <div class="kpi-icon mb-3" style="width: 56px; height: 56px; border-radius: 50%; background: #f0fdfa; color: #0d9488; font-size: 1.4rem;">
-                        <i class="fa-solid fa-plus"></i>
+            @canPerm('tracks', 'create')
+                <div class="col-12 col-md-6 col-lg-4 col-xl-3">
+                    <div class="add-track-card" data-bs-toggle="modal" data-bs-target="#addTrackModal">
+                        <div class="kpi-icon mb-3" style="width: 56px; height: 56px; border-radius: 50%; background: #f0fdfa; color: #0d9488; font-size: 1.4rem;">
+                            <i class="fa-solid fa-plus"></i>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-1">إضافة مسار جديد</h6>
+                        <small class="text-muted">إنشاء منهج تعليمي جديد للمنصة</small>
                     </div>
-                    <h6 class="fw-bold text-dark mb-1">إضافة مسار جديد</h6>
-                    <small class="text-muted">إنشاء منهج تعليمي جديد للمنصة</small>
                 </div>
-            </div>
+            @endcanPerm
 
             @foreach ($tracks as $track)
                 <div class="col-12 col-md-6 col-lg-4 col-xl-3 js-track-item" data-status="{{ $track->status }}">
@@ -723,14 +727,18 @@
                             </div>
 
                             <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="icon-action-btn js-open-edit-track"
-                                    data-track-id="{{ $track->id }}" title="تعديل المسار">
-                                    <i class="fa-solid fa-pen"></i>
-                                </button>
-                                <button type="button" class="icon-action-btn btn-del js-open-delete-track"
-                                    data-track-id="{{ $track->id }}" title="حذف المسار">
-                                    <i class="fa-solid fa-trash-can"></i>
-                                </button>
+                                @canPerm('tracks', 'edit')
+                                    <button type="button" class="icon-action-btn js-open-edit-track"
+                                        data-track-id="{{ $track->id }}" title="تعديل المسار">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                @endcanPerm
+                                @canPerm('tracks', 'delete')
+                                    <button type="button" class="icon-action-btn btn-del js-open-delete-track"
+                                        data-track-id="{{ $track->id }}" title="حذف المسار">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                @endcanPerm
                             </div>
                         </div>
 
@@ -961,10 +969,12 @@
                                         {{-- Actions --}}
                                         <td class="text-end">
                                             <div class="d-inline-flex align-items-center gap-1">
-                                                <button type="button" class="icon-action-btn text-warning js-open-teacher-tracks"
-                                                    data-teacher-id="{{ $item->id }}" title="تعديل المسارات">
-                                                    <i class="fa-solid fa-layer-group"></i>
-                                                </button>
+                                                @canPerm('tracks', 'assign')
+                                                    <button type="button" class="icon-action-btn text-warning js-open-teacher-tracks"
+                                                        data-teacher-id="{{ $item->id }}" title="تعديل المسارات">
+                                                        <i class="fa-solid fa-layer-group"></i>
+                                                    </button>
+                                                @endcanPerm
                                                 <button type="button" class="icon-action-btn text-success js-open-teacher-details"
                                                     data-teacher-id="{{ $item->id }}" title="عرض الملف الكامل">
                                                     <i class="fa-solid fa-id-card"></i>
@@ -1028,10 +1038,12 @@
                                 </div>
 
                                 <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill flex-grow-1 fw-bold js-open-teacher-tracks"
-                                        data-teacher-id="{{ $item->id }}">
-                                        <i class="fa-solid fa-layer-group me-1"></i> تعديل المسارات
-                                    </button>
+                                    @canPerm('tracks', 'assign')
+                                        <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill flex-grow-1 fw-bold js-open-teacher-tracks"
+                                            data-teacher-id="{{ $item->id }}">
+                                            <i class="fa-solid fa-layer-group me-1"></i> تعديل المسارات
+                                        </button>
+                                    @endcanPerm
                                     <button type="button" class="btn btn-sm btn-outline-success rounded-pill flex-grow-1 fw-bold js-open-teacher-details"
                                         data-teacher-id="{{ $item->id }}">
                                         <i class="fa-solid fa-id-card me-1"></i> الملف الكامل

@@ -16,6 +16,29 @@ class PermissionService
         'all' => 4,
     ];
 
+    /**
+     * Ordered landing route map for smart post-login and dashboard redirects.
+     *
+     * @var array<string, string>
+     */
+    private const MODULE_LANDING_ROUTES = [
+        'dashboard' => 'admin.dashboard',
+        'students' => 'admin.students',
+        'teachers' => 'teachers.index',
+        'teacher_categories' => 'teacher-categories.index',
+        'tracks' => 'tracks.index',
+        'maqraa' => 'admin.recitations.create',
+        'bookings' => 'admin.bookings.index',
+        'calls' => 'calls.index',
+        'packages' => 'packages.index',
+        'subscriptions' => 'admin.subscriptions',
+        'withdrawals' => 'admin.withdrawals.index',
+        'coupons' => 'coupons.index',
+        'ads' => 'ads.index',
+        'settings' => 'settings.freeMinutes',
+        'supervisors' => 'admin.supervisors.index',
+    ];
+
     public function isOwner(?User $user): bool
     {
         return $user !== null && $user->role === 'admin';
@@ -310,6 +333,93 @@ class PermissionService
     }
 
     /**
+     * @return list<string>
+     */
+    public function hiddenFields(?User $user): array
+    {
+        return $this->hiddenFieldsFor($user);
+    }
+
+    /**
+     * Resolve the effective data visibility scope for a user on a module/action.
+     * Combines role/override scope with supervisor-level scope_config['default_scope']
+     * using most-restrictive-wins when a supervisor has an explicit narrower scope.
+     */
+    public function effectiveScopeFor(?User $user, string $module, string $action = 'view'): string
+    {
+        if ($this->isOwner($user)) {
+            return 'all';
+        }
+
+        if ($user === null || $user->role !== 'supervisor') {
+            return 'assigned';
+        }
+
+        $supervisor = $user->supervisorProfile()->first();
+        if (! $supervisor || ! $supervisor->isActive()) {
+            return 'assigned';
+        }
+
+        $effective = $this->resolveEffectivePermissions($supervisor);
+        $permissionScope = $effective['scopes'][$module][$action]
+            ?? $effective['scopes'][$module]['view']
+            ?? 'all';
+
+        $supervisorDefaultScope = (string) ($supervisor->scope_config['default_scope'] ?? '');
+        if ($this->isValidScope($supervisorDefaultScope)) {
+            return $this->pickNarrowerScope($permissionScope, $supervisorDefaultScope);
+        }
+
+        return $this->isValidScope($permissionScope) ? $permissionScope : 'all';
+    }
+
+    /**
+     * Return the first permitted dashboard route name for smart login/landing redirects,
+     * or null if the supervisor has zero permitted modules.
+     */
+    public function firstPermittedRoute(?User $user): ?string
+    {
+        if ($this->isOwner($user)) {
+            return 'admin.dashboard';
+        }
+
+        if ($user === null || $user->role !== 'supervisor') {
+            return null;
+        }
+
+        $supervisor = $user->supervisorProfile()->first();
+        if (! $supervisor || ! $supervisor->isActive()) {
+            return null;
+        }
+
+        $effective = $this->resolveEffectivePermissions($supervisor);
+
+        foreach (self::MODULE_LANDING_ROUTES as $module => $routeName) {
+            if (($effective['permissions'][$module]['view'] ?? false) === true) {
+                return $routeName;
+            }
+        }
+
+        if (($effective['permissions']['supervisors']['view_audit'] ?? false) === true) {
+            return 'admin.audit-logs.index';
+        }
+
+        return null;
+    }
+
+    public function moduleLabel(string $module): string
+    {
+        return (string) ($this->modules()[$module]['label'] ?? $module);
+    }
+
+    public function actionLabel(string $action): string
+    {
+        $labels = (array) config('permissions.action_labels', []);
+
+        return (string) ($labels[$action] ?? $action);
+    }
+
+    /**
      * Enforce Anti-Privilege-Escalation:
      * - Platform Owners bypass.
      * - A supervisor can NEVER edit their own account, roles, permissions, or status.
@@ -366,5 +476,12 @@ class PermissionService
 
         return $candidateWeight > $currentWeight ? $candidate : $current;
     }
-}
 
+    private function pickNarrowerScope(string $current, string $candidate): string
+    {
+        $currentWeight = self::SCOPE_PRIORITY[$current] ?? 4;
+        $candidateWeight = self::SCOPE_PRIORITY[$candidate] ?? 4;
+
+        return $candidateWeight < $currentWeight ? $candidate : $current;
+    }
+}

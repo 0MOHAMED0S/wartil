@@ -6,13 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Models\Country;
 use App\Models\Order;
 use App\Models\Package;
+use App\Services\DataScopeService;
 use App\Services\PricingEngineService;
+use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class SubscriptionsController extends Controller
 {
+    public function __construct(
+        private readonly DataScopeService $dataScope,
+        private readonly SensitiveDataService $sensitiveData
+    ) {}
+
     private const ALLOWED_STATUSES = ['paid', 'pending', 'failed'];
 
     private const ALLOWED_PERIODS = ['today', 'month', 'year'];
@@ -22,13 +29,18 @@ class SubscriptionsController extends Controller
     public function index(Request $request, PricingEngineService $pricingService)
     {
         $now = Carbon::now();
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
 
         // 1. Full catalog lists for filter dropdowns (NOT limited to current page rows)
         $countries = Country::orderBy('name')->get(['id', 'name']);
         $packages = Package::orderBy('name')->get(['id', 'name']);
 
-        // 2. Base Filtered Query (applies all active filters EXCEPT status so KPIs & status pills stay accurate)
+        // 2. Base Filtered Query (applies data scope + all active filters EXCEPT status so KPIs & status pills stay accurate)
         $baseQuery = Order::query();
+        if ($actor) {
+            $this->dataScope->scopeSubscriptions($baseQuery, $actor, 'view');
+        }
         $this->applySharedFilters($baseQuery, $request, $now);
 
         // 3. Accurate Server-Side Financial KPIs & Per-Status Counts (Bounded-Memory Chunking, Zero Full-Table Hydration)
@@ -140,8 +152,12 @@ class SubscriptionsController extends Controller
             $isGift = (bool) $order->is_gift;
 
             $userName = $userIsDeleted ? 'مستخدم محذوف' : (string) $user->name;
-            $userEmail = $userIsDeleted ? '' : (string) ($user->email ?? '');
-            $userPhone = (! $userIsDeleted && $student && filled($student->phone)) ? (string) $student->phone : null;
+            $userEmail = $userIsDeleted
+                ? ''
+                : ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($user->email ?? ''));
+            $userPhone = (! $userIsDeleted && $student && filled($student->phone))
+                ? ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) $student->phone)
+                : null;
             $userPhotoUrl = $userIsDeleted
                 ? null
                 : $this->formatProfilePhotoUrl($student?->getRawOriginal('profile_photo_path'));

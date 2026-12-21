@@ -211,32 +211,36 @@
         {{-- Control Row: Registration Status & Export --}}
         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3 mb-3 mt-3">
             {{-- Switch --}}
-            <div class="registration-control d-flex align-items-center justify-content-center justify-content-sm-start bg-white border rounded-pill px-3 py-2 shadow-sm gap-2" style="font-size: 0.9rem; width: fit-content;">
-                <span class="text-muted fw-bold">حالة التسجيل:</span>
-                <form action="{{ route('settings.toggleRegistration') }}" method="POST" class="m-0 d-flex align-items-center">
-                    @csrf
-                    <div class="form-check form-switch m-0 d-flex align-items-center gap-1">
-                        @php
-                            $setting = \App\Models\Setting::first();
-                            $isOpen = optional($setting)->teacher_application_status === 'open';
-                        @endphp
-                        <input class="form-check-input" type="checkbox" name="teacher_application_status" id="registrationToggle" onchange="this.form.submit()" {{ $isOpen ? 'checked' : '' }}>
-                        <label class="status-text mb-0 {{ $isOpen ? 'text-success' : 'text-danger' }} fw-bold" for="registrationToggle" style="cursor: pointer; padding-right: 5px;">
-                            {{ $isOpen ? 'مفتوح' : 'مغلق' }}
-                        </label>
-                    </div>
-                </form>
-            </div>
+            @canPerm('settings', 'edit')
+                <div class="registration-control d-flex align-items-center justify-content-center justify-content-sm-start bg-white border rounded-pill px-3 py-2 shadow-sm gap-2" style="font-size: 0.9rem; width: fit-content;">
+                    <span class="text-muted fw-bold">حالة التسجيل:</span>
+                    <form action="{{ route('settings.toggleRegistration') }}" method="POST" class="m-0 d-flex align-items-center">
+                        @csrf
+                        <div class="form-check form-switch m-0 d-flex align-items-center gap-1">
+                            @php
+                                $setting = \App\Models\Setting::first();
+                                $isOpen = optional($setting)->teacher_application_status === 'open';
+                            @endphp
+                            <input class="form-check-input" type="checkbox" name="teacher_application_status" id="registrationToggle" onchange="this.form.submit()" {{ $isOpen ? 'checked' : '' }}>
+                            <label class="status-text mb-0 {{ $isOpen ? 'text-success' : 'text-danger' }} fw-bold" for="registrationToggle" style="cursor: pointer; padding-right: 5px;">
+                                {{ $isOpen ? 'مفتوح' : 'مغلق' }}
+                            </label>
+                        </div>
+                    </form>
+                </div>
+            @endcanPerm
 
             {{-- أزرار التصدير --}}
-            <div class="d-flex flex-wrap justify-content-end gap-2">
-                <a href="{{ route('admin.teachers.export', request()->query()) }}" class="btn btn-outline-success btn-sm fw-bold flex-grow-1 flex-sm-grow-0 text-center shadow-sm d-flex align-items-center justify-content-center gap-1">
-                    <i class="fa-solid fa-file-csv"></i> تصدير (CSV)
-                </a>
-                <a href="{{ route('admin.teachers.export.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm fw-bold flex-grow-1 flex-sm-grow-0 text-center shadow-sm d-flex align-items-center justify-content-center gap-1">
-                    <i class="fa-solid fa-file-pdf"></i> تصدير (PDF)
-                </a>
-            </div>
+            @canPerm('teachers', 'export')
+                <div class="d-flex flex-wrap justify-content-end gap-2">
+                    <a href="{{ route('admin.teachers.export', request()->query()) }}" class="btn btn-outline-success btn-sm fw-bold flex-grow-1 flex-sm-grow-0 text-center shadow-sm d-flex align-items-center justify-content-center gap-1">
+                        <i class="fa-solid fa-file-csv"></i> تصدير (CSV)
+                    </a>
+                    <a href="{{ route('admin.teachers.export.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm fw-bold flex-grow-1 flex-sm-grow-0 text-center shadow-sm d-flex align-items-center justify-content-center gap-1">
+                        <i class="fa-solid fa-file-pdf"></i> تصدير (PDF)
+                    </a>
+                </div>
+            @endcanPerm
         </div>
 
         {{-- Table --}}
@@ -257,7 +261,13 @@
                             @forelse($teachers as $teacher)
                                 @php
                                     $userName = optional(optional($teacher->profile)->user)->name ?? $teacher->full_name;
-                                    $userEmail = optional(optional($teacher->profile)->user)->email ?? $teacher->email;
+                                    $hideContact = $hideContact ?? app(\App\Services\SensitiveDataService::class)->isHidden(auth()->user(), 'contact_info');
+                                    $hideDocuments = $hideDocuments ?? app(\App\Services\SensitiveDataService::class)->isHidden(auth()->user(), 'documents');
+                                    $hideBalances = $hideBalances ?? app(\App\Services\SensitiveDataService::class)->isHidden(auth()->user(), 'balances');
+                                    $userEmail = $hideContact
+                                        ? 'محجوب'
+                                        : (optional(optional($teacher->profile)->user)->email ?? $teacher->email);
+                                    $displayPhone = $hideContact ? 'محجوب' : $teacher->phone;
 
                                     $imageUrl = $teacher->display_photo_url ?? null;
                                     if (!$imageUrl) {
@@ -280,8 +290,8 @@
                                         }
                                     }
 
-                                    $cvUrl = $teacher->display_cv_url ?? null;
-                                    if (!$cvUrl) {
+                                    $cvUrl = $hideDocuments ? null : ($teacher->display_cv_url ?? null);
+                                    if (! $hideDocuments && ! $cvUrl) {
                                         $rawCv = $teacher->getAttributes()['cv_pdf_path'] ?? $teacher->getRawOriginal('cv_pdf_path') ?? $teacher->cv_pdf_path;
                                         if ($rawCv) {
                                             if (filter_var($rawCv, FILTER_VALIDATE_URL)) {
@@ -318,11 +328,13 @@
                                                 </span>
                                                 <span style="color: #64748b; font-size: 0.85rem;"><i class="fa-solid fa-envelope me-1"></i>{{ $userEmail }}</span>
                                                 <div class="d-flex gap-3 align-items-center mt-1">
-                                                    <span style="color: #0d9488; font-size: 0.85rem; font-weight: 600;"><i class="fa-solid fa-phone me-1"></i><span dir="ltr">{{ $teacher->phone }}</span></span>
+                                                    <span style="color: #0d9488; font-size: 0.85rem; font-weight: 600;"><i class="fa-solid fa-phone me-1"></i><span dir="ltr">{{ $displayPhone }}</span></span>
                                                     @if($cvUrl)
                                                         <a href="{{ $cvUrl }}" target="_blank" class="badge bg-soft-danger text-danger text-decoration-none" title="عرض السيرة الذاتية" style="font-size: 0.75rem;">
                                                             <i class="fa-solid fa-file-pdf me-1"></i> السيرة الذاتية
                                                         </a>
+                                                    @elseif($hideDocuments)
+                                                        <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.75rem;">المستندات محجوبة</span>
                                                     @endif
                                                 </div>
                                             </div>
@@ -422,7 +434,7 @@
                                                     $totalMinutes = optional($teacher->profile)->minutes ?? 0;
                                                     $totalHours = floor($totalMinutes / 60);
                                                 @endphp
-                                                <span class="ms-4 text-success fw-bold">{{ $totalHours }} ساعة</span>
+                                                <span class="ms-4 text-success fw-bold">{{ $hideBalances ? 'محجوب' : ($totalHours . ' ساعة') }}</span>
                                             </div>
                                             <div style="font-size: 0.85rem; color: #334155;">
                                                 <i class="fa-solid fa-wifi text-muted" style="width:18px;"></i>
@@ -463,84 +475,94 @@
                                             </div>
                                             
                                             @if ($teacher->status == 'pending')
-                                                <form action="{{ route('teacher.approve', $teacher->id) }}" method="POST" id="approveForm{{ $teacher->id }}" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 mb-0" enctype="multipart/form-data">
-                                                    @csrf
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 220px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-envelope"></i></span>
-                                                        <input type="email" name="email" class="form-control border-start-0" value="{{ $teacher->email }}" required placeholder="البريد الإلكتروني">
-                                                    </div>
-                                                    
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 180px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-layer-group"></i></span>
-                                                        <select name="category_id" class="form-select border-start-0 fw-bold" required>
-                                                            <option value="">-- اختر الفئة --</option>
-                                                            @foreach($categories as $category)
-                                                                <option value="{{ $category->id }}">{{ $category->name }}</option>
-                                                            @endforeach
-                                                        </select>
-                                                    </div>
-                                                    
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 180px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
-                                                        <input type="password" name="password" class="form-control border-start-0" placeholder="كلمة المرور (للتفعيل)" required minlength="8">
-                                                    </div>
-                                                </form>
+                                                @canPerm('teachers', 'approve')
+                                                    <form action="{{ route('teacher.approve', $teacher->id) }}" method="POST" id="approveForm{{ $teacher->id }}" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 mb-0" enctype="multipart/form-data">
+                                                        @csrf
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 220px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-envelope"></i></span>
+                                                            <input type="email" name="email" class="form-control border-start-0" value="{{ $hideContact ? '' : $teacher->email }}" required placeholder="البريد الإلكتروني">
+                                                        </div>
+                                                        
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 180px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-layer-group"></i></span>
+                                                            <select name="category_id" class="form-select border-start-0 fw-bold" required>
+                                                                <option value="">-- اختر الفئة --</option>
+                                                                @foreach($categories as $category)
+                                                                    <option value="{{ $category->id }}">{{ $category->name }}</option>
+                                                                @endforeach
+                                                            </select>
+                                                        </div>
+                                                        
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 180px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
+                                                            <input type="password" name="password" class="form-control border-start-0" placeholder="كلمة المرور (للتفعيل)" required minlength="8">
+                                                        </div>
+                                                    </form>
+                                                @endcanPerm
                                                 
                                                 <div class="d-flex align-items-center gap-2 ms-xl-auto mt-2 mt-xl-0">
-                                                    <button type="submit" form="approveForm{{ $teacher->id }}" class="btn btn-sm btn-success fw-bold px-3 shadow-sm rounded-3">
-                                                        <i class="fa-solid fa-check me-1"></i> قبول وتفعيل
-                                                    </button>
-                                                    <form action="{{ route('teacher.reject', $teacher->id) }}" method="POST" class="m-0">
-                                                        @csrf
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger fw-bold px-3 shadow-sm rounded-3" onclick="return confirm('هل أنت متأكد من رفض هذا الطلب؟')">
-                                                            <i class="fa-solid fa-xmark me-1"></i> رفض
+                                                    @canPerm('teachers', 'approve')
+                                                        <button type="submit" form="approveForm{{ $teacher->id }}" class="btn btn-sm btn-success fw-bold px-3 shadow-sm rounded-3">
+                                                            <i class="fa-solid fa-check me-1"></i> قبول وتفعيل
                                                         </button>
-                                                    </form>
+                                                    @endcanPerm
+                                                    @canPerm('teachers', 'reject')
+                                                        <form action="{{ route('teacher.reject', $teacher->id) }}" method="POST" class="m-0">
+                                                            @csrf
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger fw-bold px-3 shadow-sm rounded-3" onclick="return confirm('هل أنت متأكد من رفض هذا الطلب؟')">
+                                                                <i class="fa-solid fa-xmark me-1"></i> رفض
+                                                            </button>
+                                                        </form>
+                                                    @endcanPerm
                                                 </div>
                                             
                                             @elseif($teacher->status == 'approved' || $teacher->status == 'not_active')
-                                                <form action="{{ route('teacher.updateDetails', $teacher->id) }}" method="POST" id="updateForm{{ $teacher->id }}" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 mb-0" enctype="multipart/form-data">
-                                                    @csrf
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 180px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-user"></i></span>
-                                                        <input type="text" name="name" class="form-control border-start-0" value="{{ $userName }}" required placeholder="الاسم">
-                                                    </div>
+                                                @canPerm('teachers', 'edit')
+                                                    <form action="{{ route('teacher.updateDetails', $teacher->id) }}" method="POST" id="updateForm{{ $teacher->id }}" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 mb-0" enctype="multipart/form-data">
+                                                        @csrf
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 180px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-user"></i></span>
+                                                            <input type="text" name="name" class="form-control border-start-0" value="{{ $userName }}" required placeholder="الاسم">
+                                                        </div>
 
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 200px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-envelope"></i></span>
-                                                        <input type="email" name="email" class="form-control border-start-0" value="{{ $userEmail }}" required placeholder="البريد الإلكتروني">
-                                                    </div>
-                                                    
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 150px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-signal"></i></span>
-                                                        <select name="status" class="form-select border-start-0 fw-bold {{ $teacher->status == 'approved' ? 'text-success' : 'text-secondary' }}">
-                                                            <option value="approved" {{ $teacher->status == 'approved' ? 'selected' : '' }}>نشط (مقبول)</option>
-                                                            <option value="not_active" {{ $teacher->status == 'not_active' ? 'selected' : '' }}>غير مفعل</option>
-                                                        </select>
-                                                    </div>
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 200px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-envelope"></i></span>
+                                                            <input type="email" name="email" class="form-control border-start-0" value="{{ $hideContact ? '' : $userEmail }}" required placeholder="البريد الإلكتروني">
+                                                        </div>
+                                                        
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 150px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-signal"></i></span>
+                                                            <select name="status" class="form-select border-start-0 fw-bold {{ $teacher->status == 'approved' ? 'text-success' : 'text-secondary' }}">
+                                                                <option value="approved" {{ $teacher->status == 'approved' ? 'selected' : '' }}>نشط (مقبول)</option>
+                                                                <option value="not_active" {{ $teacher->status == 'not_active' ? 'selected' : '' }}>غير مفعل</option>
+                                                            </select>
+                                                        </div>
 
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 150px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-layer-group"></i></span>
-                                                        <select name="category_id" class="form-select border-start-0 fw-bold" required>
-                                                            <option value="" disabled>-- اختر الفئة --</option>
-                                                            @foreach($categories as $category)
-                                                                <option value="{{ $category->id }}" {{ (optional($teacher->profile)->category_id == $category->id) ? 'selected' : '' }}>
-                                                                    {{ $category->name }}
-                                                                </option>
-                                                            @endforeach
-                                                        </select>
-                                                    </div>
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 150px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-layer-group"></i></span>
+                                                            <select name="category_id" class="form-select border-start-0 fw-bold" required>
+                                                                <option value="" disabled>-- اختر الفئة --</option>
+                                                                @foreach($categories as $category)
+                                                                    <option value="{{ $category->id }}" {{ (optional($teacher->profile)->category_id == $category->id) ? 'selected' : '' }}>
+                                                                        {{ $category->name }}
+                                                                    </option>
+                                                                @endforeach
+                                                            </select>
+                                                        </div>
 
-                                                    <div class="input-group input-group-sm shadow-sm" style="max-width: 150px; flex: 1 1 auto;">
-                                                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
-                                                        <input type="password" name="password" class="form-control border-start-0" placeholder="تغيير المرور..." minlength="8">
+                                                        <div class="input-group input-group-sm shadow-sm" style="max-width: 150px; flex: 1 1 auto;">
+                                                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
+                                                            <input type="password" name="password" class="form-control border-start-0" placeholder="تغيير المرور..." minlength="8">
+                                                        </div>
+                                                    </form>
+                                                    <div class="ms-xl-auto mt-2 mt-xl-0">
+                                                        <button type="submit" form="updateForm{{ $teacher->id }}" class="btn btn-sm btn-primary fw-bold px-4 shadow-sm rounded-3">
+                                                            <i class="fa-solid fa-save me-1"></i> حفظ
+                                                        </button>
                                                     </div>
-                                                </form>
-                                                <div class="ms-xl-auto mt-2 mt-xl-0">
-                                                    <button type="submit" form="updateForm{{ $teacher->id }}" class="btn btn-sm btn-primary fw-bold px-4 shadow-sm rounded-3">
-                                                        <i class="fa-solid fa-save me-1"></i> حفظ
-                                                    </button>
-                                                </div>
+                                                @else
+                                                    <span class="text-muted small">وضع العرض فقط</span>
+                                                @endcanPerm
                                             @endif
                                         </div>
                                     </td>

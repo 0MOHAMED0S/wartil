@@ -248,17 +248,23 @@
 
                 <div class="coupon-footer">
                     <div class="d-flex gap-2">
-                        <button class="action-btn border shadow-sm" data-bs-toggle="modal" data-bs-target="#editCoupon{{ $coupon->id }}"><i class="fa-solid fa-pen-to-square text-primary"></i></button>
-                        <button class="action-btn border shadow-sm" data-bs-toggle="modal" data-bs-target="#deleteCoupon{{ $coupon->id }}"><i class="fa-solid fa-trash text-danger"></i></button>
+                        @canPerm('coupons', 'edit')
+                            <button class="action-btn border shadow-sm" data-bs-toggle="modal" data-bs-target="#editCoupon{{ $coupon->id }}"><i class="fa-solid fa-pen-to-square text-primary"></i></button>
+                        @endcanPerm
+                        @canPerm('coupons', 'delete')
+                            <button class="action-btn border shadow-sm" data-bs-toggle="modal" data-bs-target="#deleteCoupon{{ $coupon->id }}"><i class="fa-solid fa-trash text-danger"></i></button>
+                        @endcanPerm
                     </div>
 
-                    <form action="{{ route('coupons.update', $coupon->id) }}" method="POST" class="m-0">
-                        @csrf @method('PUT')
-                        <input type="hidden" name="status_toggle" value="1">
-                        <div class="form-check form-switch m-0" style="transform: scale(1.1);">
-                            <input class="form-check-input shadow-none" type="checkbox" onchange="this.form.submit()" {{ $coupon->status == 'active' ? 'checked' : '' }} style="cursor: pointer">
-                        </div>
-                    </form>
+                    @canPerm('coupons', 'edit')
+                        <form action="{{ route('coupons.update', $coupon->id) }}" method="POST" class="m-0">
+                            @csrf @method('PUT')
+                            <input type="hidden" name="status_toggle" value="1">
+                            <div class="form-check form-switch m-0" style="transform: scale(1.1);">
+                                <input class="form-check-input shadow-none" type="checkbox" onchange="this.form.submit()" {{ $coupon->status == 'active' ? 'checked' : '' }} style="cursor: pointer">
+                            </div>
+                        </form>
+                    @endcanPerm
                 </div>
             </div>
         </div>
@@ -326,15 +332,17 @@
         @endforeach
 
         {{-- إضافة كوبون جديد --}}
-        <div class="col-12 col-md-6 col-lg-4 col-xl-3">
-            <div class="coupon-ticket border-0" data-bs-toggle="modal" data-bs-target="#addCouponModal"
-                 style="border: 2px dashed #cbd5e1; background: transparent; cursor: pointer; min-height: 280px; justify-content: center; align-items: center;">
-                <div class="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm mb-3" style="width: 80px; height: 80px; transition: 0.3s;">
-                    <i class="fa-solid fa-plus text-primary fs-1"></i>
+        @canPerm('coupons', 'create')
+            <div class="col-12 col-md-6 col-lg-4 col-xl-3">
+                <div class="coupon-ticket border-0" data-bs-toggle="modal" data-bs-target="#addCouponModal"
+                     style="border: 2px dashed #cbd5e1; background: transparent; cursor: pointer; min-height: 280px; justify-content: center; align-items: center;">
+                    <div class="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm mb-3" style="width: 80px; height: 80px; transition: 0.3s;">
+                        <i class="fa-solid fa-plus text-primary fs-1"></i>
+                    </div>
+                    <h5 class="fw-bold text-muted m-0">إنشاء كوبون جديد</h5>
                 </div>
-                <h5 class="fw-bold text-muted m-0">إنشاء كوبون جديد</h5>
             </div>
-        </div>
+        @endcanPerm
     </div>
 </div>
 

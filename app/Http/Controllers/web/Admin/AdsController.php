@@ -4,6 +4,7 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ad;
+use App\Services\AuditLogService;
 use Illuminate\Http\Request; // التصحيح هنا
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -36,7 +37,20 @@ class AdsController extends Controller
             }
 
             $data['status'] = 'active';
-            Ad::create($data);
+            $ad = Ad::create($data);
+
+            AuditLogService::record(
+                'ads',
+                'create',
+                "إنشاء بنر إعلاني جديد #{$ad->id}",
+                $ad,
+                "إعلان #{$ad->id}",
+                null,
+                [
+                    'link' => $ad->link,
+                    'status' => $ad->status,
+                ]
+            );
 
             return back()->with('success', 'تم إضافة البنر الإعلاني بنجاح');
         } catch (\Throwable $e) {
@@ -63,7 +77,26 @@ class AdsController extends Controller
                 $data['image'] = $request->file('image')->store('ads', 'public');
             }
 
+            $oldSnapshot = [
+                'link' => $ad->link,
+                'status' => $ad->status,
+            ];
+
             $ad->update($data);
+
+            AuditLogService::record(
+                'ads',
+                'update',
+                "تحديث البنر الإعلاني #{$ad->id}",
+                $ad,
+                "إعلان #{$ad->id}",
+                $oldSnapshot,
+                [
+                    'link' => $ad->link,
+                    'status' => $ad->status,
+                ]
+            );
+
             return back()->with('success', 'تم تحديث الإعلان بنجاح');
         } catch (\Throwable $e) {
             Log::error('Ad Update Error: ' . $e->getMessage());
@@ -78,7 +111,23 @@ class AdsController extends Controller
                 Storage::disk('public')->delete($ad->image);
             }
 
+            $snapshot = [
+                'id' => (int) $ad->id,
+                'link' => $ad->link,
+                'status' => $ad->status,
+            ];
+
             $ad->delete();
+
+            AuditLogService::record(
+                'ads',
+                'delete',
+                "حذف البنر الإعلاني #{$snapshot['id']}",
+                $ad,
+                "إعلان #{$snapshot['id']}",
+                $snapshot,
+                null
+            );
 
             return back()->with('success', 'تم حذف الإعلان بنجاح');
         } catch (\Throwable $e) {

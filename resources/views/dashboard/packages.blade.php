@@ -281,13 +281,15 @@
     <div class="row g-4" id="packagesGrid">
 
         {{-- كرت إضافة باقة جديدة --}}
-        <div class="col-12 col-md-6 col-lg-4 col-xl-3">
-            <div class="pkg-card add-pkg-btn" data-bs-toggle="modal" data-bs-target="#createPackageModal">
-                <div class="add-icon-circle"><i class="fa-solid fa-plus"></i></div>
-                <h5 class="fw-bold text-dark m-0">إضافة باقة جديدة</h5>
-                <span class="small text-muted mt-2">انقر هنا لإنشاء خطة تسعير</span>
+        @canPerm('packages', 'create')
+            <div class="col-12 col-md-6 col-lg-4 col-xl-3">
+                <div class="pkg-card add-pkg-btn" data-bs-toggle="modal" data-bs-target="#createPackageModal">
+                    <div class="add-icon-circle"><i class="fa-solid fa-plus"></i></div>
+                    <h5 class="fw-bold text-dark m-0">إضافة باقة جديدة</h5>
+                    <span class="small text-muted mt-2">انقر هنا لإنشاء خطة تسعير</span>
+                </div>
             </div>
-        </div>
+        @endcanPerm
 
         @foreach($packages as $package)
         <div class="col-12 col-md-6 col-lg-4 col-xl-3 pkg-item"
@@ -424,41 +426,50 @@
                     </div>
 
                     <div class="d-flex align-items-center gap-2 pkg-actions">
-                        <form action="{{ route('packages.update', $package->id) }}" method="POST" class="m-0">
-                            @csrf @method('PUT')
-                            <input type="hidden" name="name" value="{{ $package->name }}">
-                            <input type="hidden" name="base_minutes" value="{{ $package->base_minutes }}">
-                            <input type="hidden" name="validity_days" value="{{ $package->validity_days }}">
-                            <input type="hidden" name="status" value="{{ $package->status == 'active' ? 'inactive' : 'active' }}">
+                        @canPerm('packages', 'edit')
+                            <form action="{{ route('packages.update', $package->id) }}" method="POST" class="m-0">
+                                @csrf @method('PUT')
+                                <input type="hidden" name="name" value="{{ $package->name }}">
+                                <input type="hidden" name="base_minutes" value="{{ $package->base_minutes }}">
+                                <input type="hidden" name="validity_days" value="{{ $package->validity_days }}">
+                                <input type="hidden" name="status" value="{{ $package->status == 'active' ? 'inactive' : 'active' }}">
 
-                            <div class="form-check form-switch m-0 p-0" title="تغيير حالة الباقة">
-                                <input class="form-check-input m-0" type="checkbox" onchange="this.form.submit()" {{ $package->status == 'active' ? 'checked' : '' }}>
+                                <div class="form-check form-switch m-0 p-0" title="تغيير حالة الباقة">
+                                    <input class="form-check-input m-0" type="checkbox" onchange="this.form.submit()" {{ $package->status == 'active' ? 'checked' : '' }}>
+                                </div>
+                            </form>
+                        @endcanPerm
+
+                        @if (app(\App\Services\PermissionService::class)->can(auth()->user(), 'packages', 'edit') || app(\App\Services\PermissionService::class)->can(auth()->user(), 'packages', 'delete'))
+                            <div class="dropdown">
+                                <button class="btn-dots dropdown-toggle shadow-none" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="fa-solid fa-ellipsis-vertical"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-custom dropdown-menu-end">
+                                    @canPerm('packages', 'edit')
+                                        <li>
+                                            <a class="dropdown-item dropdown-item-custom" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#editPackageModal{{ $package->id }}">
+                                                <i class="fa-solid fa-pen-to-square me-2 text-primary" style="width: 15px;"></i>تعديل البيانات
+                                            </a>
+                                        </li>
+                                    @endcanPerm
+                                    @canPerm('packages', 'delete')
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <button type="button" class="dropdown-item dropdown-item-custom text-danger" data-bs-toggle="modal" data-bs-target="#deletePackageModal{{ $package->id }}">
+                                                <i class="fa-solid fa-trash-can me-2" style="width: 15px;"></i>حذف الباقة
+                                            </button>
+                                        </li>
+                                    @endcanPerm
+                                </ul>
                             </div>
-                        </form>
-
-                        <div class="dropdown">
-                            <button class="btn-dots dropdown-toggle shadow-none" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="fa-solid fa-ellipsis-vertical"></i>
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-custom dropdown-menu-end">
-                                <li>
-                                    <a class="dropdown-item dropdown-item-custom" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#editPackageModal{{ $package->id }}">
-                                        <i class="fa-solid fa-pen-to-square me-2 text-primary" style="width: 15px;"></i>تعديل البيانات
-                                    </a>
-                                </li>
-                                <li><hr class="dropdown-divider my-1"></li>
-                                <li>
-                                    <button type="button" class="dropdown-item dropdown-item-custom text-danger" data-bs-toggle="modal" data-bs-target="#deletePackageModal{{ $package->id }}">
-                                        <i class="fa-solid fa-trash-can me-2" style="width: 15px;"></i>حذف الباقة
-                                    </button>
-                                </li>
-                            </ul>
-                        </div>
+                        @endif
                     </div>
                 </div>
             </div>
         </div>
 
+        @canPerm('packages', 'edit')
         {{-- موديول التعديل الاحترافي لكل باقة --}}
         <div class="modal fade" id="editPackageModal{{ $package->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -547,7 +558,9 @@
                 </div>
             </div>
         </div>
+        @endcanPerm
 
+        @canPerm('packages', 'delete')
         {{-- موديول الحذف الاحترافي --}}
         <div class="modal fade" id="deletePackageModal{{ $package->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-sm">
@@ -575,11 +588,13 @@
                 </div>
             </div>
         </div>
+        @endcanPerm
 
         @endforeach
     </div>
 </div>
 
+@canPerm('packages', 'create')
 {{-- موديول إنشاء باقة جديدة الاحترافي --}}
 <div class="modal fade" id="createPackageModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -667,6 +682,7 @@
         </div>
     </div>
 </div>
+@endcanPerm
 
 @endsection
 

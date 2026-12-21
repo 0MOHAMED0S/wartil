@@ -329,104 +329,142 @@
             </div>
 
             <ul class="sidebar-menu">
-                <li>
-                    <a href="{{ route('admin.dashboard') }}"
-                        class="sidebar-link {{ Route::currentRouteName() == 'admin.dashboard' ? 'active' : '' }}">
-                        <i class="fa-solid fa-gauge"></i> الرئيسية
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('admin.students') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.students') ? 'active' : '' }}">
-                        <i class="fa-solid fa-users"></i> الطلاب
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('teachers.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'teachers.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-chalkboard-user"></i> المعلمون
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('teacher-categories.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'teacher-categories.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-layer-group"></i> فئات المعلمين
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('tracks.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'tracks.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-layer-group"></i> المسارات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('admin.recitations.create') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.recitations.create') ? 'active' : '' }}">
-                        <i class="fa-solid fa-video"></i> المقرأه
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('admin.bookings.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.bookings.index') ? 'active' : '' }}">
-                        <i class="fa-solid fa-calendar-check"></i> الحجوزات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('calls.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'calls.index') ? 'active' : '' }}">
-                        <i class="fa-solid fa-phone"></i> المكالمات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('packages.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'packages.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-sack-dollar"></i> الباقات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('settings.freeMinutes') }}"
-                        class="sidebar-link {{ Route::currentRouteName() == 'settings.freeMinutes' ? 'active' : '' }}">
-                        <i class="fa-solid fa-gift"></i>  الدقائق المجانيه
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('admin.subscriptions') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.subscriptions') ? 'active' : '' }}">
-                        <i class="fa-solid fa-id-card"></i> الاشتراكات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('coupons.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'coupons.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-tags"></i> الكوبونات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('ads.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'ads.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-ad"></i> الإعلانات
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('admin.withdrawals.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.withdrawals') ? 'active' : '' }}">
-                        <i class="fa-solid fa-money-bill-transfer"></i> السحب
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('countries.index') }}"
-                        class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'countries.') ? 'active' : '' }}">
-                        <i class="fa-solid fa-globe"></i> الدول
-                    </a>
-                </li>
-                @if (app(\App\Services\PermissionService::class)->can(auth()->user(), 'supervisors', 'view'))
+                @canPerm('dashboard', 'view')
+                    <li>
+                        <a href="{{ route('admin.dashboard') }}"
+                            class="sidebar-link {{ Route::currentRouteName() == 'admin.dashboard' ? 'active' : '' }}">
+                            <i class="fa-solid fa-gauge"></i> الرئيسية
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('students', 'view')
+                    <li>
+                        <a href="{{ route('admin.students') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.students') ? 'active' : '' }}">
+                            <i class="fa-solid fa-users"></i> الطلاب
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('teachers', 'view')
+                    <li>
+                        <a href="{{ route('teachers.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'teachers.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-chalkboard-user"></i> المعلمون
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('teacher_categories', 'view')
+                    <li>
+                        <a href="{{ route('teacher-categories.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'teacher-categories.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-layer-group"></i> فئات المعلمين
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('tracks', 'view')
+                    <li>
+                        <a href="{{ route('tracks.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'tracks.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-layer-group"></i> المسارات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('maqraa', 'view')
+                    <li>
+                        <a href="{{ route('admin.recitations.create') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.recitations.create') ? 'active' : '' }}">
+                            <i class="fa-solid fa-video"></i> المقرأه
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('bookings', 'view')
+                    <li>
+                        <a href="{{ route('admin.bookings.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.bookings.index') ? 'active' : '' }}">
+                            <i class="fa-solid fa-calendar-check"></i> الحجوزات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('calls', 'view')
+                    <li>
+                        <a href="{{ route('calls.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'calls.index') ? 'active' : '' }}">
+                            <i class="fa-solid fa-phone"></i> المكالمات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('packages', 'view')
+                    <li>
+                        <a href="{{ route('packages.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'packages.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-sack-dollar"></i> الباقات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('settings', 'view')
+                    <li>
+                        <a href="{{ route('settings.freeMinutes') }}"
+                            class="sidebar-link {{ Route::currentRouteName() == 'settings.freeMinutes' ? 'active' : '' }}">
+                            <i class="fa-solid fa-gift"></i>  الدقائق المجانيه
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('subscriptions', 'view')
+                    <li>
+                        <a href="{{ route('admin.subscriptions') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.subscriptions') ? 'active' : '' }}">
+                            <i class="fa-solid fa-id-card"></i> الاشتراكات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('coupons', 'view')
+                    <li>
+                        <a href="{{ route('coupons.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'coupons.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-tags"></i> الكوبونات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('ads', 'view')
+                    <li>
+                        <a href="{{ route('ads.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'ads.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-ad"></i> الإعلانات
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('withdrawals', 'view')
+                    <li>
+                        <a href="{{ route('admin.withdrawals.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.withdrawals') ? 'active' : '' }}">
+                            <i class="fa-solid fa-money-bill-transfer"></i> السحب
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('settings', 'view')
+                    <li>
+                        <a href="{{ route('countries.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'countries.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-globe"></i> الدول
+                        </a>
+                    </li>
+                @endcanPerm
+                @canPerm('supervisors', 'view')
                     <li>
                         <a href="{{ route('admin.supervisors.index') }}"
                             class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.supervisors') ? 'active' : '' }}">
                             <i class="fa-solid fa-user-shield"></i> المشرفون
                         </a>
                     </li>
-                @endif
+                @endcanPerm
+                @canPerm('supervisors', 'view_audit')
+                    <li>
+                        <a href="{{ route('admin.audit-logs.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.audit-logs') ? 'active' : '' }}">
+                            <i class="fa-solid fa-clipboard-list"></i> سجل التدقيق
+                        </a>
+                    </li>
+                @endcanPerm
                 <li>
                     <a href="{{ route('profile') }}"
                         class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'profile') ? 'active' : '' }}">

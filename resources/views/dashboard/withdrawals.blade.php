@@ -849,14 +849,18 @@
                         <input type="hidden" name="status" id="pmActionStatusInput" value="">
 
                         <div class="d-flex flex-nowrap gap-2" id="pmActionButtons">
-                            <button type="button" class="btn btn-outline-danger w-50 rounded-pill fw-bold py-2 js-confirm-action"
-                                data-action="rejected">
-                                <i class="fa-solid fa-xmark me-1"></i> رفض وإرجاع الرصيد
-                            </button>
-                            <button type="button" class="btn btn-success w-50 rounded-pill fw-bold py-2 js-confirm-action"
-                                data-action="approved">
-                                <i class="fa-solid fa-check me-1"></i> تم الدفع (تأكيد)
-                            </button>
+                            @canPerm('withdrawals', 'reject')
+                                <button type="button" class="btn btn-outline-danger flex-fill rounded-pill fw-bold py-2 js-confirm-action"
+                                    data-action="rejected">
+                                    <i class="fa-solid fa-xmark me-1"></i> رفض وإرجاع الرصيد
+                                </button>
+                            @endcanPerm
+                            @canPerm('withdrawals', 'approve')
+                                <button type="button" class="btn btn-success flex-fill rounded-pill fw-bold py-2 js-confirm-action"
+                                    data-action="approved">
+                                    <i class="fa-solid fa-check me-1"></i> تم الدفع (تأكيد)
+                                </button>
+                            @endcanPerm
                         </div>
 
                         <div class="text-end d-none" id="pmReadOnlyClose">

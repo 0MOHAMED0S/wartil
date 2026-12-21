@@ -5,6 +5,7 @@ namespace App\Http\Controllers\web\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\RolePermission;
+use App\Services\AuditLogService;
 use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,8 @@ use Illuminate\Validation\Rule;
 class RoleController extends Controller
 {
     public function __construct(
-        private readonly PermissionService $permissionService
+        private readonly PermissionService $permissionService,
+        private readonly AuditLogService $auditLog
     ) {}
 
     public function store(Request $request)
@@ -75,6 +77,28 @@ class RoleController extends Controller
             return $role;
         });
 
+        $role->load(['department:id,name', 'permissions']);
+        $scopes = $this->permissionService->scopes();
+        $sensitiveLabels = $this->permissionService->sensitiveFields();
+
+        $this->auditLog->log(
+            'roles',
+            'create',
+            "إنشاء قالب دور جديد: {$role->name}",
+            $role,
+            "الدور: {$role->name}",
+            null,
+            [
+                'name' => $role->name,
+                'department' => $role->department?->name ?? 'قالب عام',
+                'default_scope' => $scopes[$role->default_scope] ?? $role->default_scope,
+                'hidden_fields' => array_values(array_map(fn (string $k) => $sensitiveLabels[$k] ?? $k, (array) ($role->hidden_fields ?? []))),
+                'permissions_count' => count($parsedPermissions),
+                'permissions' => $this->formatPermissionsForAudit($parsedPermissions),
+            ],
+            $actor
+        );
+
         if ($request->expectsJson()) {
             return response()->json([
                 'status' => 'success',
@@ -121,6 +145,20 @@ class RoleController extends Controller
         // Anti-Privilege-Escalation check
         $this->permissionService->assertCanGrant($actor, $parsedPermissions);
 
+        $role->loadMissing(['department:id,name', 'permissions']);
+        $scopes = $this->permissionService->scopes();
+        $sensitiveLabels = $this->permissionService->sensitiveFields();
+        $oldPermList = $this->formatPermissionsForAudit(
+            $role->permissions->map(fn (RolePermission $p) => ['module' => $p->module, 'action' => $p->action])->all()
+        );
+        $beforeSnapshot = [
+            'name' => $role->name,
+            'department' => $role->department?->name ?? 'قالب عام',
+            'default_scope' => $scopes[$role->default_scope] ?? $role->default_scope,
+            'hidden_fields' => array_values(array_map(fn (string $k) => $sensitiveLabels[$k] ?? $k, (array) ($role->hidden_fields ?? []))),
+            'permissions_count' => count($oldPermList),
+        ];
+
         DB::transaction(function () use ($role, $validated, $parsedPermissions) {
             $role->update([
                 'name' => $validated['name'],
@@ -140,6 +178,39 @@ class RoleController extends Controller
                 ]);
             }
         });
+
+        $freshRole = $role->fresh(['department:id,name']);
+        $newPermList = $this->formatPermissionsForAudit($parsedPermissions);
+        $afterSnapshot = [
+            'name' => $freshRole->name,
+            'department' => $freshRole->department?->name ?? 'قالب عام',
+            'default_scope' => $scopes[$freshRole->default_scope] ?? $freshRole->default_scope,
+            'hidden_fields' => array_values(array_map(fn (string $k) => $sensitiveLabels[$k] ?? $k, (array) ($freshRole->hidden_fields ?? []))),
+            'permissions_count' => count($newPermList),
+        ];
+
+        $diff = $this->auditLog->extractDiff($beforeSnapshot, $afterSnapshot);
+        $addedPerms = array_values(array_diff($newPermList, $oldPermList));
+        $removedPerms = array_values(array_diff($oldPermList, $newPermList));
+        if ($addedPerms !== []) {
+            $diff['old'] = ($diff['old'] ?? []) + ['added_permissions' => []];
+            $diff['new'] = ($diff['new'] ?? []) + ['added_permissions' => $addedPerms];
+        }
+        if ($removedPerms !== []) {
+            $diff['old'] = ($diff['old'] ?? []) + ['removed_permissions' => $removedPerms];
+            $diff['new'] = ($diff['new'] ?? []) + ['removed_permissions' => []];
+        }
+
+        $this->auditLog->log(
+            'roles',
+            'update',
+            "تحديث قالب الدور: {$validated['name']}",
+            $role,
+            "الدور: {$validated['name']}",
+            $diff['old'],
+            $diff['new'],
+            $actor
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -196,6 +267,22 @@ class RoleController extends Controller
             return $newRole;
         });
 
+        $this->auditLog->log(
+            'roles',
+            'duplicate',
+            "نسخ قالب الدور ({$role->name}) إلى: {$duplicated->name}",
+            $duplicated,
+            "الدور: {$duplicated->name}",
+            null,
+            [
+                'source_role_id' => (int) $role->id,
+                'source_role_name' => (string) $role->name,
+                'name' => (string) $duplicated->name,
+                'permissions_count' => count($clonedPermissions),
+            ],
+            $actor
+        );
+
         if ($request->expectsJson()) {
             return response()->json([
                 'status' => 'success',
@@ -213,12 +300,26 @@ class RoleController extends Controller
     {
         $this->permissionService->authorizeOrAbort($request->user(), 'supervisors', 'manage_roles');
 
+        $oldStatus = (string) $role->status;
         $nextStatus = $role->status === 'active' ? 'archived' : 'active';
         $role->update(['status' => $nextStatus]);
 
         $message = $nextStatus === 'archived'
             ? 'تمت أرشفة قالب الدور بنجاح.'
             : 'تم استعادة قالب الدور وتفعيله بنجاح.';
+
+        $this->auditLog->log(
+            'roles',
+            $nextStatus === 'archived' ? 'archive' : 'restore',
+            $nextStatus === 'archived'
+                ? "أرشفة قالب الدور: {$role->name}"
+                : "استعادة وتفعيل قالب الدور: {$role->name}",
+            $role,
+            "الدور: {$role->name}",
+            ['status' => $oldStatus],
+            ['status' => $nextStatus],
+            $request->user()
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -255,12 +356,20 @@ class RoleController extends Controller
                 ];
             }
 
+            $snapshot = [
+                'id' => (int) $locked->id,
+                'name' => (string) $locked->name,
+                'default_scope' => (string) $locked->default_scope,
+                'status' => (string) $locked->status,
+            ];
+
             $locked->permissions()->delete();
             $locked->delete();
 
             return [
                 'deleted' => true,
                 'message' => 'تم حذف قالب الدور نهائياً بنجاح.',
+                'snapshot' => $snapshot,
             ];
         });
 
@@ -276,6 +385,18 @@ class RoleController extends Controller
                 ->route('admin.supervisors.index', ['tab' => 'roles'])
                 ->with('error', $result['message']);
         }
+
+        $snapshot = $result['snapshot'] ?? ['name' => $role->name];
+        $this->auditLog->log(
+            'roles',
+            'delete',
+            "حذف قالب الدور نهائياً: {$snapshot['name']}",
+            $role,
+            "الدور: {$snapshot['name']}",
+            $snapshot,
+            null,
+            $request->user()
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -329,6 +450,22 @@ class RoleController extends Controller
         }
 
         return array_values($deduped);
+    }
+
+    /**
+     * @param  list<array{module: string, action: string}>  $permissions
+     * @return list<string>
+     */
+    private function formatPermissionsForAudit(array $permissions): array
+    {
+        $formatted = array_map(
+            fn (array $p) => $this->permissionService->moduleLabel((string) $p['module'])
+                .': '.$this->permissionService->actionLabel((string) $p['action']),
+            $permissions
+        );
+        sort($formatted);
+
+        return array_values(array_unique($formatted));
     }
 
     private function generateUniqueSlug(string $name): string

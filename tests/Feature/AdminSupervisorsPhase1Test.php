@@ -225,10 +225,11 @@ class AdminSupervisorsPhase1Test extends TestCase
     {
         $owner = $this->createOwner();
 
-        // Idempotent defaults seeder seeds the 5 suggested departments cleanly
+        // Idempotent defaults seeder seeds the 6 production departments & 9 role templates cleanly
         (new SupervisorDefaultsSeeder)->run();
         (new SupervisorDefaultsSeeder)->run();
-        $this->assertDatabaseCount('departments', 5);
+        $this->assertDatabaseCount('departments', 6);
+        $this->assertDatabaseCount('roles', 9);
 
         // Create Department with Manager
         $createDept = $this->actingAs($owner)->postJson(route('admin.departments.store'), [

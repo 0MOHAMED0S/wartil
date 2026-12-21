@@ -4,6 +4,7 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Services\AuditLogService;
 use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,8 @@ use Illuminate\Validation\Rule;
 class DepartmentController extends Controller
 {
     public function __construct(
-        private readonly PermissionService $permissionService
+        private readonly PermissionService $permissionService,
+        private readonly AuditLogService $auditLog
     ) {}
 
     public function store(Request $request)
@@ -40,6 +42,23 @@ class DepartmentController extends Controller
             'manager_id' => $validated['manager_id'] ?? null,
             'status' => 'active',
         ]);
+        $department->load('manager:id,name');
+
+        $this->auditLog->log(
+            'departments',
+            'create',
+            "إنشاء قسم جديد: {$department->name}",
+            $department,
+            "القسم: {$department->name}",
+            null,
+            [
+                'name' => $department->name,
+                'description' => $department->description,
+                'manager' => $department->manager?->name ?? 'بدون مدير',
+                'status' => 'نشط',
+            ],
+            $request->user()
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -71,11 +90,37 @@ class DepartmentController extends Controller
             'name.unique' => 'يوجد قسم مسجل بنفس هذا الاسم بالفعل.',
         ]);
 
+        $department->loadMissing('manager:id,name');
+        $beforeSnapshot = [
+            'name' => $department->name,
+            'description' => $department->description,
+            'manager' => $department->manager?->name ?? 'بدون مدير',
+        ];
+
         $department->update([
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'manager_id' => $validated['manager_id'] ?? null,
         ]);
+
+        $freshDepartment = $department->fresh('manager:id,name');
+        $afterSnapshot = [
+            'name' => $freshDepartment->name,
+            'description' => $freshDepartment->description,
+            'manager' => $freshDepartment->manager?->name ?? 'بدون مدير',
+        ];
+        $diff = $this->auditLog->extractDiff($beforeSnapshot, $afterSnapshot);
+
+        $this->auditLog->log(
+            'departments',
+            'update',
+            "تحديث بيانات القسم: {$freshDepartment->name}",
+            $department,
+            "القسم: {$freshDepartment->name}",
+            $diff['old'],
+            $diff['new'],
+            $request->user()
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -94,12 +139,26 @@ class DepartmentController extends Controller
     {
         $this->permissionService->authorizeOrAbort($request->user(), 'supervisors', 'manage_departments');
 
+        $oldStatus = (string) $department->status;
         $nextStatus = $department->status === 'active' ? 'archived' : 'active';
         $department->update(['status' => $nextStatus]);
 
         $message = $nextStatus === 'archived'
             ? 'تمت أرشفة القسم بنجاح.'
             : 'تم استعادة القسم وتفعيله بنجاح.';
+
+        $this->auditLog->log(
+            'departments',
+            $nextStatus === 'archived' ? 'archive' : 'restore',
+            $nextStatus === 'archived'
+                ? "أرشفة القسم: {$department->name}"
+                : "استعادة وتفعيل القسم: {$department->name}",
+            $department,
+            "القسم: {$department->name}",
+            ['status' => $oldStatus],
+            ['status' => $nextStatus],
+            $request->user()
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -131,11 +190,19 @@ class DepartmentController extends Controller
                 ];
             }
 
+            $snapshot = [
+                'id' => (int) $locked->id,
+                'name' => (string) $locked->name,
+                'description' => $locked->description,
+                'status' => (string) $locked->status,
+            ];
+
             $locked->delete();
 
             return [
                 'deleted' => true,
                 'message' => 'تم حذف القسم نهائياً بنجاح.',
+                'snapshot' => $snapshot,
             ];
         });
 
@@ -151,6 +218,18 @@ class DepartmentController extends Controller
                 ->route('admin.supervisors.index', ['tab' => 'departments'])
                 ->with('error', $result['message']);
         }
+
+        $snapshot = $result['snapshot'] ?? ['name' => $department->name];
+        $this->auditLog->log(
+            'departments',
+            'delete',
+            "حذف القسم نهائياً: {$snapshot['name']}",
+            $department,
+            "القسم: {$snapshot['name']}",
+            $snapshot,
+            null,
+            $request->user()
+        );
 
         if ($request->expectsJson()) {
             return response()->json([

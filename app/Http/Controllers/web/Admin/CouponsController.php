@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Coupon\StoreCouponRequest;
 use App\Http\Requests\Admin\Coupon\UpdateCouponRequest;
 use App\Models\Coupon;
+use App\Services\AuditLogService;
 use Illuminate\Support\Facades\Log;
 
 class CouponsController extends Controller
@@ -27,7 +28,7 @@ class CouponsController extends Controller
     public function store(StoreCouponRequest $request)
     {
         try {
-            Coupon::create([
+            $coupon = Coupon::create([
                 'code' => strtoupper($request->code),
                 'percent' => $request->percent,
                 'limit' => $request->limit,
@@ -35,6 +36,22 @@ class CouponsController extends Controller
                 'status' => $request->has('is_active') ? 'active' : 'inactive',
                 'used' => 0,
             ]);
+
+            AuditLogService::record(
+                'coupons',
+                'create',
+                "إنشاء كوبون خصم جديد: {$coupon->code}",
+                $coupon,
+                "الكوبون: {$coupon->code}",
+                null,
+                [
+                    'code' => $coupon->code,
+                    'percent' => $coupon->percent,
+                    'limit' => $coupon->limit,
+                    'expiry_date' => $coupon->expiry_date,
+                    'status' => $coupon->status,
+                ]
+            );
 
             return redirect()->back()->with('success', 'تم إنشاء الكوبون بنجاح');
         } catch (\Throwable $e) {
@@ -54,11 +71,30 @@ class CouponsController extends Controller
         try {
             $coupon = Coupon::findOrFail($id);
 
+            $oldSnapshot = [
+                'code' => $coupon->code,
+                'percent' => $coupon->percent,
+                'limit' => $coupon->limit,
+                'expiry_date' => $coupon->expiry_date,
+                'status' => $coupon->status,
+            ];
+
             // Status toggle only
             if ($request->has('status_toggle')) {
+                $nextStatus = $coupon->status === 'active' ? 'inactive' : 'active';
                 $coupon->update([
-                    'status' => $coupon->status === 'active' ? 'inactive' : 'active',
+                    'status' => $nextStatus,
                 ]);
+
+                AuditLogService::record(
+                    'coupons',
+                    'update',
+                    "تغيير حالة الكوبون: {$coupon->code}",
+                    $coupon,
+                    "الكوبون: {$coupon->code}",
+                    ['status' => $oldSnapshot['status']],
+                    ['status' => $nextStatus]
+                );
 
                 return redirect()->back()->with('success', 'تم تحديث حالة الكوبون');
             }
@@ -70,6 +106,22 @@ class CouponsController extends Controller
                 'limit' => $request->limit,
                 'expiry_date' => $request->expiry_date,
             ]);
+
+            AuditLogService::record(
+                'coupons',
+                'update',
+                "تعديل بيانات الكوبون: {$coupon->code}",
+                $coupon,
+                "الكوبون: {$coupon->code}",
+                $oldSnapshot,
+                [
+                    'code' => $coupon->code,
+                    'percent' => $coupon->percent,
+                    'limit' => $coupon->limit,
+                    'expiry_date' => $coupon->expiry_date,
+                    'status' => $coupon->status,
+                ]
+            );
 
             return redirect()->back()->with('success', 'تم تعديل بيانات الكوبون بنجاح');
         } catch (\Throwable $e) {
@@ -89,7 +141,23 @@ class CouponsController extends Controller
     {
         try {
             $coupon = Coupon::findOrFail($id);
+            $snapshot = [
+                'id' => (int) $coupon->id,
+                'code' => (string) $coupon->code,
+                'percent' => $coupon->percent,
+                'status' => $coupon->status,
+            ];
             $coupon->delete();
+
+            AuditLogService::record(
+                'coupons',
+                'delete',
+                "حذف الكوبون: {$snapshot['code']}",
+                $coupon,
+                "الكوبون: {$snapshot['code']}",
+                $snapshot,
+                null
+            );
 
             return redirect()->back()->with('success', 'تم حذف الكوبون');
         } catch (\Throwable $e) {

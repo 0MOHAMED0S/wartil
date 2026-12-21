@@ -2,14 +2,10 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Log;
-// 🌟 استدعاء كلاسات النجاح والفشل
-use Illuminate\Notifications\Events\NotificationSent;
-use Illuminate\Notifications\Events\NotificationFailed;
-use Illuminate\Support\Facades\Broadcast;
+use App\Services\PermissionService;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -23,13 +19,18 @@ class AppServiceProvider extends ServiceProvider
         // استخدام Bootstrap لترقيم الصفحات لمنع تكبير أيقونات SVG
         Paginator::useBootstrapFive();
 
+        // Blade directive for clean dashboard permission gating: @canPerm('module', 'action') ... @endcanPerm
+        Blade::if('canPerm', function (string $module, string $action = 'view'): bool {
+            return app(PermissionService::class)->can(auth()->user(), $module, $action);
+        });
+
         // Broadcast routes are registered in routes/api.php
         // channels.php is loaded by bootstrap/app.php
         // 1️⃣ تسجيل أي نجاح في الإشعارات
         \Illuminate\Support\Facades\Event::listen(function (\Illuminate\Notifications\Events\NotificationSent $event) {
             \Illuminate\Support\Facades\Log::info('✅ الإشعار نجح!', [
                 'channel' => $event->channel, // 👈 هنا سنرى اسم القناة التي نجحت
-                'user'    => $event->notifiable->id ?? 'Unknown',
+                'user' => $event->notifiable->id ?? 'Unknown',
             ]);
         });
 
@@ -37,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(function (\Illuminate\Notifications\Events\NotificationFailed $event) {
             \Illuminate\Support\Facades\Log::error('🚨 الإشعار فشل!', [
                 'channel' => $event->channel,
-                'error'   => $event->data,
+                'error' => $event->data,
             ]);
         });
     }

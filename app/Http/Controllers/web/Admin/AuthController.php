@@ -5,6 +5,8 @@ namespace App\Http\Controllers\web\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminLoginRequest;
 use App\Models\User;
+use App\Services\AuditLogService;
+use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -19,7 +21,7 @@ class AuthController extends Controller
     public function showLoginForm()
     {
         if ($this->hasActiveDashboardSession()) {
-            return redirect()->route('admin.dashboard');
+            return redirect()->route($this->resolveLandingRoute(Auth::guard('web')->user()));
         }
 
         return view('dashboard.login');
@@ -28,7 +30,7 @@ class AuthController extends Controller
     public function login(AdminLoginRequest $request)
     {
         if ($this->hasActiveDashboardSession()) {
-            return redirect()->route('admin.dashboard');
+            return redirect()->route($this->resolveLandingRoute(Auth::guard('web')->user()));
         }
 
         $throttleKey = $this->throttleKey($request);
@@ -65,6 +67,17 @@ class AuthController extends Controller
             RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
+            AuditLogService::record(
+                'auth',
+                'login',
+                'تسجيل دخول مالك المنصة إلى لوحة التحكم',
+                $user,
+                $user->name,
+                null,
+                ['role' => 'admin'],
+                $user
+            );
+
             return redirect()
                 ->intended(route('admin.dashboard'))
                 ->with('success', 'مرحباً بك في لوحة التحكم');
@@ -88,8 +101,19 @@ class AuthController extends Controller
             $request->session()->regenerate();
             $supervisor->forceFill(['last_login_at' => now()])->save();
 
+            AuditLogService::record(
+                'auth',
+                'login',
+                'تسجيل دخول المشرف إلى لوحة التحكم',
+                $user,
+                $user->name,
+                null,
+                ['role' => 'supervisor', 'supervisor_id' => $supervisor->id],
+                $user
+            );
+
             return redirect()
-                ->intended(route('admin.dashboard'))
+                ->intended(route($this->resolveLandingRoute($user)))
                 ->with('success', 'مرحباً بك في لوحة التحكم');
         }
 
@@ -106,6 +130,21 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
+        $actor = Auth::guard('web')->user();
+
+        if ($actor instanceof User) {
+            AuditLogService::record(
+                'auth',
+                'logout',
+                'تسجيل خروج من لوحة التحكم',
+                $actor,
+                $actor->name,
+                null,
+                ['role' => $actor->role],
+                $actor
+            );
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
@@ -135,6 +174,11 @@ class AuthController extends Controller
         }
 
         return false;
+    }
+
+    private function resolveLandingRoute(?User $user): string
+    {
+        return app(PermissionService::class)->firstPermittedRoute($user) ?? 'admin.dashboard';
     }
 
     private function throttleKey(Request $request): string

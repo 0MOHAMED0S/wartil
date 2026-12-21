@@ -5,6 +5,7 @@ namespace App\Http\Controllers\web\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\UserPackage;
+use App\Services\AuditLogService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,11 +19,26 @@ class SettingController extends Controller
             || (is_string($raw) && strtolower(trim($raw)) === 'open');
         $status = $isOpen ? 'open' : 'close';
 
-        DB::transaction(function () use ($status) {
+        $oldStatus = null;
+        $setting = DB::transaction(function () use ($status, &$oldStatus) {
             $setting = Setting::firstOrCreate([]);
+            $oldStatus = (string) ($setting->teacher_application_status ?? '');
             $setting->teacher_application_status = $status;
             $setting->save();
+
+            return $setting;
         });
+
+        AuditLogService::record(
+            'settings',
+            'update',
+            $status === 'open' ? 'فتح باب تسجيل المعلمين الجدد' : 'إغلاق باب تسجيل المعلمين الجدد',
+            $setting,
+            'إعدادات تسجيل المعلمين',
+            ['teacher_application_status' => $oldStatus],
+            ['teacher_application_status' => $status],
+            $request->user()
+        );
 
         $message = ($status === 'open')
             ? 'تم فتح باب التسجيل بنجاح'
@@ -94,13 +110,36 @@ class SettingController extends Controller
                 ]);
         }
 
-        DB::transaction(function () use ($enabled, $amount, $validityDays) {
+        $oldSnapshot = [];
+        $setting = DB::transaction(function () use ($enabled, $amount, $validityDays, &$oldSnapshot) {
             $setting = Setting::firstOrCreate([]);
+            $oldSnapshot = [
+                'free_minutes_enabled' => (bool) $setting->free_minutes_enabled,
+                'free_minutes_amount' => (int) $setting->free_minutes_amount,
+                'free_minutes_validity_days' => (int) $setting->free_minutes_validity_days,
+            ];
             $setting->free_minutes_enabled = $enabled;
             $setting->free_minutes_amount = $amount;
             $setting->free_minutes_validity_days = $validityDays;
             $setting->save();
+
+            return $setting;
         });
+
+        AuditLogService::record(
+            'settings',
+            'update',
+            'تحديث إعدادات الدقائق الترحيبية المجانية',
+            $setting,
+            'إعدادات الدقائق المجانية',
+            $oldSnapshot,
+            [
+                'free_minutes_enabled' => $enabled,
+                'free_minutes_amount' => $amount,
+                'free_minutes_validity_days' => $validityDays,
+            ],
+            $request->user()
+        );
 
         return redirect()->back()->with('success', 'تم حفظ إعدادات الدقائق المجانية بنجاح.');
     }

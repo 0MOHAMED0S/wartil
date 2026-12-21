@@ -4,12 +4,17 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
+use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class AdminCallSessionController extends Controller
 {
+    public function __construct(
+        private readonly SensitiveDataService $sensitiveData
+    ) {}
+
     private const ALLOWED_STATUSES = [
         'ongoing',
         'initiated',
@@ -29,6 +34,10 @@ class AdminCallSessionController extends Controller
 
     public function index(Request $request)
     {
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideRecordings = $this->sensitiveData->isHidden($actor, 'recordings');
+        $hidePayouts = $this->sensitiveData->isHidden($actor, 'payouts');
         // 1. Executive KPI Stats & Per-Status Counts (Single grouped query + clean SQL aggregates, zero N+1)
         $rawStatusCounts = CallSession::query()
             ->selectRaw('status, COUNT(*) as total')
@@ -151,7 +160,9 @@ class AdminCallSessionController extends Controller
             $studentUser = $session->student;
             $studentIsDeleted = ! $studentUser || (method_exists($studentUser, 'trashed') && $studentUser->trashed());
             $studentName = $studentIsDeleted ? 'طالب محذوف' : (string) $studentUser->name;
-            $studentEmail = $studentIsDeleted ? '' : (string) ($studentUser->email ?? '');
+            $studentEmail = $studentIsDeleted
+                ? ''
+                : ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($studentUser->email ?? ''));
             $studentPhotoUrl = $studentIsDeleted
                 ? null
                 : $this->formatProfilePhotoUrl($studentUser->student?->getRawOriginal('profile_photo_path'));
@@ -163,7 +174,9 @@ class AdminCallSessionController extends Controller
                 || ! $teacherUser
                 || (method_exists($teacherUser, 'trashed') && $teacherUser->trashed());
             $teacherName = $teacherIsDeleted ? 'معلم محذوف' : (string) $teacherUser->name;
-            $teacherEmail = $teacherIsDeleted ? '' : (string) ($teacherUser->email ?? '');
+            $teacherEmail = $teacherIsDeleted
+                ? ''
+                : ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($teacherUser->email ?? ''));
             $teacherRawPhoto = $teacherIsDeleted
                 ? null
                 : ($teacherModel->getRawOriginal('profile_photo_path') ?: $teacherModel->application?->getRawOriginal('profile_photo_path'));
@@ -173,7 +186,7 @@ class AdminCallSessionController extends Controller
             $endAt = $session->ended_at ? Carbon::parse($session->ended_at) : null;
             $createdAt = $session->created_at ? Carbon::parse($session->created_at) : null;
 
-            $recordingUrl = is_string($session->recording_url) && trim($session->recording_url) !== ''
+            $recordingUrl = (! $hideRecordings && is_string($session->recording_url) && trim($session->recording_url) !== '')
                 ? trim($session->recording_url)
                 : null;
 
@@ -206,7 +219,7 @@ class AdminCallSessionController extends Controller
                 'region' => $regionKey,
                 'region_label' => $regionLabel,
                 'duration_minutes' => (int) ($session->duration_minutes ?? 0),
-                'teacher_earnings' => round((float) ($session->teacher_earnings ?? 0), 2),
+                'teacher_earnings' => $hidePayouts ? 0.0 : round((float) ($session->teacher_earnings ?? 0), 2),
                 'date_label' => ($startAt ?? $createdAt)?->format('Y-m-d') ?? '—',
                 'started_at_label' => $startAt ? $startAt->format('Y-m-d h:i A') : null,
                 'started_time_label' => $startAt ? $startAt->format('h:i A') : null,

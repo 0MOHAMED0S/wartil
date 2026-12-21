@@ -61,22 +61,33 @@
             </tr>
         </thead>
         <tbody>
+            @php
+                $sensitiveService = app(\App\Services\SensitiveDataService::class);
+                $maskContact = isset($hideContact)
+                    ? (bool) $hideContact
+                    : (auth()->check() && $sensitiveService->isHidden(auth()->user(), 'contact_info'));
+                $maskBalances = isset($hideBalances)
+                    ? (bool) $hideBalances
+                    : (auth()->check() && $sensitiveService->isHidden(auth()->user(), 'balances'));
+            @endphp
             @foreach($teachers as $index => $teacher)
             @php
                 $userName = optional(optional($teacher->profile)->user)->name ?? $teacher->full_name;
-                $userEmail = optional(optional($teacher->profile)->user)->email ?? $teacher->email;
+                $userEmail = $maskContact ? 'محجوب' : (optional(optional($teacher->profile)->user)->email ?? $teacher->email);
+                $phoneDisplay = $maskContact ? 'محجوب' : $teacher->phone;
                 $langsRaw = $teacher->languages;
                 $langs = is_array($langsRaw) || is_object($langsRaw) ? (array) $langsRaw : (json_decode($langsRaw, true) ?? []);
                 $languagesStr = count($langs) > 0 ? implode('، ', $langs) : 'العربية';
                 $teacherCategory = optional(optional($teacher->profile)->category)->name ?? '-';
                 $tracks = $teacher->tracks && $teacher->tracks->count() > 0 ? $teacher->tracks->pluck('name')->implode('، ') : '-';
+                $minutesDisplay = $maskBalances ? 'محجوب' : (optional($teacher->profile)->minutes ?? 0);
             @endphp
             <tr>
                 <td>{{ $index + 1 }}</td>
                 <td>
                     <b>{{ $userName }}</b><br>
                     <span style="color: #666; font-size: 9px;">{{ $userEmail }}</span><br>
-                    <span dir="ltr" style="font-size: 9px;">{{ $teacher->phone }}</span>
+                    <span dir="ltr" style="font-size: 9px;">{{ $phoneDisplay }}</span>
                 </td>
                 <td>
                     <b>ج:</b> {{ $teacher->origin_country ?? '-' }}<br>
@@ -98,7 +109,7 @@
                 </td>
                 <td>
                     <b>الفئة:</b> {{ $teacherCategory }}<br>
-                    <b>الدقائق:</b> {{ optional($teacher->profile)->minutes ?? 0 }}
+                    <b>الدقائق:</b> {{ $minutesDisplay }}
                 </td>
                 <td>
                     @if($teacher->status == 'approved')

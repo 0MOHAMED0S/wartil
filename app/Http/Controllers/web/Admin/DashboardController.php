@@ -13,13 +13,31 @@ use App\Models\Teacher_application;
 use App\Models\TeacherSlot;
 use App\Models\User;
 use App\Models\WithdrawalRequest;
+use App\Services\PermissionService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request, PermissionService $permissionService)
     {
+        $actor = $request->user();
+        if ($actor && ! $permissionService->can($actor, 'dashboard', 'view')) {
+            $fallbackRoute = $permissionService->firstPermittedRoute($actor);
+            if ($fallbackRoute !== null && $fallbackRoute !== 'admin.dashboard') {
+                return redirect()->route($fallbackRoute);
+            }
+
+            return response()->view('errors.403_dashboard', [
+                'module' => 'dashboard',
+                'action' => 'view',
+                'moduleLabel' => $permissionService->moduleLabel('dashboard'),
+                'actionLabel' => $permissionService->actionLabel('view'),
+                'fallbackRoute' => null,
+            ], 403);
+        }
+
         $now = Carbon::now();
         $todayDate = $now->toDateString();
         $nowTime = $now->toTimeString();

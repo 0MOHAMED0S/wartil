@@ -4,12 +4,19 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\SlotBooking;
+use App\Services\DataScopeService;
+use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class AdminBookingController extends Controller
 {
+    public function __construct(
+        private readonly DataScopeService $dataScope,
+        private readonly SensitiveDataService $sensitiveData
+    ) {}
+
     private const ALLOWED_STATUSES = [
         'ongoing',
         'scheduled',
@@ -28,8 +35,18 @@ class AdminBookingController extends Controller
 
     public function index(Request $request)
     {
-        // 1. Accurate Executive KPI Widgets & Per-Status Counts (SQL Aggregates, Zero N+1)
-        $rawStatusCounts = SlotBooking::query()
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideRecordings = $this->sensitiveData->isHidden($actor, 'recordings');
+        $hidePayouts = $this->sensitiveData->isHidden($actor, 'payouts');
+
+        $scopedBase = SlotBooking::query();
+        if ($actor) {
+            $this->dataScope->scopeBookings($scopedBase, $actor, 'view');
+        }
+
+        // 1. Accurate Executive KPI Widgets & Per-Status Counts (Scoped to supervisor data visibility)
+        $rawStatusCounts = (clone $scopedBase)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -41,12 +58,14 @@ class AdminBookingController extends Controller
 
         $totalBookings = (int) $rawStatusCounts->sum();
 
-        $recordedBookings = SlotBooking::query()
-            ->whereNotNull('recording_url')
-            ->where('recording_url', '!=', '')
-            ->count();
+        $recordedBookings = $hideRecordings
+            ? 0
+            : (clone $scopedBase)
+                ->whereNotNull('recording_url')
+                ->where('recording_url', '!=', '')
+                ->count();
 
-        $completedAggregates = SlotBooking::query()
+        $completedAggregates = (clone $scopedBase)
             ->where('status', 'completed')
             ->selectRaw('COALESCE(SUM(actual_duration), 0) as total_actual_minutes, COALESCE(SUM(teacher_earnings), 0) as total_earnings')
             ->first();
@@ -58,12 +77,12 @@ class AdminBookingController extends Controller
             'completed_bookings' => $statusCounts['completed'],
             'recorded_bookings' => $recordedBookings,
             'total_actual_minutes' => (int) ($completedAggregates->total_actual_minutes ?? 0),
-            'total_teacher_earnings' => round((float) ($completedAggregates->total_earnings ?? 0), 2),
+            'total_teacher_earnings' => $hidePayouts ? 0.0 : round((float) ($completedAggregates->total_earnings ?? 0), 2),
             'status_counts' => $statusCounts,
         ];
 
         // 2. Server-Side Filtered Query with Soft-Delete Safe Eager Loading
-        $query = SlotBooking::query()
+        $query = (clone $scopedBase)
             ->with([
                 'user' => fn ($q) => $q->withTrashed()->with([
                     'student' => fn ($sq) => $sq->withTrashed(),
@@ -174,7 +193,9 @@ class AdminBookingController extends Controller
             $studentUser = $booking->user;
             $studentIsDeleted = ! $studentUser || (method_exists($studentUser, 'trashed') && $studentUser->trashed());
             $studentName = $studentIsDeleted ? 'طالب محذوف' : (string) $studentUser->name;
-            $studentEmail = $studentIsDeleted ? '' : (string) ($studentUser->email ?? '');
+            $studentEmail = $studentIsDeleted
+                ? ''
+                : ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($studentUser->email ?? ''));
             $studentPhotoUrl = $studentIsDeleted
                 ? null
                 : $this->formatProfilePhotoUrl($studentUser->student?->getRawOriginal('profile_photo_path'));
@@ -188,7 +209,9 @@ class AdminBookingController extends Controller
                 || ! $teacherUser
                 || (method_exists($teacherUser, 'trashed') && $teacherUser->trashed());
             $teacherName = $teacherIsDeleted ? 'معلم محذوف' : (string) $teacherUser->name;
-            $teacherEmail = $teacherIsDeleted ? '' : (string) ($teacherUser->email ?? '');
+            $teacherEmail = $teacherIsDeleted
+                ? ''
+                : ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($teacherUser->email ?? ''));
             $teacherRawPhoto = $teacherIsDeleted
                 ? null
                 : ($teacherModel->getRawOriginal('profile_photo_path') ?: $teacherModel->application?->getRawOriginal('profile_photo_path'));
@@ -206,7 +229,7 @@ class AdminBookingController extends Controller
                 ? trim($booking->channel_name)
                 : null;
 
-            $recordingUrl = is_string($booking->recording_url) && trim($booking->recording_url) !== ''
+            $recordingUrl = (! $hideRecordings && is_string($booking->recording_url) && trim($booking->recording_url) !== '')
                 ? trim($booking->recording_url)
                 : null;
 
@@ -247,7 +270,7 @@ class AdminBookingController extends Controller
                 'actual_duration' => (int) ($booking->actual_duration ?? 0),
                 'region' => $regionKey,
                 'region_label' => $regionLabel,
-                'teacher_earnings' => round((float) ($booking->teacher_earnings ?? 0), 2),
+                'teacher_earnings' => $hidePayouts ? 0.0 : round((float) ($booking->teacher_earnings ?? 0), 2),
                 'recording_url' => $recordingUrl,
                 'recording_type' => $recordingUrl ? $this->resolveRecordingType($recordingUrl) : null,
             ];

@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Teacher;
 use App\Models\WithdrawalRequest;
 use App\Notifications\DynamicNotification;
+use App\Services\AuditLogService;
+use App\Services\DataScopeService;
+use App\Services\PermissionService;
+use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -15,27 +19,45 @@ use Illuminate\Support\Facades\Log;
 
 class WithdrawalController extends Controller
 {
+    public function __construct(
+        private readonly DataScopeService $dataScope,
+        private readonly SensitiveDataService $sensitiveData,
+        private readonly PermissionService $permissionService,
+        private readonly AuditLogService $auditLog
+    ) {}
+
     private const ALLOWED_STATUSES = ['pending', 'approved', 'rejected'];
 
     private const ALLOWED_PER_PAGE = [10, 15, 25, 50];
 
     public function index(Request $request)
     {
-        // 1. Accurate Executive KPI Stats (Single SQL Grouped Aggregate + Teacher Wallet Balance, All in EGP)
-        $rawGrouped = WithdrawalRequest::query()
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideBalances = $this->sensitiveData->isHidden($actor, 'balances');
+        $hidePayouts = $this->sensitiveData->isHidden($actor, 'payouts');
+        $hideNotes = $this->sensitiveData->isHidden($actor, 'private_notes');
+
+        // 1. Accurate Executive KPI Stats (Scoped to supervisor data visibility)
+        $scopedBase = WithdrawalRequest::query();
+        if ($actor) {
+            $this->dataScope->scopeWithdrawals($scopedBase, $actor, 'view');
+        }
+
+        $rawGrouped = (clone $scopedBase)
             ->selectRaw('status, COUNT(*) as total_count, COALESCE(SUM(amount), 0) as total_amount')
             ->groupBy('status')
             ->get()
             ->keyBy('status');
 
         $pendingCount = (int) ($rawGrouped->get('pending')->total_count ?? 0);
-        $pendingAmount = round((float) ($rawGrouped->get('pending')->total_amount ?? 0), 2);
+        $pendingAmount = $hidePayouts ? 0.0 : round((float) ($rawGrouped->get('pending')->total_amount ?? 0), 2);
         $approvedCount = (int) ($rawGrouped->get('approved')->total_count ?? 0);
-        $approvedAmount = round((float) ($rawGrouped->get('approved')->total_amount ?? 0), 2);
+        $approvedAmount = $hidePayouts ? 0.0 : round((float) ($rawGrouped->get('approved')->total_amount ?? 0), 2);
         $rejectedCount = (int) ($rawGrouped->get('rejected')->total_count ?? 0);
-        $rejectedAmount = round((float) ($rawGrouped->get('rejected')->total_amount ?? 0), 2);
+        $rejectedAmount = $hidePayouts ? 0.0 : round((float) ($rawGrouped->get('rejected')->total_amount ?? 0), 2);
         $totalRequests = $pendingCount + $approvedCount + $rejectedCount;
-        $teachersCurrentBalance = round((float) Teacher::sum('balance'), 2);
+        $teachersCurrentBalance = $hideBalances ? 0.0 : round((float) Teacher::sum('balance'), 2);
 
         $stats = [
             'pending_count' => $pendingCount,
@@ -54,7 +76,7 @@ class WithdrawalController extends Controller
         ];
 
         // 2. Server-Side Filtered Query with Soft-Delete Safe Eager Loading
-        $query = WithdrawalRequest::query()
+        $query = (clone $scopedBase)
             ->with([
                 'teacher' => fn ($q) => $q->withTrashed()->with([
                     'user' => fn ($uq) => $uq->withTrashed(),
@@ -152,14 +174,17 @@ class WithdrawalController extends Controller
                 || (method_exists($teacherUser, 'trashed') && $teacherUser->trashed());
 
             $teacherName = $teacherIsDeleted ? 'معلم محذوف' : (string) $teacherUser->name;
-            $teacherEmail = $teacherIsDeleted ? '' : (string) ($teacherUser->email ?? '');
+            $teacherEmail = $teacherIsDeleted
+                ? ''
+                : ($hideContact ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($teacherUser->email ?? ''));
             $teacherRawPhoto = $teacherIsDeleted
                 ? null
                 : ($teacher->getRawOriginal('profile_photo_path') ?: $teacher->application?->getRawOriginal('profile_photo_path'));
             $teacherPhotoUrl = $this->formatProfilePhotoUrl($teacherRawPhoto);
 
-            $teacherBalance = round((float) ($teacher?->balance ?? 0), 2);
-            $teacherMinutes = max(0, (int) ($teacher?->minutes ?? 0));
+            $teacherBalance = $hideBalances ? 0.0 : round((float) ($teacher?->balance ?? 0), 2);
+            $teacherBalanceFormatted = $hideBalances ? SensitiveDataService::DEFAULT_PLACEHOLDER : number_format($teacherBalance, 2);
+            $teacherMinutes = $hideBalances ? 0 : max(0, (int) ($teacher?->minutes ?? 0));
             $category = $teacher?->category;
             $categoryName = $category?->name ?? 'بدون فئة';
             $egyptRate = $category ? round((float) $category->egypt_rate, 2) : round((float) ($teacher?->salary ?? 0), 2);
@@ -167,16 +192,16 @@ class WithdrawalController extends Controller
             $foreignRate = $category ? round((float) $category->foreign_rate, 2) : null;
 
             $teacherHistory = ($historyByTeacher->get($req->teacher_id) ?? collect())
-                ->map(function (WithdrawalRequest $hist) {
+                ->map(function (WithdrawalRequest $hist) use ($hidePayouts) {
                     $histMeta = $this->resolveStatusMeta((string) $hist->status);
                     $histDate = $hist->created_at ? Carbon::parse($hist->created_at)->format('Y-m-d') : '—';
-                    $histAmount = round((float) $hist->amount, 2);
+                    $histAmount = $hidePayouts ? 0.0 : round((float) $hist->amount, 2);
 
                     return [
                         'id' => (int) $hist->id,
                         'code' => '#REQ-'.str_pad((string) $hist->id, 5, '0', STR_PAD_LEFT),
                         'amount_raw' => $histAmount,
-                        'amount_formatted' => number_format($histAmount, 2),
+                        'amount_formatted' => $hidePayouts ? SensitiveDataService::DEFAULT_PLACEHOLDER : number_format($histAmount, 2),
                         'status' => (string) $hist->status,
                         'status_label' => $histMeta['label'],
                         'status_badge_class' => $histMeta['badge_class'],
@@ -186,7 +211,8 @@ class WithdrawalController extends Controller
                 ->values()
                 ->all();
 
-            $amountRaw = round((float) $req->amount, 2);
+            $amountRaw = $hidePayouts ? 0.0 : round((float) $req->amount, 2);
+            $amountFormatted = $hidePayouts ? SensitiveDataService::DEFAULT_PLACEHOLDER : number_format($amountRaw, 2);
             $statusMeta = $this->resolveStatusMeta((string) $req->status);
             $createdAt = $req->created_at ? Carbon::parse($req->created_at) : null;
 
@@ -194,10 +220,10 @@ class WithdrawalController extends Controller
                 'id' => (int) $req->id,
                 'code' => '#REQ-'.str_pad((string) $req->id, 5, '0', STR_PAD_LEFT),
                 'amount_raw' => $amountRaw,
-                'amount_formatted' => number_format($amountRaw, 2),
-                'minutes_deducted' => $req->minutes_deducted !== null ? (int) $req->minutes_deducted : null,
-                'account_number' => (string) ($req->account_number ?? ''),
-                'notes' => filled($req->notes) ? (string) $req->notes : null,
+                'amount_formatted' => $amountFormatted,
+                'minutes_deducted' => $hideBalances ? null : ($req->minutes_deducted !== null ? (int) $req->minutes_deducted : null),
+                'account_number' => $hidePayouts ? SensitiveDataService::DEFAULT_PLACEHOLDER : (string) ($req->account_number ?? ''),
+                'notes' => $hideNotes ? (filled($req->notes) ? SensitiveDataService::DEFAULT_PLACEHOLDER : null) : (filled($req->notes) ? (string) $req->notes : null),
                 'status' => (string) $req->status,
                 'status_label' => $statusMeta['label'],
                 'status_badge_class' => $statusMeta['badge_class'],
@@ -211,7 +237,7 @@ class WithdrawalController extends Controller
                     'initials' => mb_substr($teacherName, 0, 1, 'UTF-8'),
                     'is_deleted' => $teacherIsDeleted,
                     'balance_raw' => $teacherBalance,
-                    'balance_formatted' => number_format($teacherBalance, 2),
+                    'balance_formatted' => $teacherBalanceFormatted,
                     'minutes' => $teacherMinutes,
                     'category_name' => $categoryName,
                     'egypt_rate' => $egyptRate,
@@ -239,6 +265,12 @@ class WithdrawalController extends Controller
         $validated = $request->validate([
             'status' => 'required|in:approved,rejected',
         ]);
+
+        $requiredAction = $validated['status'] === 'approved' ? 'approve' : 'reject';
+        $this->permissionService->authorizeOrAbort($request->user(), 'withdrawals', $requiredAction);
+
+        $targetRecord = WithdrawalRequest::findOrFail($id);
+        $this->dataScope->assertCanAccessRecord($request->user(), 'withdrawals', $targetRecord, $requiredAction);
 
         try {
             $outcome = DB::transaction(function () use ($id, $validated) {
@@ -297,6 +329,30 @@ class WithdrawalController extends Controller
             $teacherUser = $outcome['teacher_user'] ?? null;
             /** @var WithdrawalRequest $withdrawal */
             $withdrawal = $outcome['withdrawal'];
+
+            $code = '#REQ-'.str_pad((string) $withdrawal->id, 5, '0', STR_PAD_LEFT);
+            $teacherName = (string) ($teacherUser?->name ?? "معلم #{$withdrawal->teacher_id}");
+            $this->auditLog->log(
+                'withdrawals',
+                $outcome['outcome'] === 'approved' ? 'approve' : 'reject',
+                $outcome['outcome'] === 'approved'
+                    ? "الموافقة على طلب السحب {$code} للمعلم: {$teacherName}"
+                    : "رفض طلب السحب {$code} وإرجاع الرصيد للمعلم: {$teacherName}",
+                $withdrawal,
+                "طلب سحب #{$withdrawal->id}",
+                [
+                    'status' => 'pending',
+                    'amount' => round((float) $withdrawal->amount, 2),
+                ],
+                [
+                    'status' => (string) $withdrawal->status,
+                    'amount' => round((float) $withdrawal->amount, 2),
+                    'teacher_name' => $teacherName,
+                    'account_number' => (string) ($withdrawal->account_number ?? ''),
+                    'notes' => $withdrawal->notes,
+                ],
+                $request->user()
+            );
 
             if ($teacherUser && (! method_exists($teacherUser, 'trashed') || ! $teacherUser->trashed())) {
                 try {

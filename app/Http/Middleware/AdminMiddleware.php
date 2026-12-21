@@ -16,8 +16,11 @@ class AdminMiddleware
     public function handle(Request $request, Closure $next)
     {
         if (! Auth::guard('web')->check()) {
-            if ($request->expectsJson()) {
-                return response()->json(['message' => 'غير مصرح بالدخول.'], 401);
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'غير مصرح بالدخول.',
+                ], 401);
             }
 
             return redirect()->route('admin.login');
@@ -42,8 +45,11 @@ class AdminMiddleware
 
                 $message = 'تم إيقاف حسابك أو إلغاء صلاحية الوصول.';
 
-                if ($request->expectsJson()) {
-                    return response()->json(['message' => $message], 403);
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => $message,
+                    ], 403);
                 }
 
                 return redirect()

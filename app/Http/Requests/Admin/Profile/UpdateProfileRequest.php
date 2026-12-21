@@ -23,27 +23,28 @@ class UpdateProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name'  => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
             'email' => [
                 'required',
                 'email',
                 'max:255',
-                'unique:users,email,' . Auth::id(),
+                'unique:users,email,'.Auth::id(),
             ],
+            'phone' => ['nullable', 'string', 'max:30'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'name.required'  => 'الاسم مطلوب',
-            'name.string'    => 'الاسم يجب أن يكون نصًا',
-            'name.max'       => 'الاسم لا يزيد عن 255 حرفًا',
+            'name.required' => 'الاسم مطلوب',
+            'name.string' => 'الاسم يجب أن يكون نصًا',
+            'name.max' => 'الاسم لا يزيد عن 255 حرفًا',
 
             'email.required' => 'البريد الإلكتروني مطلوب',
-            'email.email'    => 'صيغة البريد الإلكتروني غير صحيحة',
-            'email.max'      => 'البريد الإلكتروني لا يزيد عن 255 حرفًا',
-            'email.unique'   => 'هذا البريد الإلكتروني مستخدم من قبل',
+            'email.email' => 'صيغة البريد الإلكتروني غير صحيحة',
+            'email.max' => 'البريد الإلكتروني لا يزيد عن 255 حرفًا',
+            'email.unique' => 'هذا البريد الإلكتروني مستخدم من قبل',
         ];
     }
 

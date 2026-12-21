@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Admin\Profile;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rules\Password;
 
 class UpdatePasswordProfileRequest extends FormRequest
 {
@@ -24,19 +24,19 @@ class UpdatePasswordProfileRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'current_password'],
-            'new_password'     => ['required', 'confirmed', Password::min(8)->letters()],
+            'new_password' => ['required', 'confirmed', Password::min(8)->letters()],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'current_password.required'          => 'كلمة المرور الحالية مطلوبة',
-            'current_password.current_password'  => 'كلمة المرور الحالية غير صحيحة',
+            'current_password.required' => 'كلمة المرور الحالية مطلوبة',
+            'current_password.current_password' => 'كلمة المرور الحالية غير صحيحة',
 
-            'new_password.required'  => 'كلمة المرور الجديدة مطلوبة',
+            'new_password.required' => 'كلمة المرور الجديدة مطلوبة',
             'new_password.confirmed' => 'تأكيد كلمة المرور غير متطابق',
-            'new_password.min'       => 'يجب أن تكون كلمة المرور 8 أحرف على الأقل',
+            'new_password.min' => 'يجب أن تكون كلمة المرور 8 أحرف على الأقل',
         ];
     }
 

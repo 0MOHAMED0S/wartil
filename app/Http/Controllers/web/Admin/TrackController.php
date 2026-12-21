@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\Track\UpdateTrackRequest;
 use App\Models\Teacher;
 use App\Models\TeacherCategory;
 use App\Models\Track;
+use App\Services\AuditLogService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -245,9 +246,23 @@ class TrackController extends Controller
                 $data['icon'] = $uploadedIconPath;
             }
 
-            DB::transaction(function () use ($data) {
-                Track::create($data);
+            $track = DB::transaction(function () use ($data) {
+                return Track::create($data);
             });
+
+            AuditLogService::record(
+                'tracks',
+                'create',
+                "إنشاء مسار تعليمي جديد: {$track->name}",
+                $track,
+                "المسار: {$track->name}",
+                null,
+                [
+                    'name' => $track->name,
+                    'status' => $track->status,
+                    'target_group' => $track->target_group,
+                ]
+            );
 
             return back()->with('success', 'تم إضافة المسار بنجاح');
         } catch (\Throwable $e) {
@@ -284,10 +299,32 @@ class TrackController extends Controller
                 unset($data['icon']);
             }
 
-            DB::transaction(function () use ($track, $data) {
+            $oldSnapshot = [
+                'name' => $track->name,
+                'status' => $track->status,
+                'target_group' => $track->target_group,
+            ];
+
+            $updatedTrack = DB::transaction(function () use ($track, $data) {
                 $lockedTrack = Track::whereKey($track->id)->lockForUpdate()->firstOrFail();
                 $lockedTrack->update($data);
+
+                return $lockedTrack->fresh();
             });
+
+            AuditLogService::record(
+                'tracks',
+                'update',
+                "تحديث بيانات المسار التعليمي: {$updatedTrack->name}",
+                $updatedTrack,
+                "المسار: {$updatedTrack->name}",
+                $oldSnapshot,
+                [
+                    'name' => $updatedTrack->name,
+                    'status' => $updatedTrack->status,
+                    'target_group' => $updatedTrack->target_group,
+                ]
+            );
 
             // Only delete old icon strictly AFTER transaction commit succeeds
             if ($newIconPath && $oldIconPath && ! filter_var($oldIconPath, FILTER_VALIDATE_URL)) {
@@ -323,12 +360,17 @@ class TrackController extends Controller
                 }
 
                 $oldIcon = $lockedTrack->getRawOriginal('icon');
+                $snapshot = [
+                    'id' => (int) $lockedTrack->id,
+                    'name' => (string) $lockedTrack->name,
+                    'status' => (string) $lockedTrack->status,
+                ];
 
                 // Safely detach any lingering pivot references (e.g. from soft-deleted teachers/applications)
                 $lockedTrack->teacherApplications()->detach();
                 $lockedTrack->delete();
 
-                return ['outcome' => 'deleted', 'old_icon' => $oldIcon];
+                return ['outcome' => 'deleted', 'old_icon' => $oldIcon, 'snapshot' => $snapshot];
             });
 
             if ($result['outcome'] === 'has_teachers') {
@@ -340,6 +382,17 @@ class TrackController extends Controller
             if ($oldIcon && ! filter_var($oldIcon, FILTER_VALIDATE_URL)) {
                 Storage::disk('public')->delete(ltrim($oldIcon, '/'));
             }
+
+            $snapshot = $result['snapshot'] ?? ['name' => $track->name];
+            AuditLogService::record(
+                'tracks',
+                'delete',
+                "حذف المسار التعليمي: {$snapshot['name']}",
+                $track,
+                "المسار: {$snapshot['name']}",
+                $snapshot,
+                null
+            );
 
             return back()->with('success', 'تم حذف المسار بنجاح');
         } catch (\Throwable $e) {
@@ -365,10 +418,23 @@ class TrackController extends Controller
         ]);
 
         try {
+            $oldTrackIds = $teacher->tracks()->pluck('tracks.id')->map(fn ($id) => (int) $id)->values()->all();
+
             DB::transaction(function () use ($teacher, $validated) {
                 $lockedTeacher = Teacher::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
                 $lockedTeacher->tracks()->sync($validated['tracks']);
             });
+
+            $teacherName = (string) ($teacher->user?->name ?? "معلم #{$teacher->id}");
+            AuditLogService::record(
+                'tracks',
+                'assign',
+                "تحديث المسارات المسندة للمعلم: {$teacherName}",
+                $teacher,
+                "المعلم: {$teacherName}",
+                ['track_ids' => $oldTrackIds],
+                ['track_ids' => array_values(array_map('intval', $validated['tracks']))]
+            );
 
             return back()->with('success', 'تم تحديث المسارات المسندة للمعلم بنجاح.');
         } catch (\Throwable $e) {

@@ -478,10 +478,12 @@
                                     <i class="fa-regular fa-clock me-1"></i>
                                     آخر تحديث: <strong>{{ $setting->updated_at ? $setting->updated_at->format('Y-m-d h:i A') : 'لم يتم التعديل بعد' }}</strong>
                                 </small>
-                                <button type="submit" class="btn btn-save-wartil" id="saveSettingsBtn">
-                                    <span class="js-btn-label"><i class="fa-solid fa-floppy-disk me-2"></i> حفظ الإعدادات</span>
-                                    <span class="js-btn-loading d-none"><span class="spinner-border spinner-border-sm me-2"></span> جاري الحفظ...</span>
-                                </button>
+                                @canPerm('settings', 'edit')
+                                    <button type="submit" class="btn btn-save-wartil" id="saveSettingsBtn">
+                                        <span class="js-btn-label"><i class="fa-solid fa-floppy-disk me-2"></i> حفظ الإعدادات</span>
+                                        <span class="js-btn-loading d-none"><span class="spinner-border spinner-border-sm me-2"></span> جاري الحفظ...</span>
+                                    </button>
+                                @endcanPerm
                             </div>
                         </form>
                     </div>

@@ -52,24 +52,37 @@
             </tr>
         </thead>
         <tbody>
+            @php
+                $sensitiveService = app(\App\Services\SensitiveDataService::class);
+                $maskContact = isset($hideContact)
+                    ? (bool) $hideContact
+                    : (auth()->check() && $sensitiveService->isHidden(auth()->user(), 'contact_info'));
+                $maskBalances = isset($hideBalances)
+                    ? (bool) $hideBalances
+                    : (auth()->check() && $sensitiveService->isHidden(auth()->user(), 'balances'));
+            @endphp
             @foreach($students as $index => $student)
             @php
                 $rawGender = optional($student->student)->gender;
                 $gender = $rawGender === 'male' ? 'ذكر' : ($rawGender === 'female' ? 'أنثى' : '-');
-                $remainingMinutes = isset($student->active_unexpired_minutes)
-                    ? $student->active_unexpired_minutes
-                    : \App\Models\UserPackage::normalizeNumber(
-                        collect($student->packages)
-                            ->filter(fn ($up) => $up->isCurrentlyActive() && (float) $up->remaining_minutes > 0)
-                            ->sum('remaining_minutes')
-                    );
+                $remainingMinutes = $maskBalances
+                    ? 'محجوب'
+                    : (isset($student->active_unexpired_minutes)
+                        ? $student->active_unexpired_minutes
+                        : \App\Models\UserPackage::normalizeNumber(
+                            collect($student->packages)
+                                ->filter(fn ($up) => $up->isCurrentlyActive() && (float) $up->remaining_minutes > 0)
+                                ->sum('remaining_minutes')
+                        ));
+                $emailDisplay = $maskContact ? 'محجوب' : $student->email;
+                $phoneDisplay = $maskContact ? 'محجوب' : (optional($student->student)->phone ?? '');
             @endphp
             <tr>
                 <td>{{ $index + 1 }}</td>
                 <td>{{ $student->id }}</td>
                 <td>{{ $student->name }}</td>
-                <td>{{ $student->email }}</td>
-                <td dir="ltr">{{ optional($student->student)->phone ?? '' }}</td>
+                <td>{{ $emailDisplay }}</td>
+                <td dir="ltr">{{ $phoneDisplay }}</td>
                 <td>{{ $gender }}</td>
                 <td>{{ optional(optional($student->student)->country)->name ?? '-' }}</td>
                 <td>{{ $remainingMinutes }}</td>

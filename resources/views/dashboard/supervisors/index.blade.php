@@ -212,14 +212,34 @@
         .action-archive { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
         .action-archive:hover { background: #475569; color: #ffffff; border-color: #475569; }
 
-        .action-delete { background: #fff1f2; color: #e11d48; border-color: #fecdd3; }
-        .action-delete:hover { background: #e11d48; color: #ffffff; border-color: #e11d48; }
+        .action-delete,
+        .btn-action-icon.btn-soft-danger { background: #fff1f2; color: #e11d48; border-color: #fecdd3; }
+        .action-delete:hover:not(:disabled),
+        .btn-action-icon.btn-soft-danger:hover:not(:disabled) { background: #e11d48; color: #ffffff; border-color: #e11d48; }
 
         .action-locked {
             background: #f1f5f9;
             color: #94a3b8;
             border: 1px dashed #cbd5e1;
             cursor: not-allowed;
+        }
+
+        @keyframes kpiPulseHighlight {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.12); color: #0d9488; }
+            100% { transform: scale(1); }
+        }
+
+        .kpi-pulse {
+            display: inline-block;
+            animation: kpiPulseHighlight 0.45s ease;
+        }
+
+        .row-fade-out {
+            opacity: 0 !important;
+            transform: translateX(18px);
+            transition: opacity 0.28s ease, transform 0.28s ease;
+            pointer-events: none;
         }
 
         /* ============================================================
@@ -568,6 +588,182 @@
         .modal-section-card .form-select:focus {
             border-color: #0d9488;
             box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+        }
+
+        /* Executive Custom Data Scope Checkbox Pickers */
+        .scope-info-strip {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            background: linear-gradient(135deg, #f0fdfa 0%, #ecfdf5 100%);
+            border: 1px solid #99f6e4;
+            border-radius: 12px;
+            padding: 10px 14px;
+            color: #134e4a;
+            font-size: 0.82rem;
+            line-height: 1.6;
+            margin-bottom: 14px;
+        }
+
+        .scope-picker-card {
+            background: #ffffff;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .scope-picker-card:focus-within {
+            border-color: #0d9488;
+            box-shadow: 0 4px 16px rgba(13, 148, 136, 0.08);
+        }
+
+        .scope-picker-header {
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 11px 13px;
+        }
+
+        .scope-picker-title {
+            font-weight: 800;
+            font-size: 0.84rem;
+            color: #1a4d2e;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .scope-count-badge {
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            color: #475569;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+
+        .scope-count-badge.has-selection {
+            background: #0d9488;
+            color: #ffffff;
+        }
+
+        .scope-picker-helper {
+            font-size: 0.73rem;
+            color: #64748b;
+            line-height: 1.45;
+            margin-top: 4px;
+        }
+
+        .scope-picker-toolbar {
+            padding: 8px 10px;
+            background: #ffffff;
+            border-bottom: 1px solid #f1f5f9;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .scope-picker-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.74rem;
+        }
+
+        .scope-action-link {
+            background: transparent;
+            border: none;
+            padding: 0;
+            font-weight: 700;
+            font-size: 0.74rem;
+            cursor: pointer;
+            transition: opacity 0.15s ease;
+        }
+
+        .scope-action-link:hover {
+            opacity: 0.8;
+            text-decoration: underline;
+        }
+
+        .scope-picker-list {
+            max-height: 210px;
+            overflow-y: auto;
+            padding: 6px;
+            flex: 1 1 auto;
+        }
+
+        .scope-picker-list::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .scope-picker-list::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+
+        .scope-check-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 9px;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-bottom: 3px;
+            border: 1px solid transparent;
+            transition: background 0.15s ease, border-color 0.15s ease;
+            user-select: none;
+        }
+
+        .scope-check-item:hover {
+            background: #f8fafc;
+        }
+
+        .scope-check-item.is-checked {
+            background: #f0fdfa;
+            border-color: #99f6e4;
+        }
+
+        .scope-check-item .form-check-input {
+            margin: 0;
+            flex-shrink: 0;
+            cursor: pointer;
+            border-color: #94a3b8;
+        }
+
+        .scope-check-item .form-check-input:checked {
+            background-color: #0d9488;
+            border-color: #0d9488;
+        }
+
+        .scope-check-label {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #1e293b;
+            flex: 1 1 auto;
+            line-height: 1.35;
+        }
+
+        .scope-check-meta {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 6px;
+            background: #f1f5f9;
+            color: #64748b;
+            flex-shrink: 0;
+        }
+
+        .scope-empty-state {
+            padding: 20px 12px;
+            text-align: center;
+            color: #64748b;
+            font-size: 0.78rem;
+            line-height: 1.55;
         }
 
         /* Role Cards, Scope Cards, Onboarding Cards & Sensitive Chips */
@@ -958,6 +1154,14 @@
                     </p>
                 </div>
                 <div class="col-lg-5 d-flex flex-wrap gap-2 justify-content-lg-end">
+                    @canPerm('supervisors', 'view_audit')
+                        <a href="{{ route('admin.audit-logs.index') }}"
+                            class="btn btn-sm d-inline-flex align-items-center gap-2 rounded-3 px-3 py-2 fw-bold text-white text-decoration-none"
+                            style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);">
+                            <i class="fa-solid fa-clipboard-list"></i>
+                            <span>سجل التدقيق</span>
+                        </a>
+                    @endcanPerm
                     <a href="{{ route('admin.supervisors.guide-pdf') }}" class="btn-wartil-gold">
                         <i class="fa-solid fa-file-pdf"></i>
                         <span>تحميل دليل الاستخدام (PDF)</span>
@@ -999,30 +1203,31 @@
             </div>
         @endif
 
-        {{-- One-Time Copyable Activation URL Banner --}}
-        @if (session('invitation_url'))
-            <div class="invite-copy-banner">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <div class="fw-bold" style="color: #1a4d2e;">
-                        <i class="fa-solid fa-link ms-1 text-success"></i>
-                        رابط التفعيل الآمن للمشرف ({{ session('invitation_name') ?? 'مشرف جديد' }}) — صالح لمدة 48 ساعة
-                    </div>
-                    <a href="https://wa.me/?text={{ rawurlencode('مرحباً، يمكنك تفعيل حساب المشرف الخاص بك في منصة ورتّل عبر الرابط التالي: ' . session('invitation_url')) }}"
-                        target="_blank" rel="noopener noreferrer" class="btn-soft btn-soft-emerald">
+        {{-- One-Time Copyable Activation URL Banner (Supports both Initial Flash & Live AJAX Resend) --}}
+        <div class="invite-copy-banner {{ session('invitation_url') ? '' : 'd-none' }}" id="ajaxInviteBannerContainer">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="fw-bold" style="color: #1a4d2e;">
+                    <i class="fa-solid fa-link ms-1 text-success"></i>
+                    رابط التفعيل الآمن للمشرف (<span id="ajaxInviteSupName">{{ session('invitation_name') ?? 'مشرف جديد' }}</span>) — صالح لمدة 48 ساعة
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ session('invitation_url') ? 'https://wa.me/?text=' . rawurlencode('مرحباً، يمكنك تفعيل حساب المشرف الخاص بك في منصة ورتّل عبر الرابط التالي: ' . session('invitation_url')) : '#' }}"
+                        target="_blank" rel="noopener noreferrer" class="btn-soft btn-soft-emerald" id="ajaxInviteWhatsappLink">
                         <i class="fa-brands fa-whatsapp"></i>
                         <span>إرسال عبر واتساب</span>
                     </a>
-                </div>
-                <div class="d-flex flex-wrap flex-sm-nowrap gap-2">
-                    <input type="text" id="generatedInviteUrl" class="form-control form-control-sm bg-white rounded-3"
-                        value="{{ session('invitation_url') }}" readonly dir="ltr">
-                    <button type="button" class="btn-wartil-primary btn-sm-exec" id="copyInviteBtn">
-                        <i class="fa-regular fa-copy"></i>
-                        <span>نسخ رابط التفعيل</span>
-                    </button>
+                    <button type="button" class="btn-close btn-sm" id="dismissInviteBannerBtn" aria-label="إغلاق"></button>
                 </div>
             </div>
-        @endif
+            <div class="d-flex flex-wrap flex-sm-nowrap gap-2">
+                <input type="text" id="generatedInviteUrl" class="form-control form-control-sm bg-white rounded-3"
+                    value="{{ session('invitation_url') ?? '' }}" readonly dir="ltr">
+                <button type="button" class="btn-wartil-primary btn-sm-exec" id="copyInviteBtn">
+                    <i class="fa-regular fa-copy"></i>
+                    <span>نسخ رابط التفعيل</span>
+                </button>
+            </div>
+        </div>
 
         {{-- Top 4 Executive KPI Cards --}}
         <div class="row g-3 mb-4">
@@ -1030,7 +1235,7 @@
                 <div class="kpi-card">
                     <div>
                         <span class="text-muted small fw-semibold d-block mb-1">إجمالي المشرفين</span>
-                        <h3 class="fw-bold mb-0 kpi-value" style="color: #1a4d2e;">{{ number_format($totalSupervisors) }}</h3>
+                        <h3 class="fw-bold mb-0 kpi-value" style="color: #1a4d2e;" data-kpi="total_supervisors">{{ number_format($totalSupervisors) }}</h3>
                     </div>
                     <span class="kpi-icon kpi-teal"><i class="fa-solid fa-user-shield"></i></span>
                 </div>
@@ -1040,7 +1245,7 @@
                 <div class="kpi-card">
                     <div>
                         <span class="text-muted small fw-semibold d-block mb-1">المشرفون النشطون</span>
-                        <h3 class="fw-bold mb-0 kpi-value text-success">{{ number_format($activeSupervisors) }}</h3>
+                        <h3 class="fw-bold mb-0 kpi-value text-success" data-kpi="active_supervisors">{{ number_format($activeSupervisors) }}</h3>
                     </div>
                     <span class="kpi-icon kpi-green"><i class="fa-solid fa-user-check"></i></span>
                 </div>
@@ -1050,7 +1255,7 @@
                 <div class="kpi-card">
                     <div>
                         <span class="text-muted small fw-semibold d-block mb-1">بانتظار التفعيل</span>
-                        <h3 class="fw-bold mb-0 kpi-value" style="color: #b45309;">{{ number_format($invitedSupervisors) }}</h3>
+                        <h3 class="fw-bold mb-0 kpi-value" style="color: #b45309;" data-kpi="invited_supervisors">{{ number_format($invitedSupervisors) }}</h3>
                     </div>
                     <span class="kpi-icon kpi-amber"><i class="fa-solid fa-envelope-open-text"></i></span>
                 </div>
@@ -1061,9 +1266,9 @@
                     <div>
                         <span class="text-muted small fw-semibold d-block mb-1">الأقسام والأدوار النشطة</span>
                         <h4 class="fw-bold mb-0 kpi-value text-dark">
-                            {{ number_format($activeDepartmentsCount) }} <small class="fs-6 text-muted">قسم</small>
+                            <span data-kpi="active_departments">{{ number_format($activeDepartmentsCount) }}</span> <small class="fs-6 text-muted">قسم</small>
                             <span class="text-muted mx-1">•</span>
-                            {{ number_format($activeRolesCount) }} <small class="fs-6 text-muted">دور</small>
+                            <span data-kpi="active_roles">{{ number_format($activeRolesCount) }}</span> <small class="fs-6 text-muted">دور</small>
                         </h4>
                     </div>
                     <span class="kpi-icon kpi-slate"><i class="fa-solid fa-sitemap"></i></span>
@@ -1077,7 +1282,7 @@
                 class="sup-tab-link {{ $activeTab === 'supervisors' ? 'active' : '' }}">
                 <i class="fa-solid fa-users-gear"></i>
                 <span>المشرفون</span>
-                <span class="badge bg-light text-dark rounded-pill">{{ $totalSupervisors }}</span>
+                <span class="badge bg-light text-dark rounded-pill" data-kpi="total_supervisors">{{ $totalSupervisors }}</span>
             </a>
 
             <a href="{{ route('admin.supervisors.index', ['tab' => 'departments']) }}"
@@ -1200,7 +1405,7 @@
                                 <th class="text-center py-3 small fw-bold text-muted">الإجراءات</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="supervisorsDesktopTbody">
                             @forelse ($supervisors as $sup)
                                 @php
                                     $supName = $sup->user?->name ?? 'مشرف';
@@ -1208,8 +1413,11 @@
                                     $initials = count($parts) >= 2
                                         ? mb_substr($parts[0], 0, 1, 'UTF-8') . mb_substr($parts[1], 0, 1, 'UTF-8')
                                         : mb_substr($supName, 0, 2, 'UTF-8');
+                                    $isSelfSup = (int) $sup->user_id === (int) auth()->id();
+                                    $canDeleteSup = (bool) ($sup->can_delete ?? false);
+                                    $deleteBlockReason = $sup->delete_block_reason ?? 'لا يمكن الحذف لوجود نشاط سابق — استخدم الأرشفة';
                                 @endphp
-                                <tr>
+                                <tr data-supervisor-row="{{ $sup->id }}">
                                     <td class="ps-3">
                                         <div class="d-flex align-items-center gap-2">
                                             <span class="sup-avatar-badge">{{ $initials }}</span>
@@ -1241,7 +1449,7 @@
                                     </td>
                                     <td class="small text-muted">{{ $sup->manager?->name ?? '—' }}</td>
                                     <td>
-                                        <span class="status-pill status-{{ $sup->status }}">
+                                        <span class="status-pill status-{{ $sup->status }}" data-sup-status-badge="{{ $sup->id }}">
                                             {{ $statuses[$sup->status] ?? $sup->status }}
                                         </span>
                                     </td>
@@ -1249,7 +1457,8 @@
                                         {{ $sup->last_login_at ? $sup->last_login_at->diffForHumans() : 'لم يسجل دخولاً بعد' }}
                                     </td>
                                     <td class="text-center">
-                                        <div class="d-inline-flex gap-2 flex-wrap justify-content-center align-items-center">
+                                        <div class="d-inline-flex gap-2 flex-wrap justify-content-center align-items-center"
+                                            data-sup-desktop-actions="{{ $sup->id }}">
                                             <button type="button" class="btn-action-icon action-preview btn-preview-sup"
                                                 data-supervisor-id="{{ $sup->id }}"
                                                 data-supervisor-name="{{ $supName }}"
@@ -1257,7 +1466,7 @@
                                                 <i class="fa-solid fa-eye"></i>
                                             </button>
 
-                                            @if ($canEdit && (int) $sup->user_id !== (int) auth()->id())
+                                            @if ($canEdit && ! $isSelfSup)
                                                 <button type="button" class="btn-action-icon action-edit btn-edit-sup"
                                                     data-supervisor-id="{{ $sup->id }}" title="تعديل البيانات والصلاحيات">
                                                     <i class="fa-solid fa-pen"></i>
@@ -1265,7 +1474,11 @@
                                             @endif
 
                                             @if ($sup->status === 'invited' && ($canCreate || $canEdit))
-                                                <form method="POST" action="{{ route('admin.supervisors.resend_invite', $sup) }}" class="d-inline">
+                                                <form method="POST" action="{{ route('admin.supervisors.resend_invite', $sup) }}"
+                                                    class="d-inline js-sup-ajax-action"
+                                                    data-action-type="resend_invite"
+                                                    data-supervisor-id="{{ $sup->id }}"
+                                                    data-supervisor-name="{{ $supName }}">
                                                     @csrf
                                                     <button type="submit" class="btn-action-icon action-invite" title="إعادة إرسال رابط التفعيل">
                                                         <i class="fa-solid fa-paper-plane"></i>
@@ -1273,9 +1486,13 @@
                                                 </form>
                                             @endif
 
-                                            @if ($canSuspend && (int) $sup->user_id !== (int) auth()->id())
+                                            @if ($canSuspend && ! $isSelfSup)
                                                 @if ($sup->status === 'active')
-                                                    <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}" class="d-inline">
+                                                    <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}"
+                                                        class="d-inline js-sup-ajax-action"
+                                                        data-action-type="suspend"
+                                                        data-supervisor-id="{{ $sup->id }}"
+                                                        data-supervisor-name="{{ $supName }}">
                                                         @csrf
                                                         @method('PATCH')
                                                         <input type="hidden" name="status" value="suspended">
@@ -1284,7 +1501,11 @@
                                                         </button>
                                                     </form>
                                                 @elseif (in_array($sup->status, ['suspended', 'archived'], true))
-                                                    <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}" class="d-inline">
+                                                    <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}"
+                                                        class="d-inline js-sup-ajax-action"
+                                                        data-action-type="activate"
+                                                        data-supervisor-id="{{ $sup->id }}"
+                                                        data-supervisor-name="{{ $supName }}">
                                                         @csrf
                                                         @method('PATCH')
                                                         <input type="hidden" name="status" value="active">
@@ -1295,8 +1516,12 @@
                                                 @endif
                                             @endif
 
-                                            @if ($canArchive && $sup->status !== 'archived' && (int) $sup->user_id !== (int) auth()->id())
-                                                <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}" class="d-inline">
+                                            @if ($canArchive && $sup->status !== 'archived' && ! $isSelfSup)
+                                                <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}"
+                                                    class="d-inline js-sup-ajax-action"
+                                                    data-action-type="archive"
+                                                    data-supervisor-id="{{ $sup->id }}"
+                                                    data-supervisor-name="{{ $supName }}">
                                                     @csrf
                                                     @method('PATCH')
                                                     <input type="hidden" name="status" value="archived">
@@ -1305,11 +1530,34 @@
                                                     </button>
                                                 </form>
                                             @endif
+
+                                            @if ($canArchive && ! $isSelfSup)
+                                                @if ($canDeleteSup)
+                                                    <form method="POST" action="{{ route('admin.supervisors.destroy', $sup) }}"
+                                                        class="d-inline js-sup-ajax-action"
+                                                        data-action-type="delete"
+                                                        data-supervisor-id="{{ $sup->id }}"
+                                                        data-supervisor-name="{{ $supName }}">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="btn-action-icon action-delete btn-soft-danger"
+                                                            title="حذف نهائي (مشرف جديد بدون نشاط)">
+                                                            <i class="fa-solid fa-trash-alt"></i>
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <button type="button" class="btn-action-icon action-locked" disabled
+                                                        title="{{ $deleteBlockReason }}"
+                                                        aria-label="لا يمكن الحذف النهائي">
+                                                        <i class="fa-solid fa-trash-alt"></i>
+                                                    </button>
+                                                @endif
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>
                             @empty
-                                <tr>
+                                <tr data-empty-supervisors-row="1">
                                     <td colspan="7" class="text-center py-5 text-muted">
                                         <i class="fa-solid fa-user-shield fs-2 d-block mb-2 opacity-25"></i>
                                         لا يوجد مشرفون مطابقون لمعايير البحث الحالية.
@@ -1321,7 +1569,7 @@
                 </div>
 
                 {{-- Mobile Stacked Cards --}}
-                <div class="d-block d-lg-none p-3">
+                <div class="d-block d-lg-none p-3" id="supervisorsMobileList">
                     @forelse ($supervisors as $sup)
                         @php
                             $supName = $sup->user?->name ?? 'مشرف';
@@ -1329,8 +1577,11 @@
                             $initials = count($parts) >= 2
                                 ? mb_substr($parts[0], 0, 1, 'UTF-8') . mb_substr($parts[1], 0, 1, 'UTF-8')
                                 : mb_substr($supName, 0, 2, 'UTF-8');
+                            $isSelfSup = (int) $sup->user_id === (int) auth()->id();
+                            $canDeleteSup = (bool) ($sup->can_delete ?? false);
+                            $deleteBlockReason = $sup->delete_block_reason ?? 'لا يمكن الحذف لوجود نشاط سابق — استخدم الأرشفة';
                         @endphp
-                        <div class="border rounded-4 p-3 mb-3 bg-white shadow-sm">
+                        <div class="border rounded-4 p-3 mb-3 bg-white shadow-sm" data-supervisor-card="{{ $sup->id }}">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <div class="d-flex align-items-center gap-2 min-w-0">
                                     <span class="sup-avatar-badge">{{ $initials }}</span>
@@ -1339,7 +1590,7 @@
                                         <div class="small text-muted text-truncate" dir="ltr" style="text-align: right;">{{ $sup->user?->email }}</div>
                                     </div>
                                 </div>
-                                <span class="status-pill status-{{ $sup->status }}">{{ $statuses[$sup->status] ?? $sup->status }}</span>
+                                <span class="status-pill status-{{ $sup->status }}" data-sup-status-badge="{{ $sup->id }}">{{ $statuses[$sup->status] ?? $sup->status }}</span>
                             </div>
 
                             <div class="small text-muted mb-2">
@@ -1357,13 +1608,13 @@
                                 @endforelse
                             </div>
 
-                            <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                            <div class="d-flex flex-wrap gap-2 pt-2 border-top" data-sup-mobile-actions="{{ $sup->id }}">
                                 <button type="button" class="btn-soft btn-soft-indigo btn-preview-sup flex-fill"
                                     data-supervisor-id="{{ $sup->id }}" data-supervisor-name="{{ $supName }}">
                                     <i class="fa-solid fa-eye"></i>
                                     <span>الصلاحيات</span>
                                 </button>
-                                @if ($canEdit && (int) $sup->user_id !== (int) auth()->id())
+                                @if ($canEdit && ! $isSelfSup)
                                     <button type="button" class="btn-soft btn-soft-teal btn-edit-sup flex-fill"
                                         data-supervisor-id="{{ $sup->id }}">
                                         <i class="fa-solid fa-pen"></i>
@@ -1371,7 +1622,11 @@
                                     </button>
                                 @endif
                                 @if ($sup->status === 'invited' && ($canCreate || $canEdit))
-                                    <form method="POST" action="{{ route('admin.supervisors.resend_invite', $sup) }}" class="flex-fill">
+                                    <form method="POST" action="{{ route('admin.supervisors.resend_invite', $sup) }}"
+                                        class="flex-fill js-sup-ajax-action"
+                                        data-action-type="resend_invite"
+                                        data-supervisor-id="{{ $sup->id }}"
+                                        data-supervisor-name="{{ $supName }}">
                                         @csrf
                                         <button type="submit" class="btn-soft btn-soft-amber w-100">
                                             <i class="fa-solid fa-paper-plane"></i>
@@ -1379,9 +1634,13 @@
                                         </button>
                                     </form>
                                 @endif
-                                @if ($canSuspend && (int) $sup->user_id !== (int) auth()->id())
+                                @if ($canSuspend && ! $isSelfSup)
                                     @if ($sup->status === 'active')
-                                        <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}" class="flex-fill">
+                                        <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}"
+                                            class="flex-fill js-sup-ajax-action"
+                                            data-action-type="suspend"
+                                            data-supervisor-id="{{ $sup->id }}"
+                                            data-supervisor-name="{{ $supName }}">
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="status" value="suspended">
@@ -1391,7 +1650,11 @@
                                             </button>
                                         </form>
                                     @elseif (in_array($sup->status, ['suspended', 'archived'], true))
-                                        <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}" class="flex-fill">
+                                        <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}"
+                                            class="flex-fill js-sup-ajax-action"
+                                            data-action-type="activate"
+                                            data-supervisor-id="{{ $sup->id }}"
+                                            data-supervisor-name="{{ $supName }}">
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="status" value="active">
@@ -1402,10 +1665,48 @@
                                         </form>
                                     @endif
                                 @endif
+                                @if ($canArchive && $sup->status !== 'archived' && ! $isSelfSup)
+                                    <form method="POST" action="{{ route('admin.supervisors.status', $sup) }}"
+                                        class="flex-fill js-sup-ajax-action"
+                                        data-action-type="archive"
+                                        data-supervisor-id="{{ $sup->id }}"
+                                        data-supervisor-name="{{ $supName }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="archived">
+                                        <button type="submit" class="btn-soft btn-soft-slate w-100">
+                                            <i class="fa-solid fa-box-archive"></i>
+                                            <span>أرشفة</span>
+                                        </button>
+                                    </form>
+                                @endif
+                                @if ($canArchive && ! $isSelfSup)
+                                    @if ($canDeleteSup)
+                                        <form method="POST" action="{{ route('admin.supervisors.destroy', $sup) }}"
+                                            class="flex-fill js-sup-ajax-action"
+                                            data-action-type="delete"
+                                            data-supervisor-id="{{ $sup->id }}"
+                                            data-supervisor-name="{{ $supName }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn-soft btn-soft-rose w-100"
+                                                title="حذف نهائي (مشرف جديد بدون نشاط)">
+                                                <i class="fa-solid fa-trash-alt"></i>
+                                                <span>حذف نهائي</span>
+                                            </button>
+                                        </form>
+                                    @else
+                                        <button type="button" class="btn-action-icon action-locked" disabled
+                                            title="{{ $deleteBlockReason }}"
+                                            aria-label="لا يمكن الحذف النهائي">
+                                            <i class="fa-solid fa-trash-alt"></i>
+                                        </button>
+                                    @endif
+                                @endif
                             </div>
                         </div>
                     @empty
-                        <div class="text-center py-4 text-muted">لا يوجد مشرفون حالياً.</div>
+                        <div class="text-center py-4 text-muted" data-empty-supervisors-card="1">لا يوجد مشرفون حالياً.</div>
                     @endforelse
                 </div>
 
@@ -1834,17 +2135,24 @@
 
                             {{-- Visual Data Scope Cards --}}
                             <div class="modal-section-card">
-                                <h6 class="fw-bold mb-1" style="color: #1a4d2e;">
+                                <input type="hidden" name="scope_config_submitted" value="1">
+                                <h6 class="fw-bold mb-2" style="color: #1a4d2e;">
                                     <i class="fa-solid fa-layer-group text-success ms-1"></i>
                                     نطاق البيانات الافتراضي للمشرف
                                 </h6>
-                                <div class="field-hint mt-0 mb-3">يحدد حدود السجلات والبيانات التي يطّلع عليها المشرف داخل الوحدات المصرح بها.</div>
+                                <div class="scope-info-strip">
+                                    <i class="fa-solid fa-circle-info mt-1" style="color: #0d9488;"></i>
+                                    <span>
+                                        نطاق البيانات يحدّد السجلات التي تظهر للمشرف داخل الصفحات المسموحة له فقط
+                                        (مثلاً: طلاب دولة معينة بدلاً من جميع طلاب المنصة).
+                                    </span>
+                                </div>
                                 @php
                                     $scopeDescriptions = [
-                                        'all' => 'وصول كامل لجميع سجلات الوحدات المسموحة على مستوى المنصة.',
-                                        'department' => 'مقتصر على بيانات الفريق والقسم التابع له المشرف فقط.',
-                                        'assigned' => 'مقتصر على الطلاب والمعلمين المُعيّنين له مباشرة.',
-                                        'own' => 'مقتصر على السجلات التي أنشأها أو تعامل معها بنفسه فقط.',
+                                        'all' => 'وصول كامل لجميع سجلات الصفحات المسموحة للمشرف على مستوى المنصة بالكامل.',
+                                        'department' => 'يعرض السجلات المطابقة لنطاق الفريق والقسم الإداري التابع له المشرف فقط.',
+                                        'assigned' => 'يقتصر العرض على الطلاب أو المعلمين المُسندين للمشرف مباشرة.',
+                                        'custom' => 'يتيح لك تحديد دول، مسارات تعليمية، أو فئات معلمين معينة ليرى المشرف سجلاتها فقط.',
                                     ];
                                 @endphp
                                 <div class="row g-2">
@@ -1860,6 +2168,196 @@
                                             </label>
                                         </div>
                                     @endforeach
+                                </div>
+
+                                {{-- Target Scope Criteria (Interactive Searchable Checkbox Pickers — Visible when custom scope is selected) --}}
+                                <div class="mt-3 pt-3 border-top d-none" id="supCustomScopePanel">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                        <div class="fw-bold small" style="color: #1a4d2e;">
+                                            <i class="fa-solid fa-filter text-success ms-1"></i>
+                                            تحديد معايير نطاق البيانات المخصّص (اختر بنقرة واحدة بدون Ctrl)
+                                        </div>
+                                        <span class="badge rounded-pill" style="background: #fef3c7; color: #92400e; font-weight: 700;">
+                                            <i class="fa-solid fa-shield-halved ms-1"></i>
+                                            عند ترك المعايير فارغة لا تظهر أي سجلات حفاظاً على الأمان
+                                        </span>
+                                    </div>
+
+                                    <div class="row g-3">
+                                        {{-- 1. Countries Picker --}}
+                                        <div class="col-lg-4">
+                                            <div class="scope-picker-card" data-scope-card="countries">
+                                                <div class="scope-picker-header">
+                                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                                        <span class="scope-picker-title">
+                                                            <i class="fa-solid fa-earth-africa" style="color: #0d9488;"></i>
+                                                            <span>الدول المسموحة</span>
+                                                        </span>
+                                                        <span class="scope-count-badge" data-scope-count="countries">مختار: 0</span>
+                                                    </div>
+                                                    <div class="scope-picker-helper">
+                                                        يقيّد المشرف بعرض طلاب واشتراكات الدول المختارة فقط.
+                                                    </div>
+                                                </div>
+                                                @if (($scopeCountries ?? collect())->isNotEmpty())
+                                                    <div class="scope-picker-toolbar">
+                                                        <input type="text" class="form-control form-control-sm scope-picker-search"
+                                                            data-scope-search="countries" placeholder="ابحث عن دولة...">
+                                                        <div class="scope-picker-actions">
+                                                            <button type="button" class="scope-action-link text-success" data-scope-select-all="countries">
+                                                                <i class="fa-solid fa-check-double ms-1"></i>تحديد الكل
+                                                            </button>
+                                                            <button type="button" class="scope-action-link text-danger" data-scope-clear="countries">
+                                                                <i class="fa-solid fa-xmark ms-1"></i>مسح
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="scope-picker-list" id="supScopeCountriesList">
+                                                        @foreach ($scopeCountries as $country)
+                                                            <label class="scope-check-item"
+                                                                data-scope-item="countries"
+                                                                data-search-text="{{ mb_strtolower(trim($country->name.' '.($country->code ?? '')), 'UTF-8') }}">
+                                                                <input type="checkbox"
+                                                                    class="form-check-input scope-check-input"
+                                                                    name="scope_config[country_ids][]"
+                                                                    value="{{ $country->id }}"
+                                                                    data-scope-group="countries">
+                                                                <span class="scope-check-label">{{ $country->name }}</span>
+                                                                @if (! empty($country->code))
+                                                                    <span class="scope-check-meta">{{ strtoupper($country->code) }}</span>
+                                                                @endif
+                                                            </label>
+                                                        @endforeach
+                                                        <div class="scope-empty-state d-none" data-scope-nomatch="countries">
+                                                            <i class="fa-solid fa-magnifying-glass d-block mb-1 opacity-50"></i>
+                                                            لا توجد دول مطابقة للبحث.
+                                                        </div>
+                                                    </div>
+                                                @else
+                                                    <div class="scope-empty-state">
+                                                        <i class="fa-solid fa-earth-africa fs-4 d-block mb-2 opacity-25"></i>
+                                                        <div class="fw-bold text-dark mb-1">لا توجد دول مضافة حالياً في النظام</div>
+                                                        <div class="small">أضف أو فعّل الدول من قسم «الدول» في القائمة الجانبية لتظهر هنا تلقائياً.</div>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        {{-- 2. Tracks Picker --}}
+                                        <div class="col-lg-4">
+                                            <div class="scope-picker-card" data-scope-card="tracks">
+                                                <div class="scope-picker-header">
+                                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                                        <span class="scope-picker-title">
+                                                            <i class="fa-solid fa-route" style="color: #0d9488;"></i>
+                                                            <span>المسارات التعليمية المسموحة</span>
+                                                        </span>
+                                                        <span class="scope-count-badge" data-scope-count="tracks">مختار: 0</span>
+                                                    </div>
+                                                    <div class="scope-picker-helper">
+                                                        يقيّد المشرف بعرض المعلمين والحجوزات المرتبطة بالمسارات المختارة فقط.
+                                                    </div>
+                                                </div>
+                                                @if (($scopeTracks ?? collect())->isNotEmpty())
+                                                    <div class="scope-picker-toolbar">
+                                                        <input type="text" class="form-control form-control-sm scope-picker-search"
+                                                            data-scope-search="tracks" placeholder="ابحث عن مسار تعليمي...">
+                                                        <div class="scope-picker-actions">
+                                                            <button type="button" class="scope-action-link text-success" data-scope-select-all="tracks">
+                                                                <i class="fa-solid fa-check-double ms-1"></i>تحديد الكل
+                                                            </button>
+                                                            <button type="button" class="scope-action-link text-danger" data-scope-clear="tracks">
+                                                                <i class="fa-solid fa-xmark ms-1"></i>مسح
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="scope-picker-list" id="supScopeTracksList">
+                                                        @foreach ($scopeTracks as $track)
+                                                            <label class="scope-check-item"
+                                                                data-scope-item="tracks"
+                                                                data-search-text="{{ mb_strtolower((string) $track->name, 'UTF-8') }}">
+                                                                <input type="checkbox"
+                                                                    class="form-check-input scope-check-input"
+                                                                    name="scope_config[track_ids][]"
+                                                                    value="{{ $track->id }}"
+                                                                    data-scope-group="tracks">
+                                                                <span class="scope-check-label">{{ $track->name }}</span>
+                                                                @if (($track->status ?? 'active') === 'stopped')
+                                                                    <span class="scope-check-meta">متوقف</span>
+                                                                @endif
+                                                            </label>
+                                                        @endforeach
+                                                        <div class="scope-empty-state d-none" data-scope-nomatch="tracks">
+                                                            <i class="fa-solid fa-magnifying-glass d-block mb-1 opacity-50"></i>
+                                                            لا توجد مسارات مطابقة للبحث.
+                                                        </div>
+                                                    </div>
+                                                @else
+                                                    <div class="scope-empty-state">
+                                                        <i class="fa-solid fa-route fs-4 d-block mb-2 opacity-25"></i>
+                                                        <div class="fw-bold text-dark mb-1">لا توجد مسارات تعليمية مضافة حالياً</div>
+                                                        <div class="small">أضف المسارات من قسم «المسارات» في القائمة الجانبية لتظهر هنا تلقائياً.</div>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        {{-- 3. Teacher Categories Picker --}}
+                                        <div class="col-lg-4">
+                                            <div class="scope-picker-card" data-scope-card="categories">
+                                                <div class="scope-picker-header">
+                                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                                        <span class="scope-picker-title">
+                                                            <i class="fa-solid fa-layer-group" style="color: #0d9488;"></i>
+                                                            <span>فئات المعلمين المسموحة</span>
+                                                        </span>
+                                                        <span class="scope-count-badge" data-scope-count="categories">مختار: 0</span>
+                                                    </div>
+                                                    <div class="scope-picker-helper">
+                                                        يقيّد المشرف بعرض المعلمين وطلبات السحب التابعة للفئات المختارة فقط.
+                                                    </div>
+                                                </div>
+                                                @if (($scopeTeacherCategories ?? collect())->isNotEmpty())
+                                                    <div class="scope-picker-toolbar">
+                                                        <input type="text" class="form-control form-control-sm scope-picker-search"
+                                                            data-scope-search="categories" placeholder="ابحث عن فئة معلمين...">
+                                                        <div class="scope-picker-actions">
+                                                            <button type="button" class="scope-action-link text-success" data-scope-select-all="categories">
+                                                                <i class="fa-solid fa-check-double ms-1"></i>تحديد الكل
+                                                            </button>
+                                                            <button type="button" class="scope-action-link text-danger" data-scope-clear="categories">
+                                                                <i class="fa-solid fa-xmark ms-1"></i>مسح
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="scope-picker-list" id="supScopeCategoriesList">
+                                                        @foreach ($scopeTeacherCategories as $cat)
+                                                            <label class="scope-check-item"
+                                                                data-scope-item="categories"
+                                                                data-search-text="{{ mb_strtolower((string) $cat->name, 'UTF-8') }}">
+                                                                <input type="checkbox"
+                                                                    class="form-check-input scope-check-input"
+                                                                    name="scope_config[teacher_category_ids][]"
+                                                                    value="{{ $cat->id }}"
+                                                                    data-scope-group="categories">
+                                                                <span class="scope-check-label">{{ $cat->name }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                        <div class="scope-empty-state d-none" data-scope-nomatch="categories">
+                                                            <i class="fa-solid fa-magnifying-glass d-block mb-1 opacity-50"></i>
+                                                            لا توجد فئات مطابقة للبحث.
+                                                        </div>
+                                                    </div>
+                                                @else
+                                                    <div class="scope-empty-state">
+                                                        <i class="fa-solid fa-layer-group fs-4 d-block mb-2 opacity-25"></i>
+                                                        <div class="fw-bold text-dark mb-1">لا توجد فئات معلمين مضافة حالياً</div>
+                                                        <div class="small">أضف الفئات من قسم «فئات المعلمين» في القائمة الجانبية لتظهر هنا تلقائياً.</div>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2208,6 +2706,12 @@
             const storeSupUrl = @js(route('admin.supervisors.store'));
             const storeDeptUrl = @js(route('admin.departments.store'));
             const storeRoleUrl = @js(route('admin.roles.store'));
+            const supPerms = {
+                canCreate: @js((bool) $canCreate),
+                canEdit: @js((bool) $canEdit),
+                canSuspend: @js((bool) $canSuspend),
+                canArchive: @js((bool) $canArchive),
+            };
 
             function escapeHtml(str) {
                 return String(str ?? '')
@@ -2223,6 +2727,12 @@
             // ============================================================
             const copyBtn = document.getElementById('copyInviteBtn');
             const inviteInput = document.getElementById('generatedInviteUrl');
+            const inviteBannerEl = document.getElementById('ajaxInviteBannerContainer');
+            const inviteSupNameEl = document.getElementById('ajaxInviteSupName');
+            const inviteWaLinkEl = document.getElementById('ajaxInviteWhatsappLink');
+            document.getElementById('dismissInviteBannerBtn')?.addEventListener('click', () => {
+                inviteBannerEl?.classList.add('d-none');
+            });
             if (copyBtn && inviteInput) {
                 copyBtn.addEventListener('click', () => {
                     inviteInput.select();
@@ -2233,6 +2743,317 @@
                     }, 2000);
                 });
             }
+
+            // ============================================================
+            // 1B. SEAMLESS ZERO-RELOAD AJAX SUPERVISOR ACTIONS ENGINE
+            // ============================================================
+            const ajaxToast = typeof Swal !== 'undefined'
+                ? Swal.mixin({
+                    toast: true,
+                    position: 'top-start',
+                    showConfirmButton: false,
+                    timer: 3500,
+                    timerProgressBar: true,
+                    didOpen: (toast) => {
+                        toast.addEventListener('mouseenter', Swal.stopTimer);
+                        toast.addEventListener('mouseleave', Swal.resumeTimer);
+                    }
+                })
+                : null;
+
+            function showFeedbackToast(icon, title) {
+                if (ajaxToast) {
+                    ajaxToast.fire({ icon, title });
+                } else {
+                    alert(title);
+                }
+            }
+
+            function updateLiveKpis(kpis) {
+                if (!kpis || typeof kpis !== 'object') return;
+                Object.keys(kpis).forEach(key => {
+                    const rawVal = Number(kpis[key] ?? 0);
+                    document.querySelectorAll(`[data-kpi="${key}"]`).forEach(el => {
+                        const formatted = el.classList.contains('badge')
+                            ? String(rawVal)
+                            : rawVal.toLocaleString('en-US');
+                        if (el.textContent.trim() !== formatted) {
+                            el.textContent = formatted;
+                            el.classList.remove('kpi-pulse');
+                            void el.offsetWidth;
+                            el.classList.add('kpi-pulse');
+                        }
+                    });
+                });
+            }
+
+            function showLiveInviteBanner(supervisorName, inviteUrl, whatsappUrl) {
+                if (!inviteBannerEl || !inviteInput) return;
+                if (inviteSupNameEl) inviteSupNameEl.textContent = supervisorName || 'مشرف جديد';
+                inviteInput.value = inviteUrl || '';
+                if (inviteWaLinkEl && whatsappUrl) {
+                    inviteWaLinkEl.setAttribute('href', whatsappUrl);
+                }
+                inviteBannerEl.classList.remove('d-none');
+                inviteBannerEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            function buildDesktopActionsHtml(sup) {
+                const id = escapeHtml(sup.id);
+                const name = escapeHtml(sup.name);
+                const statusUrl = escapeHtml(sup.status_url);
+                const resendUrl = escapeHtml(sup.resend_invite_url);
+                const deleteUrl = escapeHtml(sup.delete_url);
+                const blockReason = escapeHtml(sup.delete_block_reason || 'لا يمكن الحذف لوجود نشاط سابق — استخدم الأرشفة');
+                let html = '';
+
+                html += `<button type="button" class="btn-action-icon action-preview btn-preview-sup" data-supervisor-id="${id}" data-supervisor-name="${name}" title="معاينة الصلاحيات الفعلية"><i class="fa-solid fa-eye"></i></button>`;
+
+                if (supPerms.canEdit && !sup.is_self) {
+                    html += `<button type="button" class="btn-action-icon action-edit btn-edit-sup" data-supervisor-id="${id}" title="تعديل البيانات والصلاحيات"><i class="fa-solid fa-pen"></i></button>`;
+                }
+
+                if (sup.status === 'invited' && (supPerms.canCreate || supPerms.canEdit)) {
+                    html += `<form method="POST" action="${resendUrl}" class="d-inline js-sup-ajax-action" data-action-type="resend_invite" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><button type="submit" class="btn-action-icon action-invite" title="إعادة إرسال رابط التفعيل"><i class="fa-solid fa-paper-plane"></i></button></form>`;
+                }
+
+                if (supPerms.canSuspend && !sup.is_self) {
+                    if (sup.status === 'active') {
+                        html += `<form method="POST" action="${statusUrl}" class="d-inline js-sup-ajax-action" data-action-type="suspend" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="PATCH"><input type="hidden" name="status" value="suspended"><button type="submit" class="btn-action-icon action-suspend" title="إيقاف الحساب فوراً"><i class="fa-solid fa-ban"></i></button></form>`;
+                    } else if (sup.status === 'suspended' || sup.status === 'archived') {
+                        html += `<form method="POST" action="${statusUrl}" class="d-inline js-sup-ajax-action" data-action-type="activate" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="PATCH"><input type="hidden" name="status" value="active"><button type="submit" class="btn-action-icon action-activate" title="تنشيط الحساب"><i class="fa-solid fa-circle-check"></i></button></form>`;
+                    }
+                }
+
+                if (supPerms.canArchive && sup.status !== 'archived' && !sup.is_self) {
+                    html += `<form method="POST" action="${statusUrl}" class="d-inline js-sup-ajax-action" data-action-type="archive" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="PATCH"><input type="hidden" name="status" value="archived"><button type="submit" class="btn-action-icon action-archive" title="أرشفة الحساب"><i class="fa-solid fa-box-archive"></i></button></form>`;
+                }
+
+                if (supPerms.canArchive && !sup.is_self) {
+                    if (sup.can_delete) {
+                        html += `<form method="POST" action="${deleteUrl}" class="d-inline js-sup-ajax-action" data-action-type="delete" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn-action-icon action-delete btn-soft-danger" title="حذف نهائي (مشرف جديد بدون نشاط)"><i class="fa-solid fa-trash-alt"></i></button></form>`;
+                    } else {
+                        html += `<button type="button" class="btn-action-icon action-locked" disabled title="${blockReason}" aria-label="لا يمكن الحذف النهائي"><i class="fa-solid fa-trash-alt"></i></button>`;
+                    }
+                }
+
+                return html;
+            }
+
+            function buildMobileActionsHtml(sup) {
+                const id = escapeHtml(sup.id);
+                const name = escapeHtml(sup.name);
+                const statusUrl = escapeHtml(sup.status_url);
+                const resendUrl = escapeHtml(sup.resend_invite_url);
+                const deleteUrl = escapeHtml(sup.delete_url);
+                const blockReason = escapeHtml(sup.delete_block_reason || 'لا يمكن الحذف لوجود نشاط سابق — استخدم الأرشفة');
+                let html = '';
+
+                html += `<button type="button" class="btn-soft btn-soft-indigo btn-preview-sup flex-fill" data-supervisor-id="${id}" data-supervisor-name="${name}"><i class="fa-solid fa-eye"></i><span>الصلاحيات</span></button>`;
+
+                if (supPerms.canEdit && !sup.is_self) {
+                    html += `<button type="button" class="btn-soft btn-soft-teal btn-edit-sup flex-fill" data-supervisor-id="${id}"><i class="fa-solid fa-pen"></i><span>تعديل</span></button>`;
+                }
+
+                if (sup.status === 'invited' && (supPerms.canCreate || supPerms.canEdit)) {
+                    html += `<form method="POST" action="${resendUrl}" class="flex-fill js-sup-ajax-action" data-action-type="resend_invite" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><button type="submit" class="btn-soft btn-soft-amber w-100"><i class="fa-solid fa-paper-plane"></i><span>إعادة الدعوة</span></button></form>`;
+                }
+
+                if (supPerms.canSuspend && !sup.is_self) {
+                    if (sup.status === 'active') {
+                        html += `<form method="POST" action="${statusUrl}" class="flex-fill js-sup-ajax-action" data-action-type="suspend" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="PATCH"><input type="hidden" name="status" value="suspended"><button type="submit" class="btn-soft btn-soft-rose w-100"><i class="fa-solid fa-ban"></i><span>إيقاف</span></button></form>`;
+                    } else if (sup.status === 'suspended' || sup.status === 'archived') {
+                        html += `<form method="POST" action="${statusUrl}" class="flex-fill js-sup-ajax-action" data-action-type="activate" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="PATCH"><input type="hidden" name="status" value="active"><button type="submit" class="btn-soft btn-soft-emerald w-100"><i class="fa-solid fa-circle-check"></i><span>تنشيط</span></button></form>`;
+                    }
+                }
+
+                if (supPerms.canArchive && sup.status !== 'archived' && !sup.is_self) {
+                    html += `<form method="POST" action="${statusUrl}" class="flex-fill js-sup-ajax-action" data-action-type="archive" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="PATCH"><input type="hidden" name="status" value="archived"><button type="submit" class="btn-soft btn-soft-slate w-100"><i class="fa-solid fa-box-archive"></i><span>أرشفة</span></button></form>`;
+                }
+
+                if (supPerms.canArchive && !sup.is_self) {
+                    if (sup.can_delete) {
+                        html += `<form method="POST" action="${deleteUrl}" class="flex-fill js-sup-ajax-action" data-action-type="delete" data-supervisor-id="${id}" data-supervisor-name="${name}"><input type="hidden" name="_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn-soft btn-soft-rose w-100" title="حذف نهائي (مشرف جديد بدون نشاط)"><i class="fa-solid fa-trash-alt"></i><span>حذف نهائي</span></button></form>`;
+                    } else {
+                        html += `<button type="button" class="btn-action-icon action-locked" disabled title="${blockReason}" aria-label="لا يمكن الحذف النهائي"><i class="fa-solid fa-trash-alt"></i></button>`;
+                    }
+                }
+
+                return html;
+            }
+
+            function syncSupervisorRowInPlace(sup) {
+                if (!sup || !sup.id) return;
+                const key = String(sup.id);
+                if (supervisorsMap[key]) {
+                    Object.assign(supervisorsMap[key], {
+                        status: sup.status,
+                        status_label: sup.status_label,
+                        can_delete: sup.can_delete,
+                        delete_block_reason: sup.delete_block_reason,
+                        status_url: sup.status_url,
+                        resend_invite_url: sup.resend_invite_url,
+                        delete_url: sup.delete_url,
+                    });
+                }
+
+                document.querySelectorAll(`[data-sup-status-badge="${key}"]`).forEach(badge => {
+                    badge.className = `status-pill status-${sup.status}`;
+                    badge.textContent = sup.status_label || sup.status;
+                });
+
+                const desktopActions = document.querySelector(`[data-sup-desktop-actions="${key}"]`);
+                if (desktopActions) desktopActions.innerHTML = buildDesktopActionsHtml(sup);
+
+                const mobileActions = document.querySelector(`[data-sup-mobile-actions="${key}"]`);
+                if (mobileActions) mobileActions.innerHTML = buildMobileActionsHtml(sup);
+            }
+
+            function removeSupervisorRowSmoothly(supId) {
+                const key = String(supId);
+                delete supervisorsMap[key];
+
+                const row = document.querySelector(`[data-supervisor-row="${key}"]`);
+                const card = document.querySelector(`[data-supervisor-card="${key}"]`);
+                [row, card].forEach(el => el?.classList.add('row-fade-out'));
+
+                setTimeout(() => {
+                    row?.remove();
+                    card?.remove();
+
+                    const tbody = document.getElementById('supervisorsDesktopTbody');
+                    if (tbody && tbody.querySelectorAll('tr[data-supervisor-row]').length === 0) {
+                        tbody.innerHTML = '<tr data-empty-supervisors-row="1"><td colspan="7" class="text-center py-5 text-muted"><i class="fa-solid fa-user-shield fs-2 d-block mb-2 opacity-25"></i>لا يوجد مشرفون مطابقون لمعايير البحث الحالية.</td></tr>';
+                    }
+
+                    const mobileList = document.getElementById('supervisorsMobileList');
+                    if (mobileList && mobileList.querySelectorAll('[data-supervisor-card]').length === 0) {
+                        mobileList.innerHTML = '<div class="text-center py-4 text-muted" data-empty-supervisors-card="1">لا يوجد مشرفون حالياً.</div>';
+                    }
+                }, 280);
+            }
+
+            document.addEventListener('submit', async (e) => {
+                const form = e.target.closest('.js-sup-ajax-action');
+                if (!form) return;
+
+                e.preventDefault();
+                if (form.dataset.busy === '1') return;
+
+                const actionType = form.getAttribute('data-action-type') || '';
+                const supName = form.getAttribute('data-supervisor-name') || 'المشرف';
+
+                const confirmMap = {
+                    delete: {
+                        title: 'هل أنت متأكد من الحذف النهائي؟',
+                        text: `سيتم مسح حساب المشرف (${supName}) بالكامل ولا يمكن التراجع عن هذا الإجراء.`,
+                        confirmText: 'نعم، احذف نهائياً',
+                        confirmColor: '#e11d48',
+                    },
+                    suspend: {
+                        title: 'تأكيد إيقاف الحساب',
+                        text: `سيتم إيقاف حساب المشرف (${supName}) فوراً ومنعه من الدخول إلى لوحة التحكم.`,
+                        confirmText: 'نعم، أوقف الحساب',
+                        confirmColor: '#e11d48',
+                    },
+                    archive: {
+                        title: 'تأكيد أرشفة الحساب',
+                        text: `سيتم أرشفة حساب المشرف (${supName}) مع الحفاظ على كامل سجلاته التاريخية.`,
+                        confirmText: 'نعم، أرشف الحساب',
+                        confirmColor: '#475569',
+                    },
+                };
+
+                if (confirmMap[actionType]) {
+                    const cfg = confirmMap[actionType];
+                    let confirmed = false;
+                    if (typeof Swal !== 'undefined') {
+                        const res = await Swal.fire({
+                            icon: 'warning',
+                            title: cfg.title,
+                            text: cfg.text,
+                            showCancelButton: true,
+                            confirmButtonColor: cfg.confirmColor,
+                            cancelButtonColor: '#64748b',
+                            confirmButtonText: cfg.confirmText,
+                            cancelButtonText: 'إلغاء',
+                        });
+                        confirmed = res.isConfirmed;
+                    } else {
+                        confirmed = window.confirm(`${cfg.title}\n${cfg.text}`);
+                    }
+                    if (!confirmed) return;
+                }
+
+                const submitBtn = form.querySelector('button[type="submit"]');
+                const originalHtml = submitBtn ? submitBtn.innerHTML : '';
+                form.dataset.busy = '1';
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+                }
+
+                try {
+                    const formData = new FormData(form);
+                    const methodOverride = (formData.get('_method') || form.method || 'POST').toString().toUpperCase();
+                    const payload = {};
+                    formData.forEach((val, key) => {
+                        if (key !== '_token' && key !== '_method') {
+                            payload[key] = val;
+                        }
+                    });
+
+                    const response = await fetch(form.action, {
+                        method: methodOverride,
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
+                        body: methodOverride === 'GET' ? undefined : JSON.stringify(payload),
+                    });
+
+                    let data = {};
+                    try {
+                        data = await response.json();
+                    } catch (_) {
+                        data = {};
+                    }
+
+                    if (!response.ok || data.status === false) {
+                        throw new Error(data.message || 'تعذر تنفيذ الإجراء، يرجى المحاولة مرة أخرى.');
+                    }
+
+                    if (data.kpis) {
+                        updateLiveKpis(data.kpis);
+                    }
+
+                    if (actionType === 'delete' && data.deleted_id) {
+                        removeSupervisorRowSmoothly(data.deleted_id);
+                    } else if (data.supervisor) {
+                        syncSupervisorRowInPlace(data.supervisor);
+                    }
+
+                    if (actionType === 'resend_invite' && (data.invitation_url || data.activation_url)) {
+                        showLiveInviteBanner(
+                            data.supervisor_name || supName,
+                            data.invitation_url || data.activation_url,
+                            data.whatsapp_url
+                        );
+                    }
+
+                    showFeedbackToast('success', data.message || 'تم تنفيذ الإجراء بنجاح.');
+                } catch (err) {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = originalHtml;
+                    }
+                    showFeedbackToast('error', err?.message || 'حدث خطأ غير متوقع أثناء تنفيذ الإجراء.');
+                } finally {
+                    form.dataset.busy = '0';
+                }
+            });
 
             document.querySelectorAll('.confirm-permanent-delete').forEach(form => {
                 form.addEventListener('submit', function (e) {
@@ -2733,9 +3554,104 @@
                 ovFilterPills.forEach(p => p.classList.toggle('active', p.getAttribute('data-ov-filter') === 'all'));
             }
 
-            function setSupScopeValue(scopeVal) {
+            const supCustomScopePanel = document.getElementById('supCustomScopePanel');
+            const scopeGroups = ['countries', 'tracks', 'categories'];
+
+            function syncCustomScopeVisibility() {
+                const activeScope = document.querySelector('.sup-scope-radio:checked')?.value || 'all';
+                if (supCustomScopePanel) {
+                    supCustomScopePanel.classList.toggle('d-none', activeScope !== 'custom');
+                }
+            }
+
+            function updateScopeGroupSummary(group) {
+                const checkboxes = document.querySelectorAll(`.scope-check-input[data-scope-group="${group}"]`);
+                let count = 0;
+                checkboxes.forEach(cb => {
+                    const row = cb.closest('.scope-check-item');
+                    if (row) row.classList.toggle('is-checked', cb.checked);
+                    if (cb.checked) count++;
+                });
+                const badge = document.querySelector(`[data-scope-count="${group}"]`);
+                if (badge) {
+                    badge.textContent = 'مختار: ' + count;
+                    badge.classList.toggle('has-selection', count > 0);
+                }
+            }
+
+            function resetScopeGroupSearch(group) {
+                const searchInput = document.querySelector(`.scope-picker-search[data-scope-search="${group}"]`);
+                if (searchInput) searchInput.value = '';
+                document.querySelectorAll(`.scope-check-item[data-scope-item="${group}"]`).forEach(item => {
+                    item.classList.remove('d-none');
+                });
+                const noMatch = document.querySelector(`[data-scope-nomatch="${group}"]`);
+                if (noMatch) noMatch.classList.add('d-none');
+            }
+
+            function setScopeCheckboxes(group, ids) {
+                const set = new Set((ids || []).map(v => String(v)));
+                document.querySelectorAll(`.scope-check-input[data-scope-group="${group}"]`).forEach(cb => {
+                    cb.checked = set.has(String(cb.value));
+                });
+                resetScopeGroupSearch(group);
+                updateScopeGroupSummary(group);
+            }
+
+            document.querySelectorAll('.scope-check-input').forEach(cb => {
+                cb.addEventListener('change', () => {
+                    const group = cb.getAttribute('data-scope-group');
+                    if (group) updateScopeGroupSummary(group);
+                });
+            });
+
+            document.querySelectorAll('.scope-picker-search').forEach(input => {
+                input.addEventListener('input', () => {
+                    const group = input.getAttribute('data-scope-search');
+                    const term = input.value.trim().toLowerCase();
+                    let visibleCount = 0;
+                    document.querySelectorAll(`.scope-check-item[data-scope-item="${group}"]`).forEach(item => {
+                        const haystack = (item.getAttribute('data-search-text') || '').toLowerCase();
+                        const matches = term === '' || haystack.includes(term);
+                        item.classList.toggle('d-none', !matches);
+                        if (matches) visibleCount++;
+                    });
+                    const noMatch = document.querySelector(`[data-scope-nomatch="${group}"]`);
+                    if (noMatch) noMatch.classList.toggle('d-none', visibleCount > 0);
+                });
+            });
+
+            document.querySelectorAll('[data-scope-select-all]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const group = btn.getAttribute('data-scope-select-all');
+                    document.querySelectorAll(`.scope-check-item[data-scope-item="${group}"]:not(.d-none) .scope-check-input`).forEach(cb => {
+                        cb.checked = true;
+                    });
+                    updateScopeGroupSummary(group);
+                });
+            });
+
+            document.querySelectorAll('[data-scope-clear]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const group = btn.getAttribute('data-scope-clear');
+                    document.querySelectorAll(`.scope-check-input[data-scope-group="${group}"]`).forEach(cb => {
+                        cb.checked = false;
+                    });
+                    updateScopeGroupSummary(group);
+                });
+            });
+
+            document.querySelectorAll('.sup-scope-radio').forEach(radio => {
+                radio.addEventListener('change', syncCustomScopeVisibility);
+            });
+
+            function setSupScopeValue(scopeVal, scopeCfg = null) {
                 const target = document.getElementById('supScope_' + (scopeVal || 'all')) || document.getElementById('supScope_all');
                 if (target) target.checked = true;
+                setScopeCheckboxes('countries', scopeCfg?.country_ids || []);
+                setScopeCheckboxes('tracks', scopeCfg?.track_ids || []);
+                setScopeCheckboxes('categories', scopeCfg?.teacher_category_ids || []);
+                syncCustomScopeVisibility();
             }
 
             function openCreateSupervisorModal() {
@@ -2765,50 +3681,50 @@
             document.getElementById('openCreateSupervisorBtn')?.addEventListener('click', openCreateSupervisorModal);
             document.getElementById('openCreateSupervisorHeroBtn')?.addEventListener('click', openCreateSupervisorModal);
 
-            document.querySelectorAll('.btn-edit-sup').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const supId = String(btn.getAttribute('data-supervisor-id'));
-                    const data = supervisorsMap[supId];
-                    if (!data) return;
+            document.addEventListener('click', (e) => {
+                const btn = e.target.closest('.btn-edit-sup');
+                if (!btn) return;
+                const supId = String(btn.getAttribute('data-supervisor-id'));
+                const data = supervisorsMap[supId];
+                if (!data) return;
 
-                    supForm.reset();
-                    supForm.action = data.update_url;
-                    document.getElementById('supFormMethod').value = 'PUT';
-                    document.getElementById('supervisorModalTitle').textContent = 'تعديل المشرف: ' + data.name;
-                    document.getElementById('supervisorModalSubtitle').textContent = data.email || '';
-                    document.getElementById('onboardingModeSection').classList.add('d-none');
+                supForm.reset();
+                supForm.action = data.update_url;
+                document.getElementById('supFormMethod').value = 'PUT';
+                document.getElementById('supervisorModalTitle').textContent = 'تعديل المشرف: ' + data.name;
+                document.getElementById('supervisorModalSubtitle').textContent = data.email || '';
+                document.getElementById('onboardingModeSection').classList.add('d-none');
 
-                    document.getElementById('supName').value = data.name || '';
-                    document.getElementById('supEmail').value = data.email || '';
-                    document.getElementById('supPhone').value = data.phone || '';
-                    document.getElementById('supDepartment').value = data.department_id || '';
-                    filterManagerSelfOption(data.user_id);
-                    document.getElementById('supManager').value = data.manager_id || '';
-                    setSupScopeValue(data.default_scope || 'all');
+                document.getElementById('supName').value = data.name || '';
+                document.getElementById('supEmail').value = data.email || '';
+                document.getElementById('supPhone').value = data.phone || '';
+                document.getElementById('supDepartment').value = data.department_id || '';
+                filterManagerSelfOption(data.user_id);
+                document.getElementById('supManager').value = data.manager_id || '';
+                setSupScopeValue(data.default_scope || 'all', data.scope_config || {});
 
-                    selectedSupRoleIds.clear();
-                    (data.role_ids || []).forEach(id => selectedSupRoleIds.add(Number(id)));
-                    if (roleSearchInput) roleSearchInput.value = '';
+                selectedSupRoleIds.clear();
+                (data.role_ids || []).forEach(id => selectedSupRoleIds.add(Number(id)));
+                if (roleSearchInput) roleSearchInput.value = '';
 
-                    document.querySelectorAll('.sup-hidden-field').forEach(cb => {
-                        cb.checked = (data.hidden_fields || []).includes(cb.value);
-                    });
-
-                    overrideState.clear();
-                    (data.overrides || []).forEach(ov => {
-                        if (ov.module && ov.action && (ov.effect === 'allow' || ov.effect === 'deny')) {
-                            overrideState.set(`${ov.module}.${ov.action}`, ov.effect);
-                        }
-                    });
-                    resetOverridesControls();
-                    draftPreviewDrawer?.classList.add('d-none');
-                    syncPasswordVisibility(true);
-                    syncOverridesHiddenInputs();
-                    renderSmartRoles(true);
-                    renderOverridesMatrix();
-                    switchSupervisorModalTab('basic');
-                    bootstrap.Modal.getOrCreateInstance(supModalEl).show();
+                document.querySelectorAll('.sup-hidden-field').forEach(cb => {
+                    cb.checked = (data.hidden_fields || []).includes(cb.value);
                 });
+
+                overrideState.clear();
+                (data.overrides || []).forEach(ov => {
+                    if (ov.module && ov.action && (ov.effect === 'allow' || ov.effect === 'deny')) {
+                        overrideState.set(`${ov.module}.${ov.action}`, ov.effect);
+                    }
+                });
+                resetOverridesControls();
+                draftPreviewDrawer?.classList.add('d-none');
+                syncPasswordVisibility(true);
+                syncOverridesHiddenInputs();
+                renderSmartRoles(true);
+                renderOverridesMatrix();
+                switchSupervisorModalTab('basic');
+                bootstrap.Modal.getOrCreateInstance(supModalEl).show();
             });
 
             // ============================================================
@@ -2898,22 +3814,22 @@
             });
 
             const quickPreviewModalEl = document.getElementById('previewPermissionsModal');
-            document.querySelectorAll('.btn-preview-sup').forEach(btn => {
-                btn.addEventListener('click', async () => {
-                    const supId = Number(btn.getAttribute('data-supervisor-id'));
-                    const supName = btn.getAttribute('data-supervisor-name') || '';
-                    document.getElementById('effectivePreviewTitle').textContent = 'الصلاحيات الفعلية — ' + supName;
-                    const bodyEl = document.getElementById('effectivePreviewBody');
-                    bodyEl.innerHTML = '<div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin ms-1"></i> جاري تحميل الصلاحيات...</div>';
-                    bootstrap.Modal.getOrCreateInstance(quickPreviewModalEl).show();
+            document.addEventListener('click', async (e) => {
+                const btn = e.target.closest('.btn-preview-sup');
+                if (!btn) return;
+                const supId = Number(btn.getAttribute('data-supervisor-id'));
+                const supName = btn.getAttribute('data-supervisor-name') || '';
+                document.getElementById('effectivePreviewTitle').textContent = 'الصلاحيات الفعلية — ' + supName;
+                const bodyEl = document.getElementById('effectivePreviewBody');
+                bodyEl.innerHTML = '<div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin ms-1"></i> جاري تحميل الصلاحيات...</div>';
+                bootstrap.Modal.getOrCreateInstance(quickPreviewModalEl).show();
 
-                    try {
-                        const data = await fetchPreview({ supervisor_id: supId });
-                        bodyEl.innerHTML = renderEffectiveHtml(data);
-                    } catch (_) {
-                        bodyEl.innerHTML = '<div class="alert alert-danger mb-0">تعذر تحميل الصلاحيات الفعلية.</div>';
-                    }
-                });
+                try {
+                    const data = await fetchPreview({ supervisor_id: supId });
+                    bodyEl.innerHTML = renderEffectiveHtml(data);
+                } catch (_) {
+                    bodyEl.innerHTML = '<div class="alert alert-danger mb-0">تعذر تحميل الصلاحيات الفعلية.</div>';
+                }
             });
 
             // ============================================================

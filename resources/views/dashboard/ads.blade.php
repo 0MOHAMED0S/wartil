@@ -187,13 +187,15 @@
     {{-- 3. شبكة الإعلانات --}}
     <div class="row g-4" id="adsGrid">
         {{-- كرت الإضافة --}}
-        <div class="col-12 col-md-6 col-xl-4">
-            <div class="add-new-ad-placeholder shadow-sm" data-bs-toggle="modal" data-bs-target="#addAdModal">
-                <i class="fa-solid fa-cloud-arrow-up"></i>
-                <h6 class="fw-bold m-0">رفع بنر جديد</h6>
-                <span class="small text-muted mt-1">المقاس المفضل 16:7</span>
+        @canPerm('ads', 'create')
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="add-new-ad-placeholder shadow-sm" data-bs-toggle="modal" data-bs-target="#addAdModal">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <h6 class="fw-bold m-0">رفع بنر جديد</h6>
+                    <span class="small text-muted mt-1">المقاس المفضل 16:7</span>
+                </div>
             </div>
-        </div>
+        @endcanPerm
 
         @foreach ($ads as $ad)
         <div class="col-12 col-md-6 col-xl-4 ad-grid-item" data-status="{{ $ad->status }}">
@@ -203,18 +205,26 @@
                 </div>
 
                 <div class="ad-controls">
-                    <form action="{{ route('ads.update', $ad->id) }}" method="POST" class="d-flex align-items-center">
-                        @csrf @method('PUT')
-                        <input type="hidden" name="status" value="{{ $ad->status == 'active' ? 'inactive' : 'active' }}">
-                        <div class="form-check form-switch m-0">
-                            <input class="form-check-input" type="checkbox" onchange="this.form.submit()" {{ $ad->status == 'active' ? 'checked' : '' }}>
-                            <span class="small fw-bold ms-2">{{ $ad->status == 'active' ? 'نشط' : 'متوقف' }}</span>
-                        </div>
-                    </form>
+                    @canPerm('ads', 'edit')
+                        <form action="{{ route('ads.update', $ad->id) }}" method="POST" class="d-flex align-items-center">
+                            @csrf @method('PUT')
+                            <input type="hidden" name="status" value="{{ $ad->status == 'active' ? 'inactive' : 'active' }}">
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" onchange="this.form.submit()" {{ $ad->status == 'active' ? 'checked' : '' }}>
+                                <span class="small fw-bold ms-2">{{ $ad->status == 'active' ? 'نشط' : 'متوقف' }}</span>
+                            </div>
+                        </form>
+                    @else
+                        <span class="small fw-bold text-muted">{{ $ad->status == 'active' ? 'نشط' : 'متوقف' }}</span>
+                    @endcanPerm
 
                     <div class="btn-action-group">
-                        <button class="action-btn" data-bs-toggle="modal" data-bs-target="#editAd{{ $ad->id }}"><i class="fa-solid fa-pen"></i></button>
-                        <button class="action-btn delete" data-bs-toggle="modal" data-bs-target="#deleteAd{{ $ad->id }}"><i class="fa-solid fa-trash"></i></button>
+                        @canPerm('ads', 'edit')
+                            <button class="action-btn" data-bs-toggle="modal" data-bs-target="#editAd{{ $ad->id }}"><i class="fa-solid fa-pen"></i></button>
+                        @endcanPerm
+                        @canPerm('ads', 'delete')
+                            <button class="action-btn delete" data-bs-toggle="modal" data-bs-target="#deleteAd{{ $ad->id }}"><i class="fa-solid fa-trash"></i></button>
+                        @endcanPerm
                     </div>
                 </div>
             </div>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\web\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Supervisor;
 use App\Models\SupervisorInvitation;
+use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -80,7 +81,7 @@ class SupervisorInvitationController extends Controller
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
 
-            return ['valid' => true, 'reason' => null];
+            return ['valid' => true, 'reason' => null, 'supervisor' => $supervisor];
         });
 
         if (! $result['valid']) {
@@ -93,6 +94,21 @@ class SupervisorInvitationController extends Controller
             return redirect()
                 ->route('admin.supervisors.invite.show', ['token' => $token])
                 ->withErrors(['token' => $result['reason']]);
+        }
+
+        /** @var Supervisor|null $activatedSupervisor */
+        $activatedSupervisor = $result['supervisor'] ?? null;
+        if ($activatedSupervisor && $activatedSupervisor->user) {
+            AuditLogService::record(
+                'supervisors',
+                'invite_accepted',
+                "قبول الدعوة وتفعيل حساب المشرف: {$activatedSupervisor->user->name}",
+                $activatedSupervisor,
+                "المشرف: {$activatedSupervisor->user->name}",
+                ['status' => Supervisor::STATUS_INVITED],
+                ['status' => Supervisor::STATUS_ACTIVE],
+                $activatedSupervisor->user
+            );
         }
 
         return redirect()
@@ -180,4 +196,3 @@ class SupervisorInvitationController extends Controller
         return ['valid' => true, 'reason' => null];
     }
 }
-
