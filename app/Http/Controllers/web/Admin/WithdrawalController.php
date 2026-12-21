@@ -4,10 +4,12 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Teacher;
+use App\Models\UserDeviceToken;
 use App\Models\WithdrawalRequest;
 use App\Notifications\DynamicNotification;
 use App\Services\AuditLogService;
 use App\Services\DataScopeService;
+use App\Services\NotificationCenterService;
 use App\Services\PermissionService;
 use App\Services\SensitiveDataService;
 use Carbon\Carbon;
@@ -355,8 +357,39 @@ class WithdrawalController extends Controller
             );
 
             if ($teacherUser && (! method_exists($teacherUser, 'trashed') || ! $teacherUser->trashed())) {
+                $isApproved = $outcome['outcome'] === 'approved';
+                $amountFormatted = number_format((float) $withdrawal->amount, 2, '.', '');
+                $notesSuffix = ! empty($withdrawal->notes) ? " — ملاحظة: {$withdrawal->notes}" : '';
+                $unifiedType = $isApproved ? 'withdrawal_approved' : 'withdrawal_rejected';
+                $unifiedTitle = $isApproved ? 'تمت الموافقة على طلب السحب ✅' : 'تم رفض طلب السحب ❌';
+                $unifiedBody = $isApproved
+                    ? "تمت الموافقة على طلب سحب مبلغ {$amountFormatted} ج.م بنجاح.".$notesSuffix
+                    : "تم رفض طلب سحب مبلغ {$amountFormatted} ج.م، وتمت إعادة الرصيد والدقائق إلى محفظتك.".$notesSuffix;
+
                 try {
-                    if ($outcome['outcome'] === 'approved') {
+                    app(NotificationCenterService::class)->notifyUser(
+                        $teacherUser,
+                        $unifiedType,
+                        $unifiedTitle,
+                        $unifiedBody,
+                        [
+                            'target_id' => (string) $withdrawal->id,
+                            'withdrawal_id' => $withdrawal->id,
+                            'amount' => (float) $withdrawal->amount,
+                            'status' => $isApproved ? 'approved' : 'rejected',
+                            'notes' => $withdrawal->notes,
+                        ],
+                        [
+                            'channel_id' => 'wartil_finance',
+                            'app_type' => UserDeviceToken::APP_TEACHER,
+                        ]
+                    );
+                } catch (\Throwable $unifiedNotifyError) {
+                    Log::warning('Teacher Withdrawal Unified Notification Error: '.$unifiedNotifyError->getMessage());
+                }
+
+                try {
+                    if ($isApproved) {
                         $teacherUser->notify(new DynamicNotification(
                             'تمت الموافقة على طلب السحب ✅',
                             "تمت الموافقة على طلب سحب مبلغ {$withdrawal->amount} جنيه بنجاح.",
@@ -365,6 +398,7 @@ class WithdrawalController extends Controller
                                 'withdrawal_id' => $withdrawal->id,
                                 'amount' => (float) $withdrawal->amount,
                                 'status' => 'approved',
+                                '_skip_database' => true,
                             ]
                         ));
                     } else {
@@ -376,6 +410,7 @@ class WithdrawalController extends Controller
                                 'withdrawal_id' => $withdrawal->id,
                                 'amount' => (float) $withdrawal->amount,
                                 'status' => 'rejected',
+                                '_skip_database' => true,
                             ]
                         ));
                     }

@@ -9,6 +9,7 @@ use App\Models\CallSession;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
 use App\Notifications\DynamicNotification;
 use Illuminate\Support\Facades\DB;
@@ -127,6 +128,38 @@ class PrivateCallLifecycleService
             $this->apnsVoipService->sendIncomingCallPush($teacherId, $callData);
         } catch (\Throwable $e) {
             Log::error("Incoming call APNs VoIP push error for call {$callId}: ".$e->getMessage());
+        }
+
+        if ($teacherUser) {
+            try {
+                $callerAvatar = $callData['caller_avatar'] ?? $callData['student_photo'] ?? null;
+                if ($callerAvatar === null && ! empty($callData['student_id'])) {
+                    $rawPhoto = Student::where('user_id', (int) $callData['student_id'])->value('profile_photo_path');
+                    if (is_string($rawPhoto) && trim($rawPhoto) !== '') {
+                        $callerAvatar = filter_var($rawPhoto, FILTER_VALIDATE_URL)
+                            ? $rawPhoto
+                            : asset('storage/'.ltrim($rawPhoto, '/'));
+                    }
+                }
+
+                $androidCallPayload = array_merge($callData, [
+                    'type' => 'incoming_call',
+                    'call_id' => (string) ($callData['call_id'] ?? $callId),
+                    'call_uuid' => (string) ($callData['call_uuid'] ?? $this->generateCallUuid($callId)),
+                    'channel_name' => (string) ($callData['channel_name'] ?? $channelName),
+                    'caller_id' => (string) ($callData['caller_id'] ?? $callData['student_id'] ?? ''),
+                    'caller_name' => (string) ($callData['caller_name'] ?? $callData['student_name'] ?? $studentName),
+                    'caller_avatar' => (string) ($callerAvatar ?? ''),
+                ]);
+
+                app(NotificationCenterService::class)->sendAndroidIncomingCall(
+                    $teacherUser,
+                    $androidCallPayload,
+                    UserDeviceToken::APP_TEACHER
+                );
+            } catch (\Throwable $e) {
+                Log::warning("Incoming call Android FCM signal error for call {$callId}: ".$e->getMessage());
+            }
         }
 
         $call = CallSession::find($callId);
@@ -489,6 +522,26 @@ class PrivateCallLifecycleService
                     $this->apnsVoipService->sendCallEndedPush($call);
                 } catch (\Throwable $e) {
                     Log::error("APNs call-ended VoIP push failed for call {$call->id}: ".$e->getMessage());
+                }
+
+                try {
+                    $teacherUser = optional(Teacher::with('user')->find($call->teacher_id))->user;
+                    if ($teacherUser) {
+                        app(NotificationCenterService::class)->sendAndroidIncomingCall(
+                            $teacherUser,
+                            [
+                                'type' => 'call_ended',
+                                'action' => 'cancel',
+                                'call_id' => (string) $call->id,
+                                'call_uuid' => $this->generateCallUuid((int) $call->id),
+                                'channel_name' => (string) ($call->channel_name ?? ''),
+                                'status' => (string) $call->status,
+                            ],
+                            UserDeviceToken::APP_TEACHER
+                        );
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Android FCM call-ended signal failed for call {$call->id}: ".$e->getMessage());
                 }
             }
         }

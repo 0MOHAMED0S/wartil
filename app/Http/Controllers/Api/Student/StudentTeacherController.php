@@ -7,7 +7,9 @@ use App\Models\SlotBooking;
 use App\Models\Teacher;
 use App\Models\Teacher_application;
 use App\Models\TeacherSlot;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
+use App\Services\NotificationCenterService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -423,23 +425,55 @@ class StudentTeacherController extends Controller
 
             try {
                 $teacher = $slot->teacher;
+                $timeFormatted = \Carbon\Carbon::parse($slot->start_time)->format('h:i A');
+                $teacherName = $teacher && $teacher->user ? $teacher->user->name : 'المعلم';
+                $notificationCenter = app(NotificationCenterService::class);
+
+                $notificationData = [
+                    'target_id' => (string) $booking->id,
+                    'booking_id' => $booking->id,
+                    'slot_id' => $slot->id,
+                    'student_name' => $user->name,
+                    'teacher_name' => $teacherName,
+                    'date' => $slot->date,
+                    'start_time' => $slot->start_time,
+                    'duration' => $duration,
+                ];
+
+                // Unified In-App + FCM Push for Student
+                $notificationCenter->notifyUser(
+                    $user,
+                    'booking_confirmed',
+                    'تم تأكيد حجزك بنجاح 📅',
+                    "تم تأكيد حجز جلستك مع المعلم {$teacherName} يوم {$slot->date} الساعة {$timeFormatted} ({$duration} دقيقة).",
+                    $notificationData,
+                    [
+                        'channel_id' => 'wartil_bookings',
+                        'app_type' => UserDeviceToken::APP_STUDENT,
+                    ]
+                );
+
                 if ($teacher && $teacher->user) {
-                    $notificationData = [
-                        'booking_id' => $booking->id,
-                        'student_name' => $user->name,
-                        'date' => $slot->date,
-                        'start_time' => $slot->start_time,
-                        'duration' => $duration,
-                    ];
+                    // Unified In-App + FCM Push for Teacher
+                    $notificationCenter->notifyUser(
+                        $teacher->user,
+                        'booking_confirmed',
+                        'حجز موعد جديد 📅',
+                        "قام الطالب {$user->name} بحجز موعد يوم {$slot->date} الساعة {$timeFormatted}.",
+                        $notificationData,
+                        [
+                            'channel_id' => 'wartil_bookings',
+                            'app_type' => UserDeviceToken::APP_TEACHER,
+                        ]
+                    );
 
                     broadcast(new \App\Events\NewSlotBooked($teacher->id, $notificationData));
 
-                    $timeFormatted = \Carbon\Carbon::parse($slot->start_time)->format('h:i A');
                     $teacher->user->notify(new \App\Notifications\DynamicNotification(
                         'حجز موعد جديد 📅',
                         "قام الطالب {$user->name} بحجز موعد يوم {$slot->date} الساعة {$timeFormatted}.",
                         'new_booking',
-                        $notificationData
+                        array_merge($notificationData, ['_skip_database' => true])
                     ));
                 }
             } catch (\Throwable $e) {
@@ -552,6 +586,8 @@ class StudentTeacherController extends Controller
                 return [
                     'outcome' => 'cancelled',
                     'slot' => $slot,
+                    'booking_id' => $booking->id,
+                    'refund_minutes' => $refundMinutes,
                 ];
             });
 
@@ -567,25 +603,60 @@ class StudentTeacherController extends Controller
             }
 
             $slot = $result['slot'];
+            $bookingId = $result['booking_id'] ?? null;
+            $refundMinutes = (int) ($result['refund_minutes'] ?? 0);
 
             try {
                 $teacher = $slot->teacher;
+                $timeFormatted = Carbon::parse($slot->start_time)->format('h:i A');
+                $notificationCenter = app(NotificationCenterService::class);
+                $studentUser = auth()->user();
+
+                $notificationData = [
+                    'target_id' => (string) ($bookingId ?? $slot->id),
+                    'booking_id' => $bookingId,
+                    'slot_id' => $slot->id,
+                    'student_name' => $studentName,
+                    'date' => $slot->date,
+                    'start_time' => $slot->start_time,
+                    'refund_minutes' => $refundMinutes,
+                    'cancelled_by' => 'student',
+                ];
+
+                if ($studentUser) {
+                    $notificationCenter->notifyUser(
+                        $studentUser,
+                        'booking_cancelled',
+                        'تم إلغاء الحجز واسترداد الدقائق ✅',
+                        "تم إلغاء موعدك يوم {$slot->date} الساعة {$timeFormatted} بنجاح وإعادة {$refundMinutes} دقيقة إلى رصيدك.",
+                        $notificationData,
+                        [
+                            'channel_id' => 'wartil_bookings',
+                            'app_type' => UserDeviceToken::APP_STUDENT,
+                        ]
+                    );
+                }
+
                 if ($teacher && $teacher->user) {
-                    $notificationData = [
-                        'slot_id' => $slot->id,
-                        'student_name' => $studentName,
-                        'date' => $slot->date,
-                        'start_time' => $slot->start_time,
-                    ];
+                    $notificationCenter->notifyUser(
+                        $teacher->user,
+                        'booking_cancelled',
+                        'إلغاء حجز من قبل طالب ❌',
+                        "قام الطالب {$studentName} بإلغاء موعده ليوم {$slot->date} الساعة {$timeFormatted}.",
+                        $notificationData,
+                        [
+                            'channel_id' => 'wartil_bookings',
+                            'app_type' => UserDeviceToken::APP_TEACHER,
+                        ]
+                    );
 
                     broadcast(new \App\Events\SlotBookingCancelled($teacher->id, $notificationData));
 
-                    $timeFormatted = Carbon::parse($slot->start_time)->format('h:i A');
                     $teacher->user->notify(new \App\Notifications\DynamicNotification(
                         'إلغاء حجز من قبل طالب ❌',
                         "قام الطالب {$studentName} بإلغاء موعده ليوم {$slot->date} الساعة {$timeFormatted}.",
                         'booking_cancelled',
-                        $notificationData
+                        array_merge($notificationData, ['_skip_database' => true])
                     ));
                 }
             } catch (\Throwable $e) {

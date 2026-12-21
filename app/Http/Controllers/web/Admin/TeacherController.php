@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ApproveTeacherRequest;
 use App\Models\Teacher_application;
 use App\Models\User;
+use App\Models\UserDeviceToken;
 use App\Services\AuditLogService;
 use App\Services\DataScopeService;
+use App\Services\NotificationCenterService;
 use App\Services\SensitiveDataService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -22,12 +24,13 @@ class TeacherController extends Controller
         private readonly SensitiveDataService $sensitiveData,
         private readonly AuditLogService $auditLog
     ) {}
+
     /**
      * Normalize a raw storage path stored in the database for the public disk.
      */
     private function normalizeStoragePath(?string $path): ?string
     {
-        if (!$path) {
+        if (! $path) {
             return null;
         }
 
@@ -40,6 +43,7 @@ class TeacherController extends Controller
             $urlPath = parse_url($path, PHP_URL_PATH) ?: '';
             if (str_contains($urlPath, '/storage/')) {
                 $afterStorage = substr($urlPath, strpos($urlPath, '/storage/') + strlen('/storage/'));
+
                 return ltrim($afterStorage, '/');
             }
 
@@ -58,7 +62,7 @@ class TeacherController extends Controller
     private function toPublicUrl(?string $path): ?string
     {
         $normalized = $this->normalizeStoragePath($path);
-        if (!$normalized) {
+        if (! $normalized) {
             return null;
         }
 
@@ -66,7 +70,7 @@ class TeacherController extends Controller
             return $normalized;
         }
 
-        return asset('storage/' . $normalized);
+        return asset('storage/'.$normalized);
     }
 
     /**
@@ -74,7 +78,7 @@ class TeacherController extends Controller
      */
     private function getRawModelAttribute($model, string $attribute): ?string
     {
-        if (!$model) {
+        if (! $model) {
             return null;
         }
 
@@ -106,7 +110,7 @@ class TeacherController extends Controller
         $fallback = null;
 
         foreach ($candidates as $candidate) {
-            if (!$candidate) {
+            if (! $candidate) {
                 continue;
             }
 
@@ -126,7 +130,7 @@ class TeacherController extends Controller
     private function resolveOrCopyApplicationPhoto(?string $rawApplicationPhoto): ?string
     {
         $normalized = $this->normalizeStoragePath($rawApplicationPhoto);
-        if (!$normalized) {
+        if (! $normalized) {
             return null;
         }
 
@@ -135,7 +139,7 @@ class TeacherController extends Controller
         }
 
         $disk = Storage::disk('public');
-        $targetPath = 'teachers/photos/' . basename($normalized);
+        $targetPath = 'teachers/photos/'.basename($normalized);
 
         if ($normalized === $targetPath || $disk->exists($targetPath)) {
             return $targetPath;
@@ -148,7 +152,7 @@ class TeacherController extends Controller
                     return $targetPath;
                 }
             } catch (\Throwable $e) {
-                Log::warning('Failed copying teacher photo to teachers/photos: ' . $e->getMessage());
+                Log::warning('Failed copying teacher photo to teachers/photos: '.$e->getMessage());
             }
         }
 
@@ -177,17 +181,17 @@ class TeacherController extends Controller
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
             $query->where(function ($q) use ($search, $hideContact) {
-                $q->where('full_name', 'like', '%' . $search . '%')
-                    ->orWhere('origin_country', 'like', '%' . $search . '%')
+                $q->where('full_name', 'like', '%'.$search.'%')
+                    ->orWhere('origin_country', 'like', '%'.$search.'%')
                     ->orWhereHas('profile.user', function ($qu) use ($search, $hideContact) {
-                        $qu->where('name', 'like', '%' . $search . '%');
+                        $qu->where('name', 'like', '%'.$search.'%');
                         if (! $hideContact) {
-                            $qu->orWhere('email', 'like', '%' . $search . '%');
+                            $qu->orWhere('email', 'like', '%'.$search.'%');
                         }
                     });
                 if (! $hideContact) {
-                    $q->orWhere('email', 'like', '%' . $search . '%')
-                        ->orWhere('phone', 'like', '%' . $search . '%');
+                    $q->orWhere('email', 'like', '%'.$search.'%')
+                        ->orWhere('phone', 'like', '%'.$search.'%');
                 }
             });
         }
@@ -224,6 +228,7 @@ class TeacherController extends Controller
             'hideBalances'
         ));
     }
+
     public function approve(ApproveTeacherRequest $request, $id)
     {
         $application = Teacher_application::findOrFail($id);
@@ -273,7 +278,7 @@ class TeacherController extends Controller
 
             // 4. تحديث حالة الطلب
             $application->update([
-                'status' => 'approved'
+                'status' => 'approved',
             ]);
 
             \Illuminate\Support\Facades\DB::commit(); // اعتماد التغييرات في قاعدة البيانات
@@ -294,35 +299,74 @@ class TeacherController extends Controller
                 $request->user()
             );
 
-            // 5. إرسال الإيميل والإشعارات (خارج الترانزاكشن لتجنب تأخير الاستجابة في حال بطء السيرفر)
+            // 5. إرسال الإشعارات الموحدة (In-App + FCM Push) بشكل معزول تماماً
+            $category = \App\Models\TeacherCategory::find($request->category_id);
+            $categoryName = $category ? $category->name : 'غير محدد';
+            $notificationData = [
+                'target_id' => (string) $teacher->id,
+                'teacher_id' => $teacher->id,
+                'application_id' => $application->id,
+                'category' => $categoryName,
+            ];
+
+            try {
+                $notificationCenter = app(NotificationCenterService::class);
+                $notificationCenter->notifyUser(
+                    $user,
+                    'teacher_approved',
+                    'تم قبول طلب انضمامك كمعلم! 🎉',
+                    'مبارك! تم اعتماد طلب انضمامك لفريق معلمي ورتّل بنجاح. يمكنك الآن إعداد جدولك والبدء في تقديم الجلسات.',
+                    $notificationData,
+                    [
+                        'channel_id' => 'wartil_general',
+                        'app_type' => UserDeviceToken::APP_TEACHER,
+                    ]
+                );
+
+                // في حال كان لدى المتقدم حساب مسبق بنفس بريد الطلب، نرسل له أيضاً تنبيهاً فورياً
+                if (is_string($application->email) && trim($application->email) !== '') {
+                    $existingApplicant = User::where('email', $application->email)
+                        ->where('id', '!=', $user->id)
+                        ->first();
+
+                    if ($existingApplicant) {
+                        $notificationCenter->notifyUser(
+                            $existingApplicant,
+                            'teacher_approved',
+                            'تم قبول طلب انضمامك كمعلم! 🎉',
+                            'مبارك! تم اعتماد طلب انضمامك لفريق معلمي ورتّل بنجاح. تم إرسال بيانات الدخول إلى بريدك الإلكتروني.',
+                            $notificationData,
+                            [
+                                'channel_id' => 'wartil_general',
+                            ]
+                        );
+                    }
+                }
+            } catch (\Throwable $unifiedNotifyException) {
+                \Illuminate\Support\Facades\Log::warning('Teacher Approved Unified Notification Error', [
+                    'teacher_id' => $teacher->id,
+                    'application_id' => $application->id,
+                    'error' => $unifiedNotifyException->getMessage(),
+                ]);
+            }
+
+            // 6. إرسال الإيميل والإشعار اللحظي (خارج الترانزاكشن لتجنب تأخير الاستجابة في حال بطء السيرفر)
             try {
                 // إرسال الإيميل
-                $category = \App\Models\TeacherCategory::find($request->category_id);
-                $categoryName = $category ? $category->name : 'غير محدد';
                 \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\TeacherApprovedMail($user, $request->password, $categoryName));
 
-                // ==========================================
-                // 🔔 إرسال إشعار ترحيبي للمعلم (يراه فور تسجيل دخوله)
-                // ==========================================
-                $notificationData = [
-                    'teacher_id' => $teacher->id,
-                    'category' => $categoryName
-                ];
-
-                // 1. الحفظ في الداتابيز (أساسي جداً هنا)
+                // إشعار لحظي عبر Pusher مع تفادي تكرار السجل في جدول الإشعارات
                 $user->notify(new \App\Notifications\DynamicNotification(
                     'تم قبول طلبك! 🎉',
                     'مرحباً بك في فريق المعلمين الخاص بنا. يمكنك الآن إعداد جدولك والبدء في تقديم الجلسات.',
                     'application_approved',
-                    $notificationData
+                    array_merge($notificationData, ['_skip_database' => true])
                 ));
 
-                // 2. إرسال البث اللحظي (في حال كان يمتلك حساب طالب مثلاً وتمت ترقيته ومسجل دخوله حالياً)
+                // إرسال البث اللحظي (في حال كان يمتلك حساب طالب مثلاً وتمت ترقيته ومسجل دخوله حالياً)
                 broadcast(new \App\Events\TeacherAccountApproved($teacher->id, $notificationData));
-                // ==========================================
-
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('فشل إرسال إيميل أو إشعار قبول المعلم: ' . $e->getMessage());
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('فشل إرسال إيميل أو إشعار قبول المعلم: '.$e->getMessage());
                 // لا نوقف العملية هنا لأن الحساب تم إنشاؤه بالفعل
             }
 
@@ -335,10 +379,12 @@ class TeacherController extends Controller
                 Storage::disk('public')->delete($photoPath);
             }
 
-            \Illuminate\Support\Facades\Log::error('خطأ في اعتماد المعلم: ' . $e->getMessage());
-            return back()->with('error', 'حدث خطأ تقني: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('خطأ في اعتماد المعلم: '.$e->getMessage());
+
+            return back()->with('error', 'حدث خطأ تقني: '.$e->getMessage());
         }
     }
+
     public function reject(Request $request, $id)
     {
         $application = Teacher_application::findOrFail($id);
@@ -349,7 +395,7 @@ class TeacherController extends Controller
         }
         $oldStatus = (string) $application->status;
         $application->update([
-            'status' => 'rejected'
+            'status' => 'rejected',
         ]);
 
         $this->auditLog->log(
@@ -364,23 +410,57 @@ class TeacherController extends Controller
         );
 
         try {
+            $applicantUser = is_string($application->email) && trim($application->email) !== ''
+                ? User::where('email', $application->email)->first()
+                : null;
+
+            if ($applicantUser) {
+                $reason = trim((string) $request->input('reason', ''));
+                $body = $reason !== ''
+                    ? "نعتذر، لم يتم قبول طلب انضمامك كمعلم في الوقت الحالي. السبب: {$reason}"
+                    : 'نعتذر، لم يتم قبول طلب انضمامك كمعلم في الوقت الحالي. يمكنك التقديم مجدداً مستقبلاً.';
+
+                app(NotificationCenterService::class)->notifyUser(
+                    $applicantUser,
+                    'teacher_rejected',
+                    'تحديث بشأن طلب الانضمام كمعلم',
+                    $body,
+                    [
+                        'target_id' => (string) $application->id,
+                        'application_id' => $application->id,
+                        'reason' => $reason !== '' ? $reason : null,
+                    ],
+                    [
+                        'channel_id' => 'wartil_general',
+                    ]
+                );
+            }
+        } catch (\Throwable $unifiedRejectException) {
+            Log::warning('Teacher Rejected Unified Notification Error', [
+                'application_id' => $application->id,
+                'error' => $unifiedRejectException->getMessage(),
+            ]);
+        }
+
+        try {
             Mail::to($application->email)
                 ->send(new \App\Mail\TeacherRejectedMail($application));
 
             return redirect()->back()->with('success', 'تم رفض طلب المعلم وإرسال بريد إلكتروني بالاعتذار.');
         } catch (\Exception $e) {
-            Log::error('فشل إرسال إيميل رفض المعلم: ' . $e->getMessage());
+            Log::error('فشل إرسال إيميل رفض المعلم: '.$e->getMessage());
 
             return redirect()->back()->with('success', 'تم رفض طلب المعلم، ولكن تعذر إرسال الإيميل التنبيهي.');
         }
     }
+
     public function updateDetails(Request $request, $id)
     {
         $application = Teacher_application::findOrFail($id);
         $this->dataScope->assertCanAccessRecord($request->user(), 'teachers', $application, 'edit');
 
         // التأكد من وجود البروفايل والمستخدم (لأننا نحدث بياناتهم)
-        if (!$application->profile || !$application->profile->user) {
+        if (! $application->profile || ! $application->profile->user) {
             return redirect()->back()->with('error', 'لا يوجد حساب مستخدم مرتبط لهذا الطلب');
         }
 
@@ -390,7 +470,7 @@ class TeacherController extends Controller
         // التحقق من البيانات
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $user->id,
+            'email' => 'required|email|unique:users,email,'.$user->id,
             'password' => 'nullable|string|min:8',
             'profile_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'status' => 'required|in:approved,not_active',
@@ -470,17 +550,17 @@ class TeacherController extends Controller
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
             $query->where(function ($q) use ($search, $hideContact) {
-                $q->where('full_name', 'like', '%' . $search . '%')
-                    ->orWhere('origin_country', 'like', '%' . $search . '%')
+                $q->where('full_name', 'like', '%'.$search.'%')
+                    ->orWhere('origin_country', 'like', '%'.$search.'%')
                     ->orWhereHas('profile.user', function ($qu) use ($search, $hideContact) {
-                        $qu->where('name', 'like', '%' . $search . '%');
+                        $qu->where('name', 'like', '%'.$search.'%');
                         if (! $hideContact) {
-                            $qu->orWhere('email', 'like', '%' . $search . '%');
+                            $qu->orWhere('email', 'like', '%'.$search.'%');
                         }
                     });
                 if (! $hideContact) {
-                    $q->orWhere('email', 'like', '%' . $search . '%')
-                        ->orWhere('phone', 'like', '%' . $search . '%');
+                    $q->orWhere('email', 'like', '%'.$search.'%')
+                        ->orWhere('phone', 'like', '%'.$search.'%');
                 }
             });
         }
@@ -502,13 +582,13 @@ class TeacherController extends Controller
             $actor
         );
 
-        $filename = "teachers_export_" . date('Ymd') . ".csv";
+        $filename = 'teachers_export_'.date('Ymd').'.csv';
         $headers = [
-            "Content-type" => "text/csv; charset=UTF-8",
-            "Content-Disposition" => "attachment; filename=$filename",
-            "Pragma" => "no-cache",
-            "Cache-Control" => "must-revalidate, post-check=0, pre-check=0",
-            "Expires" => "0"
+            'Content-type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=$filename",
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
         ];
 
         $columns = [
@@ -531,12 +611,12 @@ class TeacherController extends Controller
             'الرصيد المالي (Financial Balance)',
             'رصيد الدقائق (Minutes)',
             'الحالة (Status)',
-            'تاريخ الطلب/الانضمام (Join Date)'
+            'تاريخ الطلب/الانضمام (Join Date)',
         ];
 
         $callback = function () use ($applications, $columns, $hideContact, $hideBalances) {
             $file = fopen('php://output', 'w');
-            fputs($file, "\xEF\xBB\xBF"); // Add BOM for UTF-8 Arabic support in Excel
+            fwrite($file, "\xEF\xBB\xBF"); // Add BOM for UTF-8 Arabic support in Excel
             fputcsv($file, $columns);
 
             foreach ($applications as $app) {
@@ -554,7 +634,7 @@ class TeacherController extends Controller
                     'pending' => 'قيد المراجعة',
                     'approved' => 'نشط/مقبول',
                     'not_active' => 'غير مفعل',
-                    'rejected' => 'مرفوض'
+                    'rejected' => 'مرفوض',
                 ];
                 $status = $statusArr[$app->status] ?? $app->status;
                 $gender = $app->gender == 'male' ? 'ذكر' : 'أنثى';
@@ -579,7 +659,7 @@ class TeacherController extends Controller
                     $hideBalances ? SensitiveDataService::DEFAULT_PLACEHOLDER : (optional($app->profile)->balance ?? 0),
                     $hideBalances ? SensitiveDataService::DEFAULT_PLACEHOLDER : (optional($app->profile)->minutes ?? 0),
                     $status,
-                    $app->created_at ? $app->created_at->format('Y-m-d') : ''
+                    $app->created_at ? $app->created_at->format('Y-m-d') : '',
                 ]);
             }
             fclose($file);
@@ -645,7 +725,7 @@ class TeacherController extends Controller
             'orientation' => 'L',
             'autoArabic' => true,
             'autoLangToFont' => true,
-            'autoScriptToLang' => true
+            'autoScriptToLang' => true,
         ]);
 
         return response($pdf->output(), 200, [

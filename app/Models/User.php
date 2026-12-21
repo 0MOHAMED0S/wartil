@@ -149,6 +149,11 @@ class User extends Authenticatable
         return $this->hasMany(SlotBooking::class, 'user_id');
     }
 
+    public function deviceTokens()
+    {
+        return $this->hasMany(UserDeviceToken::class, 'user_id');
+    }
+
     public function routeNotificationForOneSignal()
     {
         return ['include_external_user_ids' => [(string) $this->id]];

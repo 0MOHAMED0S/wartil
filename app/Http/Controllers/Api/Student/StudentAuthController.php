@@ -18,6 +18,8 @@ use App\Models\Country;
 use App\Models\OtpCode;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserDeviceToken;
+use App\Services\NotificationCenterService;
 use App\Services\OtpService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -229,8 +231,10 @@ class StudentAuthController extends Controller
                 $student->profile_photo_url = $photoPath ? asset('storage/'.$photoPath) : null;
 
                 // Assign free minutes if enabled
+                $freeMinutesGranted = 0;
                 $setting = \App\Models\Setting::first();
                 if ($setting && $setting->free_minutes_enabled && $setting->free_minutes_amount > 0) {
+                    $freeMinutesGranted = (int) $setting->free_minutes_amount;
                     $expiresAt = $setting->free_minutes_validity_days > 0
                         ? now()->addDays($setting->free_minutes_validity_days)
                         : null;
@@ -238,7 +242,7 @@ class StudentAuthController extends Controller
                     \App\Models\UserPackage::create([
                         'user_id' => $user->id,
                         'package_id' => null,
-                        'remaining_minutes' => $setting->free_minutes_amount,
+                        'remaining_minutes' => $freeMinutesGranted,
                         'expires_at' => $expiresAt,
                         'status' => 'active',
                         'is_gift' => true,
@@ -251,6 +255,7 @@ class StudentAuthController extends Controller
                     'user' => $user,
                     'student' => $student,
                     'token' => $token,
+                    'free_minutes_granted' => $freeMinutesGranted,
                 ];
             });
 
@@ -261,6 +266,32 @@ class StudentAuthController extends Controller
             $user = $txOutcome['user'];
             $student = $txOutcome['student'];
             $token = $txOutcome['token'];
+            $freeMinutesGranted = (int) ($txOutcome['free_minutes_granted'] ?? 0);
+
+            if ($freeMinutesGranted > 0) {
+                try {
+                    app(NotificationCenterService::class)->notifyUser(
+                        $user,
+                        'gift_received',
+                        'هدية ترحيبية من ورتّل 🎁',
+                        "مرحباً بك في ورتّل! تمت إضافة {$freeMinutesGranted} دقيقة مجانية كهدية ترحيبية إلى رصيدك.",
+                        [
+                            'target_id' => (string) $user->id,
+                            'minutes' => $freeMinutesGranted,
+                            'source' => 'welcome_free_minutes',
+                        ],
+                        [
+                            'channel_id' => 'wartil_finance',
+                            'app_type' => UserDeviceToken::APP_STUDENT,
+                        ]
+                    );
+                } catch (\Throwable $giftNotifyError) {
+                    Log::warning('Welcome Free Minutes Notification Error', [
+                        'user_id' => $user->id,
+                        'error' => $giftNotifyError->getMessage(),
+                    ]);
+                }
+            }
 
             try {
                 $admins = User::where('role', 'admin')->get();

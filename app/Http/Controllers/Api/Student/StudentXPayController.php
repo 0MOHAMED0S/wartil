@@ -9,8 +9,10 @@ use App\Models\Order;
 use App\Models\Package;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
 use App\Notifications\DynamicNotification;
+use App\Services\NotificationCenterService;
 use App\Services\PricingEngineService;
 use App\Services\XPayService;
 use Illuminate\Http\Request;
@@ -220,6 +222,52 @@ class StudentXPayController extends Controller
 
         if (! $fulfilledOrder) {
             return false;
+        }
+
+        try {
+            if ($fulfilledOrder->user) {
+                $package = $fulfilledOrder->package;
+                $packageName = (string) ($package->name ?? 'الباقة');
+                $totalMinutes = $package
+                    ? ((int) ($package->base_minutes ?? 0) + (int) ($package->bonus_minutes ?? 0))
+                    : 0;
+
+                if ($fulfilledOrder->is_gift) {
+                    $title = 'تم تأكيد شراء بطاقة الهدية ✅';
+                    $body = "تم تأكيد دفع هديتك ({$packageName}) بنجاح وهي جاهزة الآن للمشاركة.";
+                } else {
+                    $title = 'تم شحن رصيدك بنجاح ✅';
+                    $body = $totalMinutes > 0
+                        ? "تم تفعيل {$packageName} وإضافة {$totalMinutes} دقيقة إلى محفظتك بنجاح."
+                        : "تم تأكيد اشتراكك في {$packageName} بنجاح.";
+                }
+
+                app(NotificationCenterService::class)->notifyUser(
+                    $fulfilledOrder->user,
+                    'wallet_recharged',
+                    $title,
+                    $body,
+                    [
+                        'target_id' => (string) $fulfilledOrder->id,
+                        'order_id' => $fulfilledOrder->id,
+                        'package_id' => $fulfilledOrder->package_id,
+                        'package_name' => $packageName,
+                        'minutes' => $totalMinutes,
+                        'amount' => (float) $fulfilledOrder->amount,
+                        'currency' => (string) $fulfilledOrder->currency,
+                        'is_gift' => (bool) $fulfilledOrder->is_gift,
+                    ],
+                    [
+                        'channel_id' => 'wartil_finance',
+                        'app_type' => UserDeviceToken::APP_STUDENT,
+                    ]
+                );
+            }
+        } catch (\Throwable $studentNotifyError) {
+            Log::warning('Student Wallet Recharged Notification Error', [
+                'order_id' => $fulfilledOrder->id,
+                'error' => $studentNotifyError->getMessage(),
+            ]);
         }
 
         try {

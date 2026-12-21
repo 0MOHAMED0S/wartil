@@ -109,6 +109,7 @@ class AuditLogService
         'bookings' => 'الحجوزات',
         'calls' => 'المكالمات',
         'maqraa' => 'المقرأة',
+        'notifications' => 'الإشعارات والبث الجماعي',
     ];
 
     /**
@@ -135,6 +136,7 @@ class AuditLogService
         'gift' => 'إهداء باقة',
         'assign' => 'إسناد',
         'export' => 'تصدير',
+        'broadcast' => 'إرسال بث جماعي',
     ];
 
     /**
@@ -231,6 +233,16 @@ class AuditLogService
         'free_minutes_enabled' => 'تفعيل الدقائق المجانية',
         'free_minutes_amount' => 'عدد الدقائق المجانية',
         'free_minutes_validity_days' => 'صلاحية الدقائق المجانية (أيام)',
+        'audience' => 'الجمهور المستهدف',
+        'title' => 'عنوان الإشعار',
+        'channel_id' => 'قناة الإشعار',
+        'image_url' => 'صورة الإشعار',
+        'action_url' => 'رابط التوجيه',
+        'users_targeted' => 'المستخدمون المستهدفون',
+        'in_app_created' => 'إشعارات داخل التطبيق',
+        'tokens_targeted' => 'الأجهزة النشطة',
+        'push_sent' => 'تم الإرسال (FCM)',
+        'push_failed' => 'فشل الإرسال (FCM)',
     ];
 
     /**

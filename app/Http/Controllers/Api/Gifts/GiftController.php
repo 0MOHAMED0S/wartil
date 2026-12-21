@@ -7,8 +7,10 @@ use App\Models\GiftCard;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\Student;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
 use App\Notifications\DynamicNotification;
+use App\Services\NotificationCenterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -214,7 +216,7 @@ class GiftController extends Controller
                 return response()->json(['error' => 'لديك باقة نشطة بالفعل، لا يمكنك استلام هذه الباقة الآن.'], 400);
             }
 
-            DB::transaction(function () use ($giftCard, $user) {
+            $claimResult = DB::transaction(function () use ($giftCard, $user) {
                 $giftCard->update([
                     'status' => 'claimed',
                     'claimed_by_user_id' => $user->id,
@@ -222,23 +224,92 @@ class GiftController extends Controller
                 ]);
 
                 $package = Package::find($giftCard->package_id);
-                UserPackage::create([
+                $totalMinutes = (int) ($package->base_minutes ?? 0) + (int) ($package->bonus_minutes ?? 0);
+
+                $userPackage = UserPackage::create([
                     'user_id' => $user->id,
                     'package_id' => $package->id,
-                    'remaining_minutes' => $package->base_minutes + ($package->bonus_minutes ?? 0),
+                    'remaining_minutes' => $totalMinutes,
                     'expires_at' => now()->addDays($package->validity_days),
                     'status' => 'active',
                 ]);
 
+                return [
+                    'package' => $package,
+                    'user_package' => $userPackage,
+                    'total_minutes' => $totalMinutes,
+                ];
+            });
+
+            try {
+                $notificationCenter = app(NotificationCenterService::class);
+                $package = $claimResult['package'];
+                $userPackage = $claimResult['user_package'];
+                $totalMinutes = (int) $claimResult['total_minutes'];
+
+                $notificationCenter->notifyUser(
+                    $user,
+                    'gift_received',
+                    'هدية جديدة من ورتّل 🎁',
+                    "مبروك! تم تفعيل هديتك ({$package->name}) وإضافة {$totalMinutes} دقيقة إلى رصيدك بنجاح.",
+                    [
+                        'target_id' => (string) $giftCard->id,
+                        'gift_card_id' => $giftCard->id,
+                        'user_package_id' => $userPackage->id,
+                        'package_id' => $package->id,
+                        'package_name' => $package->name,
+                        'minutes' => $totalMinutes,
+                        'sender_name' => optional($giftCard->sender)->name,
+                        'source' => 'gift_card',
+                    ],
+                    [
+                        'channel_id' => 'wartil_finance',
+                        'app_type' => UserDeviceToken::APP_STUDENT,
+                    ]
+                );
+
                 if ($giftCard->sender) {
+                    $notificationCenter->notifyUser(
+                        $giftCard->sender,
+                        'gift_received',
+                        'تم قبول هديتك! 🎉',
+                        "قام {$user->name} بتفعيل الباقة التي أهديتها له ({$package->name}).",
+                        [
+                            'target_id' => (string) $giftCard->id,
+                            'gift_card_id' => $giftCard->id,
+                            'claimed_by' => $user->name,
+                            'package_name' => $package->name,
+                            'source' => 'gift_claimed',
+                        ],
+                        [
+                            'channel_id' => 'wartil_finance',
+                            'app_type' => UserDeviceToken::APP_STUDENT,
+                        ]
+                    );
+                }
+            } catch (\Throwable $notifyException) {
+                Log::warning('Claim Gift Unified Notification Error', [
+                    'gift_card_id' => $giftCard->id,
+                    'user_id' => $user->id,
+                    'error' => $notifyException->getMessage(),
+                ]);
+            }
+
+            if ($giftCard->sender) {
+                try {
                     $giftCard->sender->notify(new DynamicNotification(
                         'تم قبول هديتك! 🎉',
                         "قام {$user->name} بتفعيل الباقة التي أهديتها له.",
                         'gift_claimed',
-                        ['gift_card_id' => $giftCard->id]
+                        [
+                            'gift_card_id' => $giftCard->id,
+                            '_skip_database' => true,
+                        ]
                     ));
+                } catch (\Throwable $legacyNotifyException) {
+                    Log::warning('Claim Gift Sender Legacy Notification Error: '.$legacyNotifyException->getMessage());
                 }
-            });
+            }
 
             return response()->json([
                 'status' => true,

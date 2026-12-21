@@ -11,6 +11,11 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('bookings:complete-expired')->everyMinute()->withoutOverlapping();
 Schedule::command('bookings:check-missed')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('bookings:send-reminders')->everyMinute()->withoutOverlapping();
+Schedule::command('notifications:send-booking-reminders')->everyMinute()->withoutOverlapping(5);
+Schedule::command('notifications:send-maqraa-reminders')->everyMinute()->withoutOverlapping(5);
+Schedule::command('notifications:send-low-balance-alerts')
+    ->dailyAt((string) config('fcm.low_balance_schedule_time', '18:00'))
+    ->withoutOverlapping(10);
 Schedule::command('calls:expire-missed')->everyMinute()->withoutOverlapping();
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

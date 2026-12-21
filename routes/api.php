@@ -26,6 +26,8 @@ use App\Http\Controllers\Api\Teacher\TeacherSessionController;
 use App\Http\Controllers\Api\Teacher\TeacherSlotController;
 use App\Http\Controllers\Api\Teacher\TeacherVoipTokenController;
 use App\Http\Controllers\Api\Teacher\TeacherWalletController;
+use App\Http\Controllers\Api\V1\DeviceTokenController as V1DeviceTokenController;
+use App\Http\Controllers\Api\V1\NotificationController as V1NotificationController;
 use App\Http\Controllers\web\User\BuyPackageController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -233,5 +235,20 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/notifications/delete', [NotificationController::class, 'destroy']);
     Route::post('/notifications/delete-all', [NotificationController::class, 'destroyAll']);
     Route::delete('/account', [App\Http\Controllers\Api\AccountDeletionController::class, 'destroy']);
+});
+
+// Unified Notification Center & Multi-Device FCM Registration (v1 — Strictly Additive)
+Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::post('/devices/register', [V1DeviceTokenController::class, 'register'])
+        ->name('api.v1.devices.register');
+    Route::post('/devices/unregister', [V1DeviceTokenController::class, 'unregister'])
+        ->name('api.v1.devices.unregister');
+
+    Route::get('/notifications', [V1NotificationController::class, 'index'])
+        ->name('api.v1.notifications.index');
+    Route::post('/notifications/read-all', [V1NotificationController::class, 'markAllAsRead'])
+        ->name('api.v1.notifications.read_all');
+    Route::post('/notifications/{id}/read', [V1NotificationController::class, 'markAsRead'])
+        ->name('api.v1.notifications.read');
 });
 

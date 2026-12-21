@@ -7,7 +7,9 @@ use App\Http\Requests\Teacher\DeleteDaySlotsRequest;
 use App\Http\Requests\Teacher\SetAvailabilityRequest;
 use App\Models\SlotBooking;
 use App\Models\TeacherSlot;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
+use App\Services\NotificationCenterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -400,7 +402,8 @@ class TeacherSlotController extends Controller
                     $result['student_id'],
                     $teacherUser->name,
                     $result['slot'],
-                    $result['refund_minutes']
+                    $result['refund_minutes'],
+                    $teacherUser
                 );
             }
 
@@ -415,16 +418,34 @@ class TeacherSlotController extends Controller
         }
     }
 
-    private function notifyStudentCancellation($studentId, $teacherName, $slot, $refundMinutes)
+    private function notifyStudentCancellation($studentId, $teacherName, $slot, $refundMinutes, $teacherUser = null)
     {
         try {
             $student = \App\Models\User::find($studentId);
+            $timeFormatted = Carbon::parse($slot->start_time)->format('h:i A');
+            $notificationCenter = app(NotificationCenterService::class);
+            $notificationData = [
+                'target_id' => (string) $slot->id,
+                'slot_id' => $slot->id,
+                'teacher_name' => $teacherName,
+                'date' => $slot->date,
+                'start_time' => $slot->start_time,
+                'refund_minutes' => (int) $refundMinutes,
+                'cancelled_by' => 'teacher',
+            ];
+
             if ($student) {
-                $notificationData = [
-                    'teacher_name' => $teacherName,
-                    'date' => $slot->date,
-                    'start_time' => $slot->start_time,
-                ];
+                $notificationCenter->notifyUser(
+                    $student,
+                    'booking_cancelled',
+                    'إلغاء موعد من المعلم ❌',
+                    "قام المعلم {$teacherName} بإلغاء موعدك يوم {$slot->date} الساعة {$timeFormatted}. تمت إعادة {$refundMinutes} دقيقة لرصيدك.",
+                    $notificationData,
+                    [
+                        'channel_id' => 'wartil_bookings',
+                        'app_type' => UserDeviceToken::APP_STUDENT,
+                    ]
+                );
 
                 broadcast(new \App\Events\TeacherCancelledSlot($student->id, $notificationData));
 
@@ -432,8 +453,22 @@ class TeacherSlotController extends Controller
                     'إلغاء موعد ❌',
                     "قام المعلم {$teacherName} بإلغاء موعدك يوم {$slot->date}. تمت إعادة {$refundMinutes} دقيقة لرصيدك.",
                     'teacher_cancelled_slot',
-                    $notificationData
+                    array_merge($notificationData, ['_skip_database' => true])
                 ));
+            }
+
+            if ($teacherUser) {
+                $notificationCenter->notifyUser(
+                    $teacherUser,
+                    'booking_cancelled',
+                    'تم إلغاء الموعد المحجوز',
+                    "تم إلغاء موعدك يوم {$slot->date} الساعة {$timeFormatted} وإشعار الطالب وإعادة الدقائق لرصيده.",
+                    $notificationData,
+                    [
+                        'channel_id' => 'wartil_bookings',
+                        'app_type' => UserDeviceToken::APP_TEACHER,
+                    ]
+                );
             }
         } catch (\Throwable $e) {
             Log::error('Notification Error: '.$e->getMessage());

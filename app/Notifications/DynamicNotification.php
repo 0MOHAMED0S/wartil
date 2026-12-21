@@ -50,11 +50,12 @@ class DynamicNotification extends Notification
     protected function buildPayload(): array
     {
         $logoUrl = $this->resolveLogoUrl();
+        $cleanExtra = array_diff_key($this->extraData, ['_skip_database' => true]);
 
         return array_merge([
             'logo_url' => $logoUrl,
             'icon' => $logoUrl,
-        ], $this->extraData, [
+        ], $cleanExtra, [
             'title' => $this->title,
             'body' => $this->body,
             'type' => $this->type,
@@ -63,7 +64,13 @@ class DynamicNotification extends Notification
 
     public function via($notifiable)
     {
-        return ['database', 'broadcast', OneSignalChannel::class];
+        $channels = ['broadcast', OneSignalChannel::class];
+
+        if (empty($this->extraData['_skip_database'])) {
+            array_unshift($channels, 'database');
+        }
+
+        return $channels;
     }
 
     /**
@@ -113,6 +120,9 @@ class DynamicNotification extends Notification
 
         // حقن كل البيانات الإضافية داخل OneSignal لكي يقرأها الموبايل عند الضغط
         foreach ($this->extraData as $key => $value) {
+            if ($key === '_skip_database') {
+                continue;
+            }
             $message->setData($key, $value);
         }
 

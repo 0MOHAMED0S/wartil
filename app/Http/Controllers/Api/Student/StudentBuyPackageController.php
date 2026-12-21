@@ -7,12 +7,13 @@ use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\Student;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
+use App\Services\NotificationCenterService;
 use App\Services\PayTabsService;
 use App\Services\PricingEngineService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
 class StudentBuyPackageController extends Controller
@@ -21,7 +22,7 @@ class StudentBuyPackageController extends Controller
     {
         $request->validate([
             'package_id' => 'required|exists:packages,id',
-            'coupon'     => 'nullable|string'
+            'coupon' => 'nullable|string',
         ]);
 
         try {
@@ -42,7 +43,7 @@ class StudentBuyPackageController extends Controller
             $rate = ($country && $country->rate_to_usd > 0) ? (float) $country->rate_to_usd : 1;
             $currency = ($country && $country->currency_code) ? $country->currency_code : config('paytabs.currency', 'EGP');
 
-            $studentProfile = $user->studentProfile ?? $user->student ?? new Student();
+            $studentProfile = $user->studentProfile ?? $user->student ?? new Student;
             $packageFinalPriceUsd = app(PricingEngineService::class)->getFinalPackagePriceUsd($package, $studentProfile);
 
             $convertedPrice = $packageFinalPriceUsd * $rate;
@@ -55,7 +56,7 @@ class StudentBuyPackageController extends Controller
                     ->where('status', 'active')
                     ->first();
 
-                if (!$coupon || ($coupon->expiry_date && $coupon->expiry_date->isPast()) || ($coupon->used >= $coupon->limit)) {
+                if (! $coupon || ($coupon->expiry_date && $coupon->expiry_date->isPast()) || ($coupon->used >= $coupon->limit)) {
                     return response()->json(['error' => 'كود الخصم غير صحيح أو منتهي الصلاحية.'], 422);
                 }
 
@@ -71,11 +72,11 @@ class StudentBuyPackageController extends Controller
             if ($finalPriceToPay <= 0) {
                 return DB::transaction(function () use ($user, $package, $couponId) {
                     UserPackage::create([
-                        'user_id'           => $user->id,
-                        'package_id'        => $package->id,
+                        'user_id' => $user->id,
+                        'package_id' => $package->id,
                         'remaining_minutes' => $package->base_minutes + ($package->bonus_minutes ?? 0),
-                        'expires_at'        => now()->addDays($package->validity_days),
-                        'status'            => 'active'
+                        'expires_at' => now()->addDays($package->validity_days),
+                        'status' => 'active',
                     ]);
 
                     if ($couponId) {
@@ -83,20 +84,20 @@ class StudentBuyPackageController extends Controller
                     }
 
                     return response()->json([
-                        'message'      => 'تم تفعيل الباقة بنجاح مجاناً باستخدام الكوبون.',
-                        'redirect_url' => route('payment.success')
+                        'message' => 'تم تفعيل الباقة بنجاح مجاناً باستخدام الكوبون.',
+                        'redirect_url' => route('payment.success'),
                     ]);
                 });
             }
 
             $order = Order::create([
-                'user_id'    => $user->id,
+                'user_id' => $user->id,
                 'package_id' => $package->id,
-                'coupon_id'  => $couponId,
+                'coupon_id' => $couponId,
                 'country_id' => optional($country)->id,
-                'amount'     => $finalPriceToPay,
-                'currency'   => strtoupper($currency),
-                'status'     => 'pending',
+                'amount' => $finalPriceToPay,
+                'currency' => strtoupper($currency),
+                'status' => 'pending',
             ]);
 
             $payment = $payTabsService->createPayment($order, $user);
@@ -104,17 +105,18 @@ class StudentBuyPackageController extends Controller
             if (isset($payment['redirect_url'])) {
                 return response()->json([
                     'payment_url' => $payment['redirect_url'],
-                    'order_id'    => $order->id,
-                    'data'        => $payment
+                    'order_id' => $order->id,
+                    'data' => $payment,
                 ]);
             }
 
             return response()->json([
                 'error' => 'فشل في إنشاء طلب الدفع عبر بوابات الدفع',
-                'debug' => $payment
+                'debug' => $payment,
             ], 400);
         } catch (\Throwable $e) {
-            Log::error('PayTabs Purchase Error: ' . $e->getMessage());
+            Log::error('PayTabs Purchase Error: '.$e->getMessage());
+
             return response()->json(['error' => 'حدث خطأ غير متوقع أثناء معالجة الطلب.'], 500);
         }
     }
@@ -123,7 +125,7 @@ class StudentBuyPackageController extends Controller
     {
         $payload = $request->all();
         $orderId = $payload['cartId'] ?? $payload['cart_id'] ?? null;
-        $status  = $payload['respStatus'] ?? $payload['payment_result']['response_status'] ?? null;
+        $status = $payload['respStatus'] ?? $payload['payment_result']['response_status'] ?? null;
 
         if ($status === 'A' && $orderId) {
             $order = Order::with(['user', 'package'])->find($orderId);
@@ -133,7 +135,7 @@ class StudentBuyPackageController extends Controller
                 DB::transaction(function () use ($order, $payload) {
                     $order->update([
                         'status' => 'paid',
-                        'transaction_id' => $payload['tranRef'] ?? $payload['tran_ref'] ?? null
+                        'transaction_id' => $payload['tranRef'] ?? $payload['tran_ref'] ?? null,
                     ]);
                     if ($order->coupon_id) {
                         $coupon = Coupon::find($order->coupon_id);
@@ -144,15 +146,52 @@ class StudentBuyPackageController extends Controller
                     }
                     $package = $order->package;
                     UserPackage::create([
-                        'user_id'           => $order->user_id,
-                        'package_id'        => $order->package_id,
+                        'user_id' => $order->user_id,
+                        'package_id' => $order->package_id,
                         'remaining_minutes' => $package->base_minutes + ($package->bonus_minutes ?? 0),
-                        'expires_at'        => now()->addDays($package->validity_days),
-                        'status'            => 'active'
+                        'expires_at' => now()->addDays($package->validity_days),
+                        'status' => 'active',
                     ]);
 
                     Log::info("Order #{$order->id} fulfilled successfully.");
                 });
+
+                try {
+                    if ($order->user) {
+                        $package = $order->package;
+                        $packageName = (string) ($package->name ?? 'الباقة');
+                        $totalMinutes = $package
+                            ? ((int) ($package->base_minutes ?? 0) + (int) ($package->bonus_minutes ?? 0))
+                            : 0;
+
+                        app(NotificationCenterService::class)->notifyUser(
+                            $order->user,
+                            'wallet_recharged',
+                            'تم شحن رصيدك بنجاح ✅',
+                            $totalMinutes > 0
+                                ? "تم تفعيل {$packageName} وإضافة {$totalMinutes} دقيقة إلى محفظتك بنجاح."
+                                : "تم تأكيد اشتراكك في {$packageName} بنجاح.",
+                            [
+                                'target_id' => (string) $order->id,
+                                'order_id' => $order->id,
+                                'package_id' => $order->package_id,
+                                'package_name' => $packageName,
+                                'minutes' => $totalMinutes,
+                                'amount' => (float) $order->amount,
+                                'currency' => (string) $order->currency,
+                            ],
+                            [
+                                'channel_id' => 'wartil_finance',
+                                'app_type' => UserDeviceToken::APP_STUDENT,
+                            ]
+                        );
+                    }
+                } catch (\Throwable $studentNotifyError) {
+                    Log::warning('PayTabs Student Wallet Recharged Notification Error', [
+                        'order_id' => $order->id,
+                        'error' => $studentNotifyError->getMessage(),
+                    ]);
+                }
 
                 try {
                     $admins = \App\Models\User::where('role', 'admin')->get();
@@ -162,11 +201,11 @@ class StudentBuyPackageController extends Controller
                         $packageName = $order->package->name ?? 'باقة';
 
                         $notificationData = [
-                            'order_id'     => $order->id,
+                            'order_id' => $order->id,
                             'student_name' => $studentName,
                             'package_name' => $packageName,
-                            'amount'       => $order->amount,
-                            'currency'     => $order->currency,
+                            'amount' => $order->amount,
+                            'currency' => $order->currency,
                         ];
 
                         \Illuminate\Support\Facades\Notification::send($admins, new \App\Notifications\DynamicNotification(
@@ -181,33 +220,35 @@ class StudentBuyPackageController extends Controller
                         }
                     }
                 } catch (\Exception $e) {
-                    Log::error('Admin Order Notification Error: ' . $e->getMessage());
+                    Log::error('Admin Order Notification Error: '.$e->getMessage());
                 }
             }
         }
+
         return response('OK');
     }
 
     public function handleResponse(Request $request)
     {
         $data = $request->all();
-        $status  = $data['respStatus'] ?? null;
-        $cartId  = $data['cartId'] ?? null;
+        $status = $data['respStatus'] ?? null;
+        $cartId = $data['cartId'] ?? null;
         $tranRef = $data['tranRef'] ?? null;
         if ($status === 'A') {
             return response()->json([
-                'status'  => 'true',
+                'status' => 'true',
                 'message' => 'تمت عملية الدفع بنجاح',
-                'data'    => [
-                    'order_id'       => $cartId,
-                    'transaction_id' => $tranRef
-                ]
+                'data' => [
+                    'order_id' => $cartId,
+                    'transaction_id' => $tranRef,
+                ],
             ], 200);
         }
+
         return response()->json([
-            'status'          => 'false',
-            'message'         => 'فشلت عملية الدفع أو تم إلغاؤها',
-            'received_status' => $status
+            'status' => 'false',
+            'message' => 'فشلت عملية الدفع أو تم إلغاؤها',
+            'received_status' => $status,
         ], 400);
     }
 }

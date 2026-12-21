@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Country;
 use App\Models\Package;
 use App\Models\User;
+use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
 use App\Notifications\DynamicNotification;
 use App\Services\AuditLogService;
 use App\Services\DataScopeService;
+use App\Services\NotificationCenterService;
 use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -376,6 +378,33 @@ class StudentsController extends Controller
             );
 
             try {
+                app(NotificationCenterService::class)->notifyUser(
+                    $student,
+                    'gift_received',
+                    'هدية جديدة من ورتّل 🎁',
+                    "تمت إضافة {$totalMinutes} دقيقة مجانية ({$package->name}) إلى رصيدك كهدية من إدارة ورتّل.",
+                    [
+                        'target_id' => (string) $userPackage->id,
+                        'user_package_id' => $userPackage->id,
+                        'package_id' => $package->id,
+                        'package_name' => $package->name,
+                        'minutes' => $totalMinutes,
+                        'source' => 'admin_gift',
+                    ],
+                    [
+                        'channel_id' => 'wartil_finance',
+                        'app_type' => UserDeviceToken::APP_STUDENT,
+                    ]
+                );
+            } catch (\Throwable $unifiedNotifyException) {
+                Log::warning('Admin Gift Package Unified Notification Error', [
+                    'student_id' => $student->id,
+                    'package_id' => $package->id,
+                    'error' => $unifiedNotifyException->getMessage(),
+                ]);
+            }
+
+            try {
                 $student->notify(new DynamicNotification(
                     'هدية جديدة من الإدارة 🎁',
                     "أهدتك إدارة ورتل {$package->name} برصيد {$totalMinutes} دقيقة مجانية.",
@@ -385,6 +414,7 @@ class StudentsController extends Controller
                         'package_id' => $package->id,
                         'package_name' => $package->name,
                         'minutes' => $totalMinutes,
+                        '_skip_database' => true,
                     ]
                 ));
             } catch (\Throwable $notifyException) {
