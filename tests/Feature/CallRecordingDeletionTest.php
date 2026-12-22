@@ -356,5 +356,39 @@ class CallRecordingDeletionTest extends TestCase
         Storage::disk('public')->assertMissing('recordings/protected.mp4');
         $this->assertNull($call->fresh()->recording_url);
     }
-}
 
+    public function test_unauthenticated_delete_recording_never_throws_route_login_not_defined_and_web_guard_admin_succeeds(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('recordings/guest_guard.mp4', 'binary-content');
+
+        $call = $this->createCallWithRecording(asset('storage/recordings/guest_guard.mp4'), 'chan_guest_guard');
+
+        // 1. Unauthenticated AJAX JSON DELETE -> returns 401 JSON (never RouteNotFoundException: Route [login] not defined)
+        $this->deleteJson(route('calls.recording.destroy', $call))
+            ->assertStatus(401)
+            ->assertJsonPath('status', false);
+
+        // 2. Unauthenticated standard web DELETE -> redirects cleanly to actual admin.login route (never Route [login] not defined)
+        $this->delete(route('calls.recording.destroy', $call))
+            ->assertRedirect(route('admin.login'));
+
+        // 3. Unauthenticated Sanctum API request without JSON Accept header -> returns 401 JSON (never Route [login] not defined)
+        $this->get('/api/v1/notifications')
+            ->assertStatus(401);
+
+        // File & DB still untouched after unauthenticated attempts
+        Storage::disk('public')->assertExists('recordings/guest_guard.mp4');
+        $this->assertNotNull($call->fresh()->recording_url);
+
+        // 4. Authenticated admin via exact production 'web' guard -> succeeds (200) and cleans recording
+        $admin = $this->createUser('Web Guard Owner', 'web.owner@wartil.com', 'admin');
+        $this->actingAs($admin, 'web')
+            ->deleteJson(route('calls.recording.destroy', $call))
+            ->assertOk()
+            ->assertJsonPath('status', true);
+
+        Storage::disk('public')->assertMissing('recordings/guest_guard.mp4');
+        $this->assertNull($call->fresh()->recording_url);
+    }
+}

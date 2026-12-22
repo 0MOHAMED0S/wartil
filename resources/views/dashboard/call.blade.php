@@ -755,7 +755,7 @@
                                                         <button type="button"
                                                             class="icon-action-btn icon-action-btn-danger js-delete-recording"
                                                             data-session-id="{{ $item->id }}"
-                                                            data-delete-url="{{ route('calls.recording.destroy', $item->id) }}"
+                                                            data-delete-url="{{ route('calls.recording.destroy', $item->id, false) }}"
                                                             title="حذف التسجيل"
                                                             aria-label="حذف التسجيل">
                                                             <i class="fa-solid fa-trash-can"></i>
@@ -854,7 +854,7 @@
                                             <button type="button"
                                                 class="icon-action-btn icon-action-btn-danger js-delete-recording"
                                                 data-session-id="{{ $item->id }}"
-                                                data-delete-url="{{ route('calls.recording.destroy', $item->id) }}"
+                                                data-delete-url="{{ route('calls.recording.destroy', $item->id, false) }}"
                                                 title="حذف التسجيل"
                                                 aria-label="حذف التسجيل">
                                                 <i class="fa-solid fa-trash-can"></i>
@@ -1286,9 +1286,10 @@
                         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
                         try {
-                            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || @json(csrf_token());
                             const response = await fetch(deleteUrl, {
                                 method: 'DELETE',
+                                credentials: 'same-origin',
                                 headers: {
                                     'Accept': 'application/json',
                                     'X-Requested-With': 'XMLHttpRequest',
@@ -1301,7 +1302,28 @@
                             if (!response.ok || !payload.status) {
                                 btn.disabled = false;
                                 btn.innerHTML = originalHtml;
-                                showToast('تعذر الحذف', payload.message || 'حدث خطأ أثناء حذف تسجيل المكالمة.', true);
+
+                                let errTitle = 'تعذر حذف التسجيل';
+                                let errText = payload.message || 'حدث خطأ أثناء حذف تسجيل المكالمة.';
+
+                                if (response.status === 401) {
+                                    errTitle = 'انتهت جلسة الدخول';
+                                    errText = payload.message || 'انتهت جلسة تسجيل الدخول. يرجى إعادة تسجيل الدخول ثم المحاولة مرة أخرى.';
+                                } else if (response.status === 403) {
+                                    errTitle = 'غير مصرح';
+                                    errText = payload.message || 'عذراً، لا تملك صلاحية حذف تسجيلات المكالمات.';
+                                } else if (response.status === 419) {
+                                    errTitle = 'انتهت صلاحية الصفحة';
+                                    errText = 'انتهت صلاحية رمز الأمان (CSRF). يرجى تحديث الصفحة ثم المحاولة مرة أخرى.';
+                                }
+
+                                Swal.fire({
+                                    icon: 'error',
+                                    title: errTitle,
+                                    text: errText,
+                                    confirmButtonColor: '#1a4d2e',
+                                    confirmButtonText: 'حسناً',
+                                });
                                 return;
                             }
 

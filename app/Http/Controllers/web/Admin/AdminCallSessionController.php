@@ -10,6 +10,7 @@ use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class AdminCallSessionController extends Controller
 {
@@ -254,7 +255,18 @@ class AdminCallSessionController extends Controller
      */
     public function destroyRecording(Request $request, CallSession $call)
     {
-        $actor = $request->user();
+        $actor = Auth::guard('web')->user() ?? $request->user();
+        if (! $actor) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'غير مصرح بالدخول. يرجى تسجيل الدخول أولاً.',
+                ], 401);
+            }
+
+            return redirect()->route('admin.login');
+        }
+
         if ($this->sensitiveData->isHidden($actor, 'recordings')) {
             abort(403, 'غير مصرح لك بإدارة أو حذف تسجيلات المكالمات.');
         }
