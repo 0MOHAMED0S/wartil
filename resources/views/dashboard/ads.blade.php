@@ -293,7 +293,19 @@
                 <input type="file" name="image" class="form-control custom-input mb-3" accept="image/*" required onchange="previewImage(event, 'preview-add')">
 
                 <label class="small fw-bold mb-2">رابط التوجيه عند الضغط (اختياري)</label>
-                <input type="url" name="link" class="custom-input" placeholder="https://example.com/offers">
+                <input type="url" name="link" class="custom-input mb-3" placeholder="https://example.com/offers">
+
+                <div class="p-3 rounded-4 border mb-3" style="background:#f8fafc;">
+                    <div class="form-check form-switch mb-2">
+                        <input type="hidden" name="notify_users" value="0">
+                        <input class="form-check-input" type="checkbox" id="notifyUsersAdCheck" name="notify_users" value="1" checked>
+                        <label class="form-check-label small fw-bold" for="notifyUsersAdCheck">
+                            إرسال إشعار فوري (Rich Push + In-App) للطلاب عند النشر
+                        </label>
+                    </div>
+                    <input type="text" name="notification_title" class="custom-input mb-2" maxlength="120" placeholder="عنوان الإشعار (اختياري — مثال: عرض جديد في ورتّل 📢)">
+                    <input type="text" name="notification_body" class="custom-input" maxlength="500" placeholder="نص الإشعار (اختياري)">
+                </div>
 
                 <div class="image-preview-box mt-3">
                     <span class="small text-muted" id="placeholder-add">معاينة الصورة ستظهر هنا</span>

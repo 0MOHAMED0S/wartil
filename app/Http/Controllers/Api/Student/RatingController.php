@@ -9,6 +9,8 @@ use App\Models\Rating;
 use App\Models\Session_student;
 use App\Models\SlotBooking;
 use App\Models\Teacher;
+use App\Models\UserDeviceToken;
+use App\Services\NotificationCenterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -84,14 +86,32 @@ class RatingController extends Controller
             ];
 
             try {
+                app(NotificationCenterService::class)->notifyUser(
+                    $teacher->user,
+                    'new_rating',
+                    'تقييم جديد ⭐',
+                    "قام الطالب {$user->name} بتقييم جلستك بـ {$rating->rating} نجوم.",
+                    array_merge($notificationData, [
+                        'target_id' => (string) $rating->id,
+                    ]),
+                    [
+                        'channel_id' => 'wartil_general',
+                        'app_type' => UserDeviceToken::APP_TEACHER,
+                    ]
+                );
+            } catch (\Throwable $unifiedRatingException) {
+                Log::warning('Rating Unified Notification Error: '.$unifiedRatingException->getMessage());
+            }
+
+            try {
                 broadcast(new NewRatingReceived($teacher->id, $notificationData));
                 $teacher->user->notify(new \App\Notifications\DynamicNotification(
                     'تقييم جديد ⭐',
                     "قام الطالب {$user->name} بتقييم جلستك بـ {$rating->rating} نجوم.",
                     'new_rating',
-                    $notificationData
+                    array_merge($notificationData, ['_skip_database' => true])
                 ));
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 Log::error('Rating Notification/Broadcast Error: '.$e->getMessage());
             }
         }

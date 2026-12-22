@@ -141,5 +141,25 @@ return [
             'channel_id' => 'wartil_calls',
             'sound' => 'default',
         ],
+        'missed_call' => [
+            'label' => 'مكالمة فائتة',
+            'channel_id' => 'wartil_calls',
+            'sound' => 'default',
+        ],
+        'new_ad' => [
+            'label' => 'إعلان وعرض جديد',
+            'channel_id' => 'wartil_general',
+            'sound' => 'default',
+        ],
+        'new_rating' => [
+            'label' => 'تقييم جديد للمعلم',
+            'channel_id' => 'wartil_general',
+            'sound' => 'default',
+        ],
+        'new_report' => [
+            'label' => 'تقرير تقييم جلسة جديد',
+            'channel_id' => 'wartil_general',
+            'sound' => 'default',
+        ],
     ],
 ];

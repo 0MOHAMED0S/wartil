@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\RecitationSession;
 use App\Models\Session_student;
 use App\Models\TeacherReport;
+use App\Models\User;
+use App\Models\UserDeviceToken;
 use App\Services\AgoraService;
+use App\Services\NotificationCenterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +106,8 @@ class TeacherSessionController extends Controller
                     return ['outcome' => 'ended'];
                 }
 
+                $wasScheduled = $locked->status !== 'live';
+
                 $updateData = [
                     'status' => 'live',
                 ];
@@ -120,6 +125,7 @@ class TeacherSessionController extends Controller
                 return [
                     'outcome' => 'live',
                     'session' => $locked,
+                    'was_scheduled' => $wasScheduled,
                     'should_start_recording' => (bool) $locked->is_recorded && empty($locked->agora_sid),
                 ];
             });
@@ -178,6 +184,10 @@ class TeacherSessionController extends Controller
 
             $session->refresh();
             $activeAttendees = $this->loadSessionAttendees((int) $session->id, true);
+
+            if (! empty($transition['was_scheduled'])) {
+                $this->notifyStudentsMaqraaStartedSafely($session);
+            }
 
             return response()->json([
                 'status' => true,
@@ -826,5 +836,77 @@ class TeacherSessionController extends Controller
     private function generateValidChannelName(int $sessionId): string
     {
         return 'recitation_'.$sessionId.'_'.bin2hex(random_bytes(4));
+    }
+
+    /**
+     * Notify enrolled/active students immediately when a Maqra'a session transitions to live,
+     * deduplicated with the scheduled reminder command via notification_reminder_logs.
+     */
+    private function notifyStudentsMaqraaStartedSafely(RecitationSession $session): void
+    {
+        try {
+            $notificationCenter = app(NotificationCenterService::class);
+            $sessionTitle = (string) ($session->title ?: 'حلقة المقرأة');
+            $title = 'حلقة المقرأة بدأت الآن 📖';
+            $body = "حلقة المقرأة بدأت الآن — انضم فوراً! ({$sessionTitle})";
+            $payload = [
+                'target_id' => (string) $session->id,
+                'session_id' => (int) $session->id,
+                'session_title' => $sessionTitle,
+                'channel_name' => (string) ($session->channel_name ?? ''),
+                'start_at' => $session->start_at?->toIso8601String() ?? now()->toIso8601String(),
+                'reminder_window' => 'start',
+                'action_url' => "wartil://maqraa/{$session->id}",
+            ];
+
+            $enrolledIds = Schema::hasTable('session_students')
+                ? Session_student::query()
+                    ->where('recitation_session_id', $session->id)
+                    ->pluck('user_id')
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all()
+                : [];
+
+            $dispatchChunk = function (array $candidateIds) use ($notificationCenter, $session, $title, $body, $payload): void {
+                $claimed = [];
+                foreach ($candidateIds as $rawId) {
+                    $uid = (int) $rawId;
+                    if ($uid > 0 && $notificationCenter->claimReminderKey("maqraa:{$session->id}:start:user:{$uid}", 'maqraa_started', $uid)) {
+                        $claimed[] = $uid;
+                    }
+                }
+
+                if ($claimed !== []) {
+                    $notificationCenter->notifyUsers(
+                        $claimed,
+                        'maqraa_started',
+                        $title,
+                        $body,
+                        $payload,
+                        [
+                            'channel_id' => 'wartil_maqraa',
+                            'app_type' => UserDeviceToken::APP_STUDENT,
+                        ]
+                    );
+                }
+            };
+
+            if ($enrolledIds !== []) {
+                foreach (array_chunk($enrolledIds, 200) as $chunk) {
+                    $dispatchChunk($chunk);
+                }
+            } else {
+                User::query()
+                    ->where('role', 'student')
+                    ->select('id')
+                    ->chunkById(200, function ($students) use ($dispatchChunk) {
+                        $dispatchChunk($students->pluck('id')->all());
+                    });
+            }
+        } catch (\Throwable $e) {
+            Log::warning("Maqraa live-start notification error for session {$session->id}: ".$e->getMessage());
+        }
     }
 }

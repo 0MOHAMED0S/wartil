@@ -247,11 +247,13 @@ class GiftController extends Controller
                 $userPackage = $claimResult['user_package'];
                 $totalMinutes = (int) $claimResult['total_minutes'];
 
+                $senderName = (string) (optional($giftCard->sender)->name ?? 'صديق');
+
                 $notificationCenter->notifyUser(
                     $user,
                     'gift_received',
                     'هدية جديدة من ورتّل 🎁',
-                    "مبروك! تم تفعيل هديتك ({$package->name}) وإضافة {$totalMinutes} دقيقة إلى رصيدك بنجاح.",
+                    "مبروك! أهداك {$senderName} باقة ({$package->name}) وتمت إضافة {$totalMinutes} دقيقة إلى رصيدك بنجاح.",
                     [
                         'target_id' => (string) $giftCard->id,
                         'gift_card_id' => $giftCard->id,
@@ -259,7 +261,7 @@ class GiftController extends Controller
                         'package_id' => $package->id,
                         'package_name' => $package->name,
                         'minutes' => $totalMinutes,
-                        'sender_name' => optional($giftCard->sender)->name,
+                        'sender_name' => $senderName,
                         'source' => 'gift_card',
                     ],
                     [

@@ -527,21 +527,48 @@ class PrivateCallLifecycleService
                 try {
                     $teacherUser = optional(Teacher::with('user')->find($call->teacher_id))->user;
                     if ($teacherUser) {
-                        app(NotificationCenterService::class)->sendAndroidIncomingCall(
+                        $callUuid = $this->generateCallUuid((int) $call->id);
+                        $notificationCenter = app(NotificationCenterService::class);
+
+                        $notificationCenter->sendAndroidIncomingCall(
                             $teacherUser,
                             [
                                 'type' => 'call_ended',
                                 'action' => 'cancel',
                                 'call_id' => (string) $call->id,
-                                'call_uuid' => $this->generateCallUuid((int) $call->id),
+                                'call_uuid' => $callUuid,
                                 'channel_name' => (string) ($call->channel_name ?? ''),
                                 'status' => (string) $call->status,
                             ],
                             UserDeviceToken::APP_TEACHER
                         );
+
+                        if ($call->status === 'missed') {
+                            $call->loadMissing('student');
+                            $callerName = (string) (optional($call->student)->name ?? 'طالب');
+
+                            $notificationCenter->notifyUser(
+                                $teacherUser,
+                                'missed_call',
+                                'مكالمة فائتة 📞',
+                                "فاتتك مكالمة من الطالب {$callerName}.",
+                                [
+                                    'target_id' => (string) $call->id,
+                                    'call_id' => (int) $call->id,
+                                    'call_uuid' => $callUuid,
+                                    'caller_id' => (int) ($call->student_id ?? 0),
+                                    'caller_name' => $callerName,
+                                    'channel_name' => (string) ($call->channel_name ?? ''),
+                                ],
+                                [
+                                    'channel_id' => 'wartil_calls',
+                                    'app_type' => UserDeviceToken::APP_TEACHER,
+                                ]
+                            );
+                        }
                     }
                 } catch (\Throwable $e) {
-                    Log::warning("Android FCM call-ended signal failed for call {$call->id}: ".$e->getMessage());
+                    Log::warning("Android FCM call-ended/missed signal failed for call {$call->id}: ".$e->getMessage());
                 }
             }
         }
