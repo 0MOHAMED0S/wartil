@@ -257,6 +257,11 @@ class AuditLogService
         'title_en' => 'العنوان (إنجليزي)',
         'message_ar' => 'الرسالة (عربي)',
         'message_en' => 'الرسالة (إنجليزي)',
+        'call_id' => 'معرّف المكالمة',
+        'channel_name' => 'اسم القناة',
+        'recording_url' => 'رابط التسجيل',
+        'deleted_files' => 'الملفات المحذوفة',
+        'storage_disk' => 'قرص التخزين',
     ];
 
     /**

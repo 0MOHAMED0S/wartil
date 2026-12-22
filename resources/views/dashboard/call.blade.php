@@ -1,6 +1,7 @@
 @extends('dashboard.layouts.master')
 
 @section('styles')
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <style>
         :root {
             --call-primary: #0d9488;
@@ -301,6 +302,20 @@
             transform: translateY(-1px);
         }
 
+        .icon-action-btn-danger {
+            color: #dc2626;
+            border-color: #fecaca;
+            background: #fef2f2;
+        }
+
+        .icon-action-btn-danger:hover {
+            background: #dc2626;
+            border-color: #dc2626;
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(220, 38, 38, 0.22);
+        }
+
         /* --- Mobile Call Cards --- */
         .mobile-call-card {
             background: #ffffff;
@@ -514,7 +529,7 @@
                             <i class="fa-solid fa-clapperboard"></i>
                         </span>
                     </div>
-                    <h4 class="m-0 fw-bold text-dark">{{ number_format($stats['recorded_calls']) }}</h4>
+                    <h4 class="m-0 fw-bold text-dark" id="kpiRecordedCallsCount">{{ number_format($stats['recorded_calls']) }}</h4>
                 </div>
             </div>
 
@@ -730,16 +745,28 @@
                                     {{-- Recording & Actions --}}
                                     <td class="text-end">
                                         <div class="d-inline-flex align-items-center justify-content-end gap-1">
-                                            @if ($item->recording_url)
-                                                <button type="button" class="btn-play-rec js-open-recording"
-                                                    data-session-id="{{ $item->id }}">
-                                                    <i class="fa-solid fa-play"></i> تشغيل التسجيل
-                                                </button>
-                                            @else
-                                                <span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 0.72rem;">
-                                                    لا يوجد تسجيل
-                                                </span>
-                                            @endif
+                                            <span class="d-inline-flex align-items-center gap-1" data-desktop-rec-wrap="{{ $item->id }}">
+                                                @if ($item->recording_url)
+                                                    <button type="button" class="btn-play-rec js-open-recording"
+                                                        data-session-id="{{ $item->id }}">
+                                                        <i class="fa-solid fa-play"></i> تشغيل التسجيل
+                                                    </button>
+                                                    @canPerm('calls', 'delete')
+                                                        <button type="button"
+                                                            class="icon-action-btn icon-action-btn-danger js-delete-recording"
+                                                            data-session-id="{{ $item->id }}"
+                                                            data-delete-url="{{ route('calls.recording.destroy', $item->id) }}"
+                                                            title="حذف التسجيل"
+                                                            aria-label="حذف التسجيل">
+                                                            <i class="fa-solid fa-trash-can"></i>
+                                                        </button>
+                                                    @endcanPerm
+                                                @else
+                                                    <span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 0.72rem;">
+                                                        لا يوجد تسجيل
+                                                    </span>
+                                                @endif
+                                            </span>
 
                                             <button type="button" class="icon-action-btn js-open-details"
                                                 data-session-id="{{ $item->id }}" title="عرض التفاصيل">
@@ -817,12 +844,28 @@
                             </div>
 
                             <div class="d-flex flex-wrap gap-2">
-                                @if ($item->recording_url)
-                                    <button type="button" class="btn-play-rec flex-grow-1 justify-content-center js-open-recording"
-                                        data-session-id="{{ $item->id }}">
-                                        <i class="fa-solid fa-play"></i> تشغيل التسجيل
-                                    </button>
-                                @endif
+                                <span class="d-inline-flex gap-1 flex-grow-1" data-mobile-rec-wrap="{{ $item->id }}">
+                                    @if ($item->recording_url)
+                                        <button type="button" class="btn-play-rec flex-grow-1 justify-content-center js-open-recording"
+                                            data-session-id="{{ $item->id }}">
+                                            <i class="fa-solid fa-play"></i> تشغيل التسجيل
+                                        </button>
+                                        @canPerm('calls', 'delete')
+                                            <button type="button"
+                                                class="icon-action-btn icon-action-btn-danger js-delete-recording"
+                                                data-session-id="{{ $item->id }}"
+                                                data-delete-url="{{ route('calls.recording.destroy', $item->id) }}"
+                                                title="حذف التسجيل"
+                                                aria-label="حذف التسجيل">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        @endcanPerm
+                                    @else
+                                        <span class="badge bg-light text-muted border rounded-pill px-3 py-2 align-self-center" style="font-size: 0.74rem;">
+                                            لا يوجد تسجيل
+                                        </span>
+                                    @endif
+                                </span>
                                 <button type="button" class="btn btn-sm btn-outline-success rounded-pill flex-grow-1 fw-bold js-open-details"
                                     data-session-id="{{ $item->id }}">
                                     <i class="fa-solid fa-eye me-1"></i> التفاصيل
@@ -967,6 +1010,7 @@
 @endsection
 
 @section('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         (function () {
             const SESSIONS_MAP = @js($sessionsPayload ?? []);
@@ -1214,6 +1258,81 @@
                 // Modals & copy triggers
                 document.querySelectorAll('.js-open-recording').forEach(btn => {
                     btn.addEventListener('click', () => openRecordingModal(btn.dataset.sessionId));
+                });
+
+                // Delete recording with SweetAlert2 RTL confirmation & instant AJAX row update
+                document.querySelectorAll('.js-delete-recording').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const sessionId = btn.dataset.sessionId;
+                        const deleteUrl = btn.dataset.deleteUrl;
+                        if (!sessionId || !deleteUrl) return;
+
+                        const confirmResult = await Swal.fire({
+                            icon: 'warning',
+                            title: 'حذف تسجيل المكالمة؟',
+                            text: 'سيتم حذف ملف التسجيل نهائياً من السيرفر، مع الاحتفاظ ببيانات المكالمة والأرباح. لا يمكن التراجع عن هذا الإجراء.',
+                            showCancelButton: true,
+                            confirmButtonColor: '#dc2626',
+                            cancelButtonColor: '#64748b',
+                            confirmButtonText: 'نعم، احذف التسجيل',
+                            cancelButtonText: 'إلغاء',
+                            reverseButtons: true,
+                        });
+
+                        if (!confirmResult.isConfirmed) return;
+
+                        btn.disabled = true;
+                        const originalHtml = btn.innerHTML;
+                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+
+                        try {
+                            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                            const response = await fetch(deleteUrl, {
+                                method: 'DELETE',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'X-CSRF-TOKEN': csrfToken,
+                                },
+                            });
+
+                            const payload = await response.json().catch(() => ({}));
+
+                            if (!response.ok || !payload.status) {
+                                btn.disabled = false;
+                                btn.innerHTML = originalHtml;
+                                showToast('تعذر الحذف', payload.message || 'حدث خطأ أثناء حذف تسجيل المكالمة.', true);
+                                return;
+                            }
+
+                            const s = getSession(sessionId);
+                            if (s) {
+                                s.recording_url = null;
+                                s.recording_type = null;
+                            }
+
+                            const noRecBadgeDesktop = '<span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 0.72rem;">لا يوجد تسجيل</span>';
+                            const noRecBadgeMobile = '<span class="badge bg-light text-muted border rounded-pill px-3 py-2 align-self-center" style="font-size: 0.74rem;">لا يوجد تسجيل</span>';
+
+                            document.querySelectorAll(`[data-desktop-rec-wrap="${sessionId}"]`).forEach(el => {
+                                el.innerHTML = noRecBadgeDesktop;
+                            });
+                            document.querySelectorAll(`[data-mobile-rec-wrap="${sessionId}"]`).forEach(el => {
+                                el.innerHTML = noRecBadgeMobile;
+                            });
+
+                            const kpiCountEl = document.getElementById('kpiRecordedCallsCount');
+                            if (kpiCountEl && payload.data && typeof payload.data.recorded_calls_count === 'number') {
+                                kpiCountEl.textContent = Number(payload.data.recorded_calls_count).toLocaleString();
+                            }
+
+                            showToast('تم بنجاح', payload.message || 'تم حذف تسجيل المكالمة بنجاح مع الاحتفاظ بسجل المكالمة.');
+                        } catch (err) {
+                            btn.disabled = false;
+                            btn.innerHTML = originalHtml;
+                            showToast('خطأ في الاتصال', 'تعذر الاتصال بالسيرفر أثناء حذف التسجيل.', true);
+                        }
+                    });
                 });
 
                 document.querySelectorAll('.js-open-details').forEach(btn => {

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\web\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
+use App\Services\AuditLogService;
+use App\Services\CallRecordingStorageService;
 use App\Services\SensitiveDataService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,7 +14,9 @@ use Illuminate\Http\Request;
 class AdminCallSessionController extends Controller
 {
     public function __construct(
-        private readonly SensitiveDataService $sensitiveData
+        private readonly SensitiveDataService $sensitiveData,
+        private readonly AuditLogService $auditLog,
+        private readonly CallRecordingStorageService $recordingStorage
     ) {}
 
     private const ALLOWED_STATUSES = [
@@ -240,7 +244,94 @@ class AdminCallSessionController extends Controller
             'sessionsPayload' => $sessionsPayload,
             'perPage' => $perPage,
             'allowedPerPage' => self::ALLOWED_PER_PAGE,
+            'hideRecordings' => $hideRecordings,
         ]);
+    }
+
+    /**
+     * Delete ONLY the recording file(s) and clear recording metadata columns on a call session,
+     * preserving the call record, duration, status, and teacher earnings 100% intact.
+     */
+    public function destroyRecording(Request $request, CallSession $call)
+    {
+        $actor = $request->user();
+        if ($this->sensitiveData->isHidden($actor, 'recordings')) {
+            abort(403, 'غير مصرح لك بإدارة أو حذف تسجيلات المكالمات.');
+        }
+
+        $oldRecordingUrl = is_string($call->recording_url) ? trim($call->recording_url) : '';
+        $hasRecordingMetadata = $oldRecordingUrl !== ''
+            || ! empty($call->agora_sid)
+            || ! empty($call->agora_resource_id);
+
+        if (! $hasRecordingMetadata) {
+            $notice = 'لا يوجد تسجيل محفوظ لهذه المكالمة بالفعل.';
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $notice,
+                ], 404);
+            }
+
+            return back()->with('error', $notice);
+        }
+
+        // 1. Delete physical file(s) safely (fault-isolated — missing file never blocks DB cleanup)
+        $storageResult = $this->recordingStorage->deleteCallRecordingFiles($call);
+
+        $oldValues = [
+            'call_id' => (int) $call->id,
+            'channel_name' => (string) $call->channel_name,
+            'recording_url' => $oldRecordingUrl !== '' ? $oldRecordingUrl : null,
+            'agora_sid' => $call->agora_sid,
+            'agora_resource_id' => $call->agora_resource_id,
+        ];
+
+        // 2. Clear ONLY recording columns (NEVER delete the call row or touch duration/status/teacher_earnings)
+        $call->update([
+            'recording_url' => null,
+            'agora_sid' => null,
+            'agora_resource_id' => null,
+        ]);
+
+        // 3. Record audited event in AuditLogService
+        $this->auditLog->log(
+            'calls',
+            'delete',
+            "حذف تسجيل المكالمة #{$call->id} (القناة: {$call->channel_name}) مع الاحتفاظ بسجل المكالمة والأرباح",
+            $call,
+            "تسجيل مكالمة #{$call->id}",
+            $oldValues,
+            [
+                'call_id' => (int) $call->id,
+                'channel_name' => (string) $call->channel_name,
+                'recording_url' => null,
+                'storage_disk' => $storageResult['disk'],
+                'deleted_files' => $storageResult['deleted_files'],
+            ],
+            $actor
+        );
+
+        $successMessage = 'تم حذف تسجيل المكالمة بنجاح مع الاحتفاظ بسجل المكالمة.';
+
+        if ($request->expectsJson() || $request->ajax()) {
+            $recordedCount = CallSession::query()
+                ->whereNotNull('recording_url')
+                ->where('recording_url', '!=', '')
+                ->count();
+
+            return response()->json([
+                'status' => true,
+                'message' => $successMessage,
+                'data' => [
+                    'call_id' => (int) $call->id,
+                    'recorded_calls_count' => $recordedCount,
+                ],
+            ], 200);
+        }
+
+        return back()->with('success', $successMessage);
     }
 
     public function destroy($id)

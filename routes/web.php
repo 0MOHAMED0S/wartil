@@ -206,6 +206,9 @@ Route::prefix('admin')->group(function () {
         Route::get('/calls', [AdminCallSessionController::class, 'index'])
             ->middleware('perm:calls,view')
             ->name('calls.index');
+        Route::delete('/calls/{call}/recording', [AdminCallSessionController::class, 'destroyRecording'])
+            ->middleware('perm:calls,delete')
+            ->name('calls.recording.destroy');
         Route::get('/bookings', [AdminBookingController::class, 'index'])
             ->middleware('perm:bookings,view')
             ->name('admin.bookings.index');

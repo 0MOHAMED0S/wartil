@@ -58,7 +58,7 @@ return [
         'calls' => [
             'label' => 'المكالمات الفردية',
             'icon' => 'fa-phone',
-            'actions' => ['view', 'export'],
+            'actions' => ['view', 'delete', 'export'],
         ],
         'maqraa' => [
             'label' => 'المقرأة والجلسات الجماعية',
@@ -158,4 +158,3 @@ return [
         'archived' => 'مؤرشف',
     ],
 ];
-
