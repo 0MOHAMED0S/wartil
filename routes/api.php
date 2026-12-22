@@ -10,13 +10,12 @@ use App\Http\Controllers\Api\Student\RatingController;
 use App\Http\Controllers\Api\Student\StudentAuthController;
 use App\Http\Controllers\Api\Student\StudentBookingController;
 use App\Http\Controllers\Api\Student\StudentBuyPackageController;
-use App\Http\Controllers\Api\Student\StudentXPayController;
 use App\Http\Controllers\Api\Student\StudentCallHistoryController;
-use App\Http\Controllers\Api\Teacher\TeacherReportController;
 use App\Http\Controllers\Api\Student\StudentPackageController;
 use App\Http\Controllers\Api\Student\StudentTeacherController;
 use App\Http\Controllers\Api\Student\StudentTracksController;
 use App\Http\Controllers\Api\Student\StudentWalletController;
+use App\Http\Controllers\Api\Student\StudentXPayController;
 use App\Http\Controllers\Api\Teacher\ContactSettingController;
 use App\Http\Controllers\Api\Teacher\TeacherAuthController;
 use App\Http\Controllers\Api\Teacher\TeacherBookingController;
@@ -26,22 +25,19 @@ use App\Http\Controllers\Api\Teacher\TeacherSessionController;
 use App\Http\Controllers\Api\Teacher\TeacherSlotController;
 use App\Http\Controllers\Api\Teacher\TeacherVoipTokenController;
 use App\Http\Controllers\Api\Teacher\TeacherWalletController;
+use App\Http\Controllers\Api\V1\AppVersionController as V1AppVersionController;
 use App\Http\Controllers\Api\V1\DeviceTokenController as V1DeviceTokenController;
 use App\Http\Controllers\Api\V1\NotificationController as V1NotificationController;
 use App\Http\Controllers\web\User\BuyPackageController;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Broadcast;
-use App\Http\Controllers\Api\AccountDeletionController;
+use Illuminate\Support\Facades\Route;
 
 Broadcast::routes(['middleware' => ['auth:sanctum']]);
-
 
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
-
-
 
 // Teacher Authentication Routes
 Route::prefix('teacher')->middleware('throttle:60,1')->group(function () {
@@ -70,7 +66,6 @@ Route::prefix('teacher')->middleware('throttle:60,1')->group(function () {
         Route::post('/bookings/start', [TeacherBookingController::class, 'startBookedSession']);
         Route::post('/bookings/end', [TeacherBookingController::class, 'endBookedSession']);
 
-
         // جلسات التلاوة
         Route::post('/sessions/{sessionId}/start', [TeacherSessionController::class, 'startSession']);
         Route::get('/sessions/{sessionId}/attendance', [TeacherSessionController::class, 'getAttendance']);
@@ -84,7 +79,6 @@ Route::prefix('teacher')->middleware('throttle:60,1')->group(function () {
         Route::get('/calls', [TeacherCallHistoryController::class, 'index']);
         Route::get('/calls/{id}', [TeacherCallHistoryController::class, 'show']);
 
-
         // محفظة المعلم
         Route::prefix('wallet')->group(function () {
             Route::get('/', [TeacherWalletController::class, 'getWallet']);
@@ -94,7 +88,7 @@ Route::prefix('teacher')->middleware('throttle:60,1')->group(function () {
             Route::delete('/requests/{id}/cancel', [TeacherWalletController::class, 'cancelRequest']);
         });
 
-        //contact us
+        // contact us
         Route::get('/contact-settings', [ContactSettingController::class, 'index']);
 
         // تقارير المعلم عن الطلاب بعد الجلسة
@@ -160,7 +154,6 @@ Route::prefix('student')->middleware('throttle:60,1')->group(function () {
         Route::post('/dependents/{id}', [\App\Http\Controllers\Api\Student\DependentController::class, 'update']);
         Route::delete('/dependents/{id}', [\App\Http\Controllers\Api\Student\DependentController::class, 'detach']);
 
-
         // Logout
         Route::post('/logout', [StudentAuthController::class, 'logout']);
 
@@ -184,7 +177,7 @@ Route::prefix('student')->middleware('throttle:60,1')->group(function () {
         Route::post('/package/{id}/coupon', [StudentPackageController::class, 'getPrice']);
         Route::get('/{id}/available-slots', [StudentTeacherController::class, 'getTeacherAvailableSlots']);
 
-        //المكالمات الخاصة
+        // المكالمات الخاصة
         Route::post('/call/start', [PrivateCallController::class, 'startCall']);
         Route::post('/call/{callId}/end', [PrivateCallController::class, 'endCall']);
         Route::post('/call/end/{callId}', [PrivateCallController::class, 'endCall']);
@@ -223,7 +216,6 @@ Route::post('/gifts/payment/callback', [GiftController::class, 'handleCallback']
 Route::match(['get', 'post'], '/gifts/payment/response', [GiftController::class, 'handleResponse'])
     ->name('api.gifts.payment.response');
 
-
 Route::middleware(['auth:sanctum'])->group(function () {
 
     Route::post('/gifts/buy', [GiftController::class, 'buyGift']);
@@ -235,6 +227,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/notifications/delete', [NotificationController::class, 'destroy']);
     Route::post('/notifications/delete-all', [NotificationController::class, 'destroyAll']);
     Route::delete('/account', [App\Http\Controllers\Api\AccountDeletionController::class, 'destroy']);
+});
+
+// Public App Version Control Check (v1 — Strictly Public & Cached)
+Route::prefix('v1')->group(function () {
+    Route::get('/app-version', [V1AppVersionController::class, 'show'])
+        ->name('api.v1.app_version.show');
 });
 
 // Unified Notification Center & Multi-Device FCM Registration (v1 — Strictly Additive)
@@ -251,4 +249,3 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:60,1'])->group(functi
     Route::post('/notifications/{id}/read', [V1NotificationController::class, 'markAsRead'])
         ->name('api.v1.notifications.read');
 });
-

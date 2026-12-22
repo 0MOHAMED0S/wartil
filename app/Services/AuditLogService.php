@@ -110,6 +110,7 @@ class AuditLogService
         'calls' => 'المكالمات',
         'maqraa' => 'المقرأة',
         'notifications' => 'الإشعارات والبث الجماعي',
+        'app_versions' => 'إصدارات التطبيقات',
     ];
 
     /**
@@ -151,6 +152,7 @@ class AuditLogService
         'roles',
         'departments',
         'settings',
+        'app_versions',
     ];
 
     /**
@@ -243,6 +245,18 @@ class AuditLogService
         'tokens_targeted' => 'الأجهزة النشطة',
         'push_sent' => 'تم الإرسال (FCM)',
         'push_failed' => 'فشل الإرسال (FCM)',
+        'app_type' => 'نوع التطبيق',
+        'platform' => 'المنصة',
+        'min_version' => 'الحد الأدنى للإصدار',
+        'min_build_number' => 'الحد الأدنى لرقم البناء',
+        'latest_version' => 'أحدث إصدار',
+        'latest_build_number' => 'أحدث رقم بناء',
+        'enforce_http_426' => 'تفعيل حظر النسخ القديمة (HTTP 426)',
+        'store_url' => 'رابط المتجر',
+        'title_ar' => 'العنوان (عربي)',
+        'title_en' => 'العنوان (إنجليزي)',
+        'message_ar' => 'الرسالة (عربي)',
+        'message_en' => 'الرسالة (إنجليزي)',
     ];
 
     /**

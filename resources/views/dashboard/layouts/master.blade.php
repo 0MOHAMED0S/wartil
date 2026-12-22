@@ -448,6 +448,12 @@
                             <i class="fa-solid fa-globe"></i> الدول
                         </a>
                     </li>
+                    <li>
+                        <a href="{{ route('dashboard.app-versions.index') }}"
+                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'dashboard.app-versions.') ? 'active' : '' }}">
+                            <i class="fa-solid fa-mobile-screen-button"></i> إصدارات التطبيقات
+                        </a>
+                    </li>
                 @endcanPerm
                 @canPerm('supervisors', 'view')
                     <li>

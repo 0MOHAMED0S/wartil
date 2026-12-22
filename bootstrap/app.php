@@ -13,22 +13,24 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-    $middleware->alias([
-        'role' => \App\Http\Middleware\RoleMiddleware::class,
-        'admin' => \App\Http\Middleware\AdminMiddleware::class,
-        'perm' => \App\Http\Middleware\EnsureDashboardPermission::class,
-    ]);
+        $middleware->alias([
+            'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'admin' => \App\Http\Middleware\AdminMiddleware::class,
+            'perm' => \App\Http\Middleware\EnsureDashboardPermission::class,
+        ]);
 
-$middleware->validateCsrfTokens(except: [
-        'api/student/paytabs/*',
-        'api/student/paytabs/response',
-        'api/student/paytabs/callback',
+        $middleware->appendToGroup('api', \App\Http\Middleware\EnforceAppVersion::class);
 
-        'api/gifts/payment/callback', // مسار الـ Webhook (إن كان يطبق عليه الـ CSRF)
+        $middleware->validateCsrfTokens(except: [
+            'api/student/paytabs/*',
+            'api/student/paytabs/response',
+            'api/student/paytabs/callback',
+
+            'api/gifts/payment/callback', // مسار الـ Webhook (إن كان يطبق عليه الـ CSRF)
             'gifts/payment/response',     // 🚨 أهم مسار لأنه في web.php وسيستقبل POST من المتصفح
             'gifts/payment/*',
-    ]);
-})
+        ]);
+    })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
     })->create();

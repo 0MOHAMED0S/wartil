@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Gifts\GiftController;
+use App\Http\Controllers\Dashboard\AppVersionController as DashboardAppVersionController;
 use App\Http\Controllers\web\Admin\AdminBookingController;
 use App\Http\Controllers\web\Admin\AdminCallSessionController;
 use App\Http\Controllers\web\Admin\AdsController;
@@ -22,11 +23,11 @@ use App\Http\Controllers\web\Admin\SupervisorController;
 use App\Http\Controllers\web\Admin\SupervisorInvitationController;
 use App\Http\Controllers\web\Admin\TeacherController;
 use App\Http\Controllers\web\Admin\TrackController as AdminTrackController;
+use App\Http\Controllers\web\Admin\WithdrawalController;
 use App\Http\Controllers\web\User\ContactController;
 use App\Http\Controllers\web\User\MainController;
 use App\Http\Controllers\web\User\TeacherApplicationController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\web\Admin\WithdrawalController;
 
 Route::get('/payment/success', function () {
     return view('payments.success');
@@ -38,12 +39,11 @@ Route::get('/close', function () {
 
 Route::get('/msa', function () {
     return view('dashboard.teachers', [
-        'teachers' => \App\Models\Teacher_application::paginate(10)
+        'teachers' => \App\Models\Teacher_application::paginate(10),
     ]);
 });
 Route::get('/teacher', [TeacherApplicationController::class, 'index'])->name('teacher.index');
 Route::get('/', [MainController::class, 'index'])->name('welcome');
-
 
 Route::prefix('admin')->group(function () {
 
@@ -279,6 +279,15 @@ Route::prefix('admin')->group(function () {
             ->middleware('perm:supervisors,manage_roles')
             ->name('admin.roles.destroy');
     });
+});
+
+Route::prefix('dashboard')->middleware('admin')->group(function () {
+    Route::get('/app-versions', [DashboardAppVersionController::class, 'index'])
+        ->middleware('perm:settings,view')
+        ->name('dashboard.app-versions.index');
+    Route::put('/app-versions/{appVersion}', [DashboardAppVersionController::class, 'update'])
+        ->middleware('perm:settings,edit')
+        ->name('dashboard.app-versions.update');
 });
 
 Route::post('/teacher-apply', [TeacherApplicationController::class, 'store'])
