@@ -7,6 +7,7 @@ use App\Models\CallSession;
 use App\Models\GiftCard;
 use App\Models\SlotBooking;
 use App\Models\UserPackage;
+use App\Services\StudentLearningStatsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -130,10 +131,11 @@ class StudentWalletController extends Controller
         ];
     }
 
-    public function getWalletSummary()
+    public function getWalletSummary(StudentLearningStatsService $learningStatsService)
     {
-        $userId = auth()->id();
-        $ownerId = auth()->user()->accountOwner()->id;
+        $user = auth()->user();
+        $userId = $user->id;
+        $ownerId = $user->accountOwner()->id;
         $now = Carbon::now();
         $userIds = array_unique([$userId, $ownerId]);
         $setting = UserPackage::resolveSetting();
@@ -156,11 +158,8 @@ class StudentWalletController extends Controller
             })
             ->where('remaining_minutes', '>', 0)
             ->sum('remaining_minutes');
-        $totalUsedMinutes = CallSession::where('student_id', $userId)
-            ->where('status', 'ended')
-            ->sum('duration_minutes');
-        $learningHours = floor($totalUsedMinutes / 60);
-        $learningMinutesRemaining = $totalUsedMinutes % 60;
+
+        $stats = $learningStatsService->getStats($user);
         $myPackages = UserPackage::with('package:id,name,base_minutes,bonus_minutes')
             ->whereIn('user_id', $userIds)
             ->validOrFree()
@@ -190,13 +189,13 @@ class StudentWalletController extends Controller
                     'available_minutes' => (int) $availableMinutes,
                     'total_original_minutes' => (int) $totalOriginalMinutes,
                     'balance_text' => "الرصيد المتبقي {$availableMinutes} من أصل {$totalOriginalMinutes} دقيقة",
-                    'used_minutes' => (int) $totalUsedMinutes,
+                    'used_minutes' => (int) $stats['used_minutes'],
                     'expired_minutes' => (int) $expiredMinutes,
                 ],
                 'learning_stats' => [
-                    'total_hours' => (int) $learningHours,
-                    'total_minutes' => (int) $totalUsedMinutes,
-                    'formatted' => "{$learningHours} ساعة و {$learningMinutesRemaining} دقيقة",
+                    'total_hours' => (int) $stats['hours'],
+                    'total_minutes' => (int) $stats['learning_minutes'],
+                    'formatted' => $stats['formatted'],
                 ],
                 'packages_details' => $myPackages,
             ],

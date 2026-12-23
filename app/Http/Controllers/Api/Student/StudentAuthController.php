@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Models\UserDeviceToken;
 use App\Services\NotificationCenterService;
 use App\Services\OtpService;
+use App\Services\StudentLearningStatsService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -682,7 +683,6 @@ class StudentAuthController extends Controller
     {
         try {
             $user = $request->user()->load(['student.country']);
-            $userId = $user->id;
 
             if ($user->student) {
                 $user->student->profile_photo_url = $user->student->profile_photo_path
@@ -690,63 +690,18 @@ class StudentAuthController extends Controller
                     : null;
             }
 
-            $callsData = DB::table('call_sessions')
-                ->where('student_id', $userId)
-                ->where('status', 'ended')
-                ->selectRaw('COUNT(id) as total_calls, SUM(duration_minutes) as total_minutes')
-                ->first();
-
-            $callsCount = (int) ($callsData->total_calls ?? 0);
-            $totalMinutes = (int) ($callsData->total_minutes ?? 0);
-
-            $learningHours = (int) floor($totalMinutes / 60);
-            $remainingMinutes = $totalMinutes % 60;
-
-            $slotsCount = DB::table('slot_bookings')
-                ->where('user_id', $userId)
-                ->where('status', '!=', 'cancelled')
-                ->count();
-
-            $sessionsCount = 0;
-            try {
-                $sessionsCount = (int) DB::table('session_students')
-                    ->where('user_id', $userId)
-                    ->distinct()
-                    ->count('recitation_session_id');
-            } catch (\Exception $e) {
-                // Log the error instead of failing silently for easier debugging
-                Log::warning('Get Student Profile - Sessions Count Error', [
-                    'user_id' => $userId,
-                    'error' => $e->getMessage(),
-                ]);
-                $sessionsCount = 0;
-            }
-
-            $availableMinutes = 0;
-            if ($user->accountOwner()) {
-                $ownerId = $user->accountOwner()->id;
-                $userIds = array_unique([$user->id, $ownerId]);
-                $now = Carbon::now();
-                $availableMinutes = (int) \App\Models\UserPackage::whereIn('user_id', $userIds)
-                    ->whereIn('status', ['active', 'Active'])
-                    ->where('remaining_minutes', '>', 0)
-                    ->where(function ($q) use ($now) {
-                        $q->where('expires_at', '>', $now)
-                            ->orWhereNull('expires_at');
-                    })
-                    ->sum('remaining_minutes');
-            }
+            $stats = app(StudentLearningStatsService::class)->getStats($user);
 
             $user->statistics = [
-                'calls_count' => $callsCount,
-                'slots_count' => $slotsCount,
-                'sessions_count' => $sessionsCount,
-                'available_minutes' => $availableMinutes,
+                'calls_count' => $stats['calls_count'],
+                'slots_count' => $stats['slots_count'],
+                'sessions_count' => $stats['sessions_count'],
+                'available_minutes' => $stats['remaining_minutes'],
                 'learning_stats' => [
-                    'total_minutes' => $totalMinutes,
-                    'hours' => $learningHours,
-                    'minutes' => $remainingMinutes,
-                    'formatted' => "{$learningHours} ساعة و {$remainingMinutes} دقيقة",
+                    'total_minutes' => $stats['learning_minutes'],
+                    'hours' => $stats['hours'],
+                    'minutes' => $stats['minutes'],
+                    'formatted' => $stats['formatted'],
                 ],
             ];
 
