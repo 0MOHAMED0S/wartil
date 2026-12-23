@@ -250,6 +250,16 @@ class StudentAuthController extends Controller
                     ]);
                 }
 
+                // Assign daily free minutes independently if enabled
+                try {
+                    app(\App\Services\DailyFreeMinutesService::class)->grantToNewStudent($user);
+                } catch (\Throwable $dailyGrantError) {
+                    Log::warning('Daily Free Minutes Registration Grant Error', [
+                        'user_id' => $user->id,
+                        'error' => $dailyGrantError->getMessage(),
+                    ]);
+                }
+
                 $token = $user->issueSingleDeviceToken('auth_token');
 
                 return [

@@ -16,6 +16,11 @@ class UserPackage extends Model
         'expires_at',
         'status',
         'is_gift',
+        'is_daily_gift',
+    ];
+
+    protected $casts = [
+        'is_daily_gift' => 'boolean',
     ];
 
     public function user()
@@ -53,6 +58,35 @@ class UserPackage extends Model
             });
     }
 
+    /**
+     * Restrict query to daily free minute grants only.
+     */
+    public function scopeDailyGifts(Builder $query): Builder
+    {
+        return $query->where('is_daily_gift', true);
+    }
+
+    /**
+     * Exclude daily free minute grants (preserves welcome gifts & paid packages).
+     */
+    public function scopeExcludeDailyGifts(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->where('is_daily_gift', false)
+                ->orWhereNull('is_daily_gift');
+        });
+    }
+
+    public function isDailyGift(): bool
+    {
+        return (bool) ($this->attributes['is_daily_gift'] ?? false);
+    }
+
+    public function isWelcomeFreeMinutes(): bool
+    {
+        return $this->package_id === null && ! $this->isDailyGift();
+    }
+
     public function isFreeMinutes(): bool
     {
         return $this->package_id === null;
@@ -73,6 +107,10 @@ class UserPackage extends Model
 
     public function resolveDisplayName(): string
     {
+        if ($this->isDailyGift()) {
+            return 'دقائق مجانية يومية';
+        }
+
         if ($this->isFreeMinutes()) {
             return 'دقائق مجانية';
         }
@@ -88,6 +126,12 @@ class UserPackage extends Model
 
         if (! $this->isFreeMinutes()) {
             return 0;
+        }
+
+        if ($this->isDailyGift()) {
+            $configuredDailyMinutes = (float) ($setting?->daily_free_minutes_amount ?? 0);
+
+            return self::normalizeNumber(max((float) $this->remaining_minutes, $configuredDailyMinutes));
         }
 
         $configuredFreeMinutes = (float) ($setting?->free_minutes_amount ?? 0);

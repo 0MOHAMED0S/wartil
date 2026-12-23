@@ -81,6 +81,11 @@ return [
             'channel_id' => 'wartil_finance',
             'sound' => 'default',
         ],
+        'daily_free_minutes' => [
+            'label' => 'تجديد الدقائق المجانية اليومية',
+            'channel_id' => 'wartil_finance',
+            'sound' => 'default',
+        ],
         'wallet_recharged' => [
             'label' => 'شحن المحفظة',
             'channel_id' => 'wartil_finance',

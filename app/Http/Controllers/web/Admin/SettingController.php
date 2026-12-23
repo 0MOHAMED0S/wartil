@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\UserPackage;
 use App\Services\AuditLogService;
+use App\Services\DailyFreeMinutesService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SettingController extends Controller
 {
@@ -47,7 +49,7 @@ class SettingController extends Controller
         return redirect()->back()->with('success', $message);
     }
 
-    public function freeMinutes()
+    public function freeMinutes(DailyFreeMinutesService $dailyFreeMinutesService)
     {
         $setting = Setting::firstOrCreate([]);
         $now = Carbon::now();
@@ -55,6 +57,10 @@ class SettingController extends Controller
         $welcomeQuery = UserPackage::query()
             ->whereNull('package_id')
             ->where('is_gift', true);
+
+        if (Schema::hasTable('user_packages') && Schema::hasColumn('user_packages', 'is_daily_gift')) {
+            $welcomeQuery->excludeDailyGifts();
+        }
 
         $totalGrantsCount = (clone $welcomeQuery)->count();
 
@@ -79,7 +85,10 @@ class SettingController extends Controller
             'expired_or_used_count' => $expiredOrUsedCount,
         ];
 
-        return view('dashboard.settings.free_minutes', compact('setting', 'stats'));
+        $dailyStats = $dailyFreeMinutesService->getAdminStats($setting, $now);
+        $renewalTimeOptions = $dailyFreeMinutesService->renewalTimeOptions();
+
+        return view('dashboard.settings.free_minutes', compact('setting', 'stats', 'dailyStats', 'renewalTimeOptions'));
     }
 
     public function updateFreeMinutes(Request $request)
@@ -142,5 +151,87 @@ class SettingController extends Controller
         );
 
         return redirect()->back()->with('success', 'تم حفظ إعدادات الدقائق المجانية بنجاح.');
+    }
+
+    public function updateDailyFreeMinutes(Request $request, DailyFreeMinutesService $dailyFreeMinutesService)
+    {
+        $validated = $request->validate([
+            'daily_free_minutes_amount' => ['required', 'integer', 'min:1', 'max:1440'],
+            'daily_free_minutes_target' => ['required', 'string', 'in:all_students'],
+            'daily_free_minutes_renewal_time' => ['required', 'string', 'regex:/^(?:[01]\d|2[0-3]):[0-5]\d$/'],
+        ], [
+            'daily_free_minutes_amount.required' => 'عدد الدقائق اليومية مطلوب.',
+            'daily_free_minutes_amount.integer' => 'عدد الدقائق اليومية يجب أن يكون رقماً صحيحاً.',
+            'daily_free_minutes_amount.min' => 'عدد الدقائق اليومية يجب أن يكون دقيقة واحدة على الأقل.',
+            'daily_free_minutes_amount.max' => 'عدد الدقائق اليومية لا يمكن أن يتجاوز 1,440 دقيقة.',
+            'daily_free_minutes_target.required' => 'يجب تحديد الفئة المستفيدة.',
+            'daily_free_minutes_target.in' => 'الفئة المستفيدة المختارة غير صالحة.',
+            'daily_free_minutes_renewal_time.required' => 'موعد التجديد اليومي مطلوب.',
+            'daily_free_minutes_renewal_time.regex' => 'صيغة موعد التجديد غير صالحة (المطلوب HH:MM بنظام 24 ساعة).',
+        ]);
+
+        $enabled = $request->boolean('daily_free_minutes_enabled');
+        $amount = (int) $validated['daily_free_minutes_amount'];
+        $target = (string) $validated['daily_free_minutes_target'];
+        $renewalTime = $dailyFreeMinutesService->normalizeRenewalTime($validated['daily_free_minutes_renewal_time']);
+        $notifyEnabled = $request->boolean('daily_free_minutes_notify_enabled');
+
+        $oldSnapshot = [];
+        $wasEnabled = false;
+
+        $setting = DB::transaction(function () use (
+            $enabled,
+            $amount,
+            $target,
+            $renewalTime,
+            $notifyEnabled,
+            &$oldSnapshot,
+            &$wasEnabled
+        ) {
+            $setting = Setting::firstOrCreate([]);
+            $wasEnabled = (bool) $setting->daily_free_minutes_enabled;
+            $oldSnapshot = [
+                'daily_free_minutes_enabled' => $wasEnabled,
+                'daily_free_minutes_amount' => (int) ($setting->daily_free_minutes_amount ?? 10),
+                'daily_free_minutes_target' => (string) ($setting->daily_free_minutes_target ?? 'all_students'),
+                'daily_free_minutes_renewal_time' => (string) ($setting->daily_free_minutes_renewal_time ?? '00:00'),
+                'daily_free_minutes_notify_enabled' => (bool) ($setting->daily_free_minutes_notify_enabled ?? true),
+            ];
+
+            $setting->daily_free_minutes_enabled = $enabled;
+            $setting->daily_free_minutes_amount = $amount;
+            $setting->daily_free_minutes_target = $target;
+            $setting->daily_free_minutes_renewal_time = $renewalTime;
+            $setting->daily_free_minutes_notify_enabled = $notifyEnabled;
+            $setting->save();
+
+            return $setting;
+        });
+
+        // Apply enable / disable transitions immediately and safely
+        if (! $enabled) {
+            $dailyFreeMinutesService->deactivateAllActiveGrants();
+        } elseif (! $wasEnabled && $enabled) {
+            $dailyFreeMinutesService->grantCurrentCycleOnEnable($setting);
+        }
+
+        AuditLogService::record(
+            'settings',
+            'update',
+            'تحديث إعدادات الدقائق المجانية اليومية',
+            $setting,
+            'إعدادات الدقائق المجانية اليومية',
+            $oldSnapshot,
+            [
+                'daily_free_minutes_enabled' => $enabled,
+                'daily_free_minutes_amount' => $amount,
+                'daily_free_minutes_target' => $target,
+                'daily_free_minutes_renewal_time' => $renewalTime,
+                'daily_free_minutes_notify_enabled' => $notifyEnabled,
+            ],
+            $request->user()
+        );
+
+        return redirect()->back()->with('success', 'تم حفظ إعدادات الدقائق المجانية اليومية بنجاح.');
     }
 }

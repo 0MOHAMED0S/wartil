@@ -144,6 +144,7 @@ class StudentTransactionsService
         $callCols = $columnsFor('call_sessions');
         $bookingCols = $columnsFor('slot_bookings');
         $giftCols = $columnsFor('gift_cards');
+        $userPackageCols = $columnsFor('user_packages');
 
         return [
             'users_deleted_at' => isset($userCols['deleted_at']),
@@ -162,6 +163,7 @@ class StudentTransactionsService
             'slot_bookings_started_at' => isset($bookingCols['started_at']),
             'slot_bookings_ended_at' => isset($bookingCols['ended_at']),
             'user_packages_table' => isset($tables['user_packages']),
+            'user_packages_is_daily_gift' => isset($userPackageCols['is_daily_gift']),
             'packages_table' => isset($tables['packages']),
             'gift_cards_table' => isset($tables['gift_cards']),
             'gift_cards_payment_status' => isset($giftCols['payment_status']),
@@ -461,7 +463,7 @@ class StudentTransactionsService
                     ->with('package:id,name,base_minutes,bonus_minutes');
             }
 
-            $additions = $upQuery->get([
+            $upCols = [
                 'id',
                 'user_id',
                 'package_id',
@@ -470,7 +472,12 @@ class StudentTransactionsService
                 'status',
                 'created_at',
                 'updated_at',
-            ]);
+            ];
+            if ($schema['user_packages_is_daily_gift']) {
+                $upCols[] = 'is_daily_gift';
+            }
+
+            $additions = $upQuery->get($upCols);
         }
 
         // 3. Match each claimed GiftCard 1-to-1 with its spawned UserPackage so the gift is never double-counted.
@@ -489,7 +496,17 @@ class StudentTransactionsService
             $packageName = $addition->package->name ?? 'باقة دقائق';
             $dateValue = $addition->created_at ?? $addition->updated_at;
 
-            if ($addition->isFreeMinutes()) {
+            if ($addition->isDailyGift()) {
+                $transactions->push($this->formatTransaction(
+                    (int) $addition->id,
+                    'in',
+                    'دقائق مجانية يومية',
+                    'تتجدد يوميًا تلقائيًا',
+                    $totalMins,
+                    'gift_received',
+                    $dateValue
+                ));
+            } elseif ($addition->isFreeMinutes()) {
                 $transactions->push($this->formatTransaction(
                     (int) $addition->id,
                     'in',

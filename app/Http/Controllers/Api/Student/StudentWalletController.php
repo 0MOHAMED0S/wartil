@@ -8,6 +8,7 @@ use App\Services\StudentLearningStatsService;
 use App\Services\StudentTransactionsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class StudentWalletController extends Controller
 {
@@ -42,14 +43,19 @@ class StudentWalletController extends Controller
         $totalOriginalMinutes = UserPackage::normalizeNumber(
             $activePackages->sum(fn (UserPackage $up) => $up->resolveOriginalMinutes($setting))
         );
-        $expiredMinutes = UserPackage::whereIn('user_id', $userIds)
+        $expiredMinutesQuery = UserPackage::whereIn('user_id', $userIds)
             ->validOrFree()
             ->where(function ($q) use ($now) {
                 $q->whereIn('status', ['expired', 'Expired'])
                     ->orWhere('expires_at', '<=', $now);
             })
-            ->where('remaining_minutes', '>', 0)
-            ->sum('remaining_minutes');
+            ->where('remaining_minutes', '>', 0);
+
+        if (Schema::hasColumn('user_packages', 'is_daily_gift')) {
+            $expiredMinutesQuery->excludeDailyGifts();
+        }
+
+        $expiredMinutes = $expiredMinutesQuery->sum('remaining_minutes');
         $myPackages = UserPackage::with('package:id,name,base_minutes,bonus_minutes')
             ->whereIn('user_id', $userIds)
             ->validOrFree()

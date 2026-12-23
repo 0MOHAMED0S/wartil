@@ -95,6 +95,9 @@ Route::prefix('admin')->group(function () {
         Route::post('settings/free-minutes', [SettingController::class, 'updateFreeMinutes'])
             ->middleware('perm:settings,edit')
             ->name('settings.updateFreeMinutes');
+        Route::post('settings/daily-free-minutes', [SettingController::class, 'updateDailyFreeMinutes'])
+            ->middleware('perm:settings,edit')
+            ->name('settings.updateDailyFreeMinutes');
         Route::post('settings/toggle-registration', [SettingController::class, 'toggleTeacherRegistration'])
             ->middleware('perm:settings,edit')
             ->name('settings.toggleRegistration');

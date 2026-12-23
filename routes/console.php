@@ -22,6 +22,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('packages:check-expired')->everyFiveMinutes();
+Schedule::command('daily-free-minutes:renew')->everyMinute()->withoutOverlapping(5);
 
 Schedule::call(function () {
     try {
