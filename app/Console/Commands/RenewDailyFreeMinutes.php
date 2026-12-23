@@ -25,9 +25,11 @@ class RenewDailyFreeMinutes extends Command
         match ($result['status']) {
             'renewed' => $this->info(
                 "Daily free minutes renewed for {$result['cycle_date']}: "
-                ."expired={$result['expired_count']}, granted={$result['granted_count']}, notified={$result['notified_count']}."
+                ."expired={$result['expired_count']}, granted={$result['granted_count']}, "
+                ."minutes={$result['total_minutes_granted']}, notified={$result['notified_count']}."
             ),
             'already_renewed' => $this->line("Daily free minutes already renewed for cycle {$result['cycle_date']}."),
+            'inactive_day' => $this->line("Daily free minutes renewal skipped — inactive day ({$result['cycle_date']})."),
             'not_due' => $this->line('Daily free minutes renewal is not due yet.'),
             'disabled' => $this->line('Daily free minutes feature is currently disabled.'),
             'locked' => $this->warn('Daily free minutes renewal is already running in another process.'),
@@ -37,4 +39,3 @@ class RenewDailyFreeMinutes extends Command
         return self::SUCCESS;
     }
 }
-

@@ -348,6 +348,102 @@
             text-align: center;
         }
 
+        .daily-kpi-strip-card {
+            background: #ffffff;
+            border: 1px solid #d1e7dd;
+            border-radius: 16px;
+            padding: 16px 18px;
+            box-shadow: 0 6px 16px -6px rgba(26, 77, 46, 0.08);
+            height: 100%;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .daily-kpi-strip-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 22px -8px rgba(26, 77, 46, 0.14);
+        }
+
+        .rollover-panel {
+            background: #f8fafc;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 16px;
+            transition: all 0.2s ease;
+        }
+
+        .rollover-panel.is-rollover-on {
+            background: #f0fdf4;
+            border-color: #86efac;
+        }
+
+        .day-chip-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            user-select: none;
+        }
+
+        .day-chip-label:has(input:checked) {
+            background: #1a4d2e;
+            border-color: #1a4d2e;
+            color: #ffffff;
+            box-shadow: 0 3px 8px rgba(26, 77, 46, 0.22);
+        }
+
+        .day-chip-label input {
+            accent-color: #0d9488;
+            width: 14px;
+            height: 14px;
+            margin: 0;
+        }
+
+        .eligible-count-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #f0fdfa;
+            border: 1px solid #99f6e4;
+            color: #0f766e;
+            font-size: 0.76rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+
+        .daily-logs-card {
+            border-radius: 20px;
+            border: 1px solid #d1e7dd;
+            background: #ffffff;
+            box-shadow: 0 10px 26px -6px rgba(26, 77, 46, 0.08);
+            overflow: hidden;
+        }
+
+        .daily-logs-table th {
+            font-size: 0.76rem;
+            font-weight: 800;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom: 1.5px solid #e2e8f0;
+            white-space: nowrap;
+            padding: 12px 14px;
+        }
+
+        .daily-logs-table td {
+            font-size: 0.82rem;
+            vertical-align: middle;
+            padding: 12px 14px;
+            white-space: nowrap;
+        }
+
         @media (max-width: 768px) {
             .fixed-alert-container { right: 10px; left: 10px; top: 10px; width: auto; max-width: none; }
         }
@@ -376,11 +472,32 @@
         $dailyNotifyEnabled = $dailyIsOld
             ? (bool) old('daily_free_minutes_notify_enabled')
             : (bool) ($setting->daily_free_minutes_notify_enabled ?? true);
+        $dailyRolloverEnabled = $dailyIsOld
+            ? (bool) old('daily_free_minutes_rollover_enabled')
+            : (bool) ($setting->daily_free_minutes_rollover_enabled ?? false);
+        $dailyMaxCap = old('daily_free_minutes_max_cap', $setting->daily_free_minutes_max_cap ?? '');
+        $dailyNewStudentDays = (int) old('daily_free_minutes_new_student_days', (int) ($setting->daily_free_minutes_new_student_days ?? 7));
+        $rawActiveDays = $dailyIsOld
+            ? old('daily_free_minutes_active_days', [0, 1, 2, 3, 4, 5, 6])
+            : ($setting->daily_free_minutes_active_days ?? [0, 1, 2, 3, 4, 5, 6]);
+        if (is_string($rawActiveDays)) {
+            $rawActiveDays = json_decode($rawActiveDays, true) ?: [0, 1, 2, 3, 4, 5, 6];
+        }
+        $dailyActiveDays = array_map('intval', is_array($rawActiveDays) && $rawActiveDays !== [] ? $rawActiveDays : [0, 1, 2, 3, 4, 5, 6]);
+        $dailyNotifyTitle = (string) old('daily_free_minutes_notify_title', (string) ($setting->daily_free_minutes_notify_title ?? ''));
+        $dailyNotifyBody = (string) old('daily_free_minutes_notify_body', (string) ($setting->daily_free_minutes_notify_body ?? ''));
+
         $dailyStatsData = $dailyStats ?? [
+            'unique_beneficiaries_count' => 0,
             'active_grants_count' => 0,
             'total_remaining_minutes' => 0,
             'total_grants_count' => 0,
             'expired_grants_count' => 0,
+            'total_minutes_granted' => 0,
+            'today_minutes_granted' => 0,
+            'expired_unused_minutes' => 0,
+            'consumed_minutes' => 0,
+            'utilization_percent' => 0.0,
             'last_renewed_for_date' => null,
             'next_renewal_at' => '-',
         ];
@@ -388,6 +505,10 @@
         if (! array_key_exists($dailyRenewalTime, $timeOptions)) {
             $timeOptions = [$dailyRenewalTime => 'يوميًا، ' . $dailyRenewalTime] + $timeOptions;
         }
+        $targetOptions = $targetAudienceOptions ?? ['all_students' => 'جميع الطلاب (الحاليون والجدد)'];
+        $targetCountsMap = $targetAudienceCounts ?? ['all_students' => 0];
+        $dayOptions = $weekDayOptions ?? [6 => 'السبت', 0 => 'الأحد', 1 => 'الاثنين', 2 => 'الثلاثاء', 3 => 'الأربعاء', 4 => 'الخميس', 5 => 'الجمعة'];
+        $logsList = $recentDailyLogs ?? collect();
     @endphp
 
     {{-- Executive Toast Container --}}
@@ -674,6 +795,102 @@
         {{-- 3. Full-Width Daily Free Minutes Section --}}
         <div class="daily-section-divider"></div>
 
+        {{-- 3A. Daily Free Minutes Analytics KPI Strip --}}
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+                <h5 class="fw-bold text-dark m-0 d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-chart-line text-success"></i>
+                    مؤشرات أداء الدقائق المجانية اليومية
+                    <span class="badge-new-pill">مباشر</span>
+                </h5>
+                <small class="text-muted">إحصائيات فورية ومستقلة تمامًا عن الباقات المدفوعة والهدية الترحيبية.</small>
+            </div>
+            <span class="eligible-count-pill">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                التجديد القادم: <strong>{{ $dailyStatsData['next_renewal_at'] }}</strong>
+            </span>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+                <div class="daily-kpi-strip-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">إجمالي الطلاب المستفيدين</small>
+                        <span class="kpi-icon" style="background: #f0fdf4; color: #1a4d2e;">
+                            <i class="fa-solid fa-users"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">
+                            {{ number_format($dailyStatsData['unique_beneficiaries_count']) }}
+                            <small class="fs-6 fw-normal text-muted">طالب</small>
+                        </h3>
+                        <small class="text-muted" style="font-size: 0.72rem;">طلاب فريدون تلقوا منحًا يومية</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="daily-kpi-strip-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">منح يومية نشطة حاليًا</small>
+                        <span class="kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                            <i class="fa-solid fa-bolt"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">
+                            {{ number_format($dailyStatsData['active_grants_count']) }}
+                            <small class="fs-6 fw-normal text-muted">منحة</small>
+                        </h3>
+                        <small class="text-success fw-bold" style="font-size: 0.74rem;">
+                            متبقٍ: {{ number_format($dailyStatsData['total_remaining_minutes']) }} دقيقة
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="daily-kpi-strip-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">إجمالي الدقائق الممنوحة</small>
+                        <span class="kpi-icon" style="background: #f0fdfa; color: #0d9488;">
+                            <i class="fa-solid fa-gift"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">
+                            {{ number_format($dailyStatsData['total_minutes_granted']) }}
+                            <small class="fs-6 fw-normal text-muted">دقيقة</small>
+                        </h3>
+                        <small class="text-muted" style="font-size: 0.72rem;">
+                            اليوم: {{ number_format($dailyStatsData['today_minutes_granted']) }} دقيقة
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="daily-kpi-strip-card d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted fw-bold">المستهلك ونسبة الاستفادة</small>
+                        <span class="kpi-icon" style="background: #fef3c7; color: #b45309;">
+                            <i class="fa-solid fa-fire"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <h3 class="m-0 fw-bold text-dark">
+                            {{ number_format($dailyStatsData['consumed_minutes']) }}
+                            <small class="fs-6 fw-normal text-muted">دقيقة</small>
+                        </h3>
+                        <small class="fw-bold" style="font-size: 0.74rem; color: #0f766e;">
+                            نسبة الاستفادة: {{ number_format($dailyStatsData['utilization_percent'], 1) }}%
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="row g-4 align-items-stretch" id="dailyFreeMinutesSection">
             {{-- Right Card: Daily Free Minutes Configuration --}}
             <div class="col-12 col-lg-7">
@@ -689,7 +906,7 @@
                                     <span class="badge-new-pill">جديد</span>
                                 </div>
                                 <p class="small text-white text-opacity-75 mb-0 mt-1">
-                                    منح دقائق مجانية تلقائيًا لجميع الطلاب بشكل يومي مع إعادة ضبط تلقائية دون ترحيل.
+                                    تحكم كامل في الفئة المستفيدة، سياسة الترحيل، أيام التجديد، والإشعارات.
                                 </p>
                             </div>
                         </div>
@@ -712,7 +929,7 @@
                                         </span>
                                     </div>
                                     <p class="text-muted small mb-0">
-                                        منح دقائق مجانية تلقائيًا لجميع الطلاب بشكل يومي.
+                                        منح دقائق مجانية تلقائيًا للطلاب المستهدفين حسب الإعدادات أدناه.
                                     </p>
                                 </div>
                                 <div class="form-check form-switch m-0 p-0">
@@ -744,20 +961,29 @@
                                     </div>
                                 </div>
 
-                                {{-- Target Students Select --}}
+                                {{-- Target Students Select (6 Segments + Live Reach Count) --}}
                                 <div class="col-12 col-md-6">
                                     <label class="form-label fw-bold small text-dark" for="dailyTargetSelect">
                                         الطلاب المستفيدون <span class="text-danger">*</span>
                                     </label>
                                     <select id="dailyTargetSelect" name="daily_free_minutes_target"
                                         class="form-select form-control-pro @error('daily_free_minutes_target') is-invalid @enderror">
-                                        <option value="all_students" {{ $dailyTarget === 'all_students' ? 'selected' : '' }}>
-                                            جميع الطلاب (الحاليون والجدد)
-                                        </option>
+                                        @foreach ($targetOptions as $tVal => $tLabel)
+                                            <option value="{{ $tVal }}" {{ $dailyTarget === $tVal ? 'selected' : '' }}>
+                                                {{ $tLabel }}
+                                            </option>
+                                        @endforeach
                                     </select>
                                     @error('daily_free_minutes_target')
                                         <div class="invalid-feedback d-block">{{ $message }}</div>
                                     @enderror
+                                    <div class="mt-2">
+                                        <span class="eligible-count-pill" id="dailyEligibleCountBadge">
+                                            <i class="fa-solid fa-user-check"></i>
+                                            عدد الطلاب المطابقين حاليًا:
+                                            <strong id="dailyEligibleCountValue">{{ number_format($targetCountsMap[$dailyTarget] ?? 0) }}</strong> طالب
+                                        </span>
+                                    </div>
                                 </div>
 
                                 {{-- Renewal Time Select --}}
@@ -778,40 +1004,126 @@
                                     @enderror
                                 </div>
 
-                                {{-- Non-Rollover Policy (Locked) --}}
-                                <div class="col-12">
-                                    <div class="rollover-locked-box">
-                                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
-                                            <div class="fw-bold small text-dark">
-                                                <i class="fa-solid fa-lock text-warning me-1"></i>
-                                                ترحيل الدقائق المتبقية
-                                            </div>
-                                            <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-3 py-1 fw-bold">
-                                                غير مسموح
-                                            </span>
-                                        </div>
-                                        <p class="small text-muted mb-0">
-                                            <i class="fa-solid fa-circle-info text-warning me-1"></i>
-                                            تنتهي الدقائق غير المستخدمة بنهاية اليوم ويُعاد ضبط الرصيد تلقائيًا.
-                                        </p>
+                                {{-- Dynamic New/Existing Student Days Window --}}
+                                <div class="col-12 {{ in_array($dailyTarget, ['new_students', 'existing_students'], true) ? '' : 'd-none' }}" id="newStudentDaysWrapper">
+                                    <div class="bg-light border rounded-4 p-3">
+                                        <label class="form-label fw-bold small text-dark mb-1" for="dailyNewStudentDays">
+                                            فترة تصنيف الطالب الجديد (بالأيام منذ التسجيل)
+                                        </label>
+                                        <input type="number" id="dailyNewStudentDays" name="daily_free_minutes_new_student_days"
+                                            class="form-control form-control-pro @error('daily_free_minutes_new_student_days') is-invalid @enderror"
+                                            value="{{ $dailyNewStudentDays }}" min="1" max="365" step="1">
+                                        @error('daily_free_minutes_new_student_days')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                                        @enderror
+                                        <small class="text-muted d-block mt-1">
+                                            الطالب الجديد = مسجل خلال آخر <strong>X</strong> يومًا. الطالب القديم = مسجل قبل أكثر من <strong>X</strong> يومًا.
+                                        </small>
                                     </div>
                                 </div>
 
-                                {{-- Notification Toggle --}}
+                                {{-- Rollover Policy Toggle + Optional Max Cap --}}
                                 <div class="col-12">
-                                    <div class="d-flex justify-content-between align-items-center gap-3 bg-light border rounded-4 p-3">
-                                        <div>
-                                            <div class="fw-bold small text-dark">
-                                                <i class="fa-regular fa-bell text-success me-1"></i>
-                                                إشعارات التجديد اليومي
+                                    <div class="rollover-panel {{ $dailyRolloverEnabled ? 'is-rollover-on' : '' }}" id="dailyRolloverPanel">
+                                        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+                                            <div>
+                                                <div class="d-flex align-items-center gap-2 mb-1">
+                                                    <span class="fw-bold small text-dark">
+                                                        <i class="fa-solid fa-repeat text-success me-1"></i>
+                                                        ترحيل الدقائق المتبقية (Rollover)
+                                                    </span>
+                                                    <span class="badge rounded-pill px-2 py-1 fw-bold {{ $dailyRolloverEnabled ? 'bg-success text-white' : 'bg-secondary-subtle text-secondary' }}" id="dailyRolloverPill">
+                                                        {{ $dailyRolloverEnabled ? 'مسموح' : 'غير مسموح' }}
+                                                    </span>
+                                                </div>
+                                                <small class="text-muted" id="dailyRolloverHint">
+                                                    {{ $dailyRolloverEnabled
+                                                        ? 'تُضاف الدقائق المتبقية من اليوم السابق إلى رصيد اليوم الجديد (حتى الحد الأقصى إن تم ضبطه).'
+                                                        : 'تنتهي الدقائق غير المستخدمة بنهاية اليوم ويُعاد ضبط الرصيد تلقائيًا.' }}
+                                                </small>
                                             </div>
-                                            <small class="text-muted">إرسال إشعار للطلاب تلقائيًا عند تجديد رصيدهم اليومي.</small>
+                                            <div class="form-check form-switch m-0 p-0">
+                                                <input class="form-check-input m-0" type="checkbox" role="switch"
+                                                    id="daily_free_minutes_rollover_enabled" name="daily_free_minutes_rollover_enabled" value="1"
+                                                    {{ $dailyRolloverEnabled ? 'checked' : '' }}
+                                                    style="width: 3rem; height: 1.55rem; cursor: pointer;">
+                                            </div>
                                         </div>
-                                        <div class="form-check form-switch m-0 p-0">
-                                            <input class="form-check-input m-0" type="checkbox" role="switch"
-                                                id="daily_free_minutes_notify_enabled" name="daily_free_minutes_notify_enabled" value="1"
-                                                {{ $dailyNotifyEnabled ? 'checked' : '' }}
-                                                style="width: 2.9rem; height: 1.5rem; cursor: pointer;">
+
+                                        <div class="mt-3 pt-3 border-top border-success-subtle {{ $dailyRolloverEnabled ? '' : 'd-none' }}" id="dailyMaxCapWrapper">
+                                            <label class="form-label fw-bold small text-dark mb-1" for="dailyMaxCapInput">
+                                                الحد الأقصى لرصيد الترحيل (اختياري)
+                                            </label>
+                                            <input type="number" id="dailyMaxCapInput" name="daily_free_minutes_max_cap"
+                                                class="form-control form-control-pro @error('daily_free_minutes_max_cap') is-invalid @enderror"
+                                                value="{{ $dailyMaxCap }}" min="1" max="10000" step="1" placeholder="اتركه فارغًا لترحيل بدون سقف">
+                                            @error('daily_free_minutes_max_cap')
+                                                <div class="invalid-feedback d-block">{{ $message }}</div>
+                                            @enderror
+                                            <small class="text-muted d-block mt-1">
+                                                مثال: إذا كان اليومي <strong>10</strong> دقائق والسقف <strong>15</strong> وتبقى <strong>7</strong> دقائق، يصبح الرصيد <strong>15</strong> بدلًا من 17.
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- Active Days of Week Checkboxes --}}
+                                <div class="col-12">
+                                    <label class="form-label fw-bold small text-dark mb-2">
+                                        <i class="fa-regular fa-calendar-days text-success me-1"></i>
+                                        أيام التجديد المفعّلة <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach ($dayOptions as $dayIndex => $dayLabel)
+                                            <label class="day-chip-label">
+                                                <input type="checkbox" name="daily_free_minutes_active_days[]" value="{{ $dayIndex }}"
+                                                    class="js-daily-day-checkbox"
+                                                    {{ in_array((int) $dayIndex, $dailyActiveDays, true) ? 'checked' : '' }}>
+                                                <span>{{ $dayLabel }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                    @error('daily_free_minutes_active_days')
+                                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                {{-- Notification Toggle + Optional Custom Message --}}
+                                <div class="col-12">
+                                    <div class="bg-light border rounded-4 p-3">
+                                        <div class="d-flex justify-content-between align-items-center gap-3">
+                                            <div>
+                                                <div class="fw-bold small text-dark">
+                                                    <i class="fa-regular fa-bell text-success me-1"></i>
+                                                    إشعارات التجديد اليومي
+                                                </div>
+                                                <small class="text-muted">إرسال إشعار للطلاب تلقائيًا عند تجديد رصيدهم اليومي.</small>
+                                            </div>
+                                            <div class="form-check form-switch m-0 p-0">
+                                                <input class="form-check-input m-0" type="checkbox" role="switch"
+                                                    id="daily_free_minutes_notify_enabled" name="daily_free_minutes_notify_enabled" value="1"
+                                                    {{ $dailyNotifyEnabled ? 'checked' : '' }}
+                                                    style="width: 2.9rem; height: 1.5rem; cursor: pointer;">
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3 pt-3 border-top {{ $dailyNotifyEnabled ? '' : 'd-none' }}" id="dailyCustomNotifyWrapper">
+                                            <div class="row g-2">
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold text-dark mb-1" for="dailyNotifyTitle">عنوان الإشعار (اختياري)</label>
+                                                    <input type="text" id="dailyNotifyTitle" name="daily_free_minutes_notify_title" maxlength="120"
+                                                        class="form-control form-control-pro @error('daily_free_minutes_notify_title') is-invalid @enderror"
+                                                        value="{{ $dailyNotifyTitle }}" placeholder="تم تجديد دقائقك المجانية اليومية 🎁">
+                                                </div>
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold text-dark mb-1" for="dailyNotifyBody">
+                                                        نص الإشعار (اختياري — يدعم <code>{minutes}</code>)
+                                                    </label>
+                                                    <textarea id="dailyNotifyBody" name="daily_free_minutes_notify_body" rows="2" maxlength="300"
+                                                        class="form-control form-control-pro @error('daily_free_minutes_notify_body') is-invalid @enderror"
+                                                        placeholder="أُضيفت {minutes} دقائق مجانية جديدة إلى رصيدك اليوم. استثمرها في تلاوتك قبل انتهاء اليوم!">{{ $dailyNotifyBody }}</textarea>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -861,7 +1173,11 @@
                             </span>
                         </div>
                         <h3 class="fw-bold text-white mb-2" id="dailyPreviewHeadline"></h3>
-                        <p class="small text-white text-opacity-90 mb-0" id="dailyPreviewSubtitle"></p>
+                        <p class="small text-white text-opacity-90 mb-2" id="dailyPreviewSubtitle"></p>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <span class="badge bg-white bg-opacity-20 text-white rounded-pill px-2 py-1 small fw-normal" id="dailyPreviewTargetPill"></span>
+                            <span class="badge bg-white bg-opacity-20 text-white rounded-pill px-2 py-1 small fw-normal" id="dailyPreviewRolloverPill"></span>
+                        </div>
                     </div>
 
                     {{-- Daily Live Operational Stats --}}
@@ -874,8 +1190,8 @@
                         </div>
                         <div class="col-6">
                             <div class="daily-mini-kpi">
-                                <small class="text-muted d-block" style="font-size: 0.72rem;">دقائق يومية متبقية</small>
-                                <strong class="fs-5 text-success">{{ number_format($dailyStatsData['total_remaining_minutes']) }}</strong>
+                                <small class="text-muted d-block" style="font-size: 0.72rem;">دقائق غير مستخدمة منتهية</small>
+                                <strong class="fs-5 text-warning">{{ number_format($dailyStatsData['expired_unused_minutes']) }}</strong>
                             </div>
                         </div>
                     </div>
@@ -892,6 +1208,83 @@
                         </ul>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        {{-- 4. Renewal Cycles Log Table --}}
+        <div class="daily-logs-card mt-4" id="dailyLogsSection">
+            <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white">
+                <div>
+                    <h5 class="fw-bold text-dark m-0">
+                        <i class="fa-solid fa-clock-rotate-left text-success me-1"></i>
+                        سجل دورات التجديد اليومي
+                    </h5>
+                    <small class="text-muted">آخر 15 عملية تجديد أو تفعيل أو منح فوري للطلاب الجدد.</small>
+                </div>
+                <span class="badge bg-light text-dark border rounded-pill px-3 py-2 fw-bold">
+                    {{ number_format($logsList->count()) }} سجل
+                </span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 daily-logs-table">
+                    <thead>
+                        <tr>
+                            <th>تاريخ الدورة</th>
+                            <th>نوع التشغيل</th>
+                            <th>الفئة المستهدفة</th>
+                            <th>الطلاب الممنوحون</th>
+                            <th>إجمالي الدقائق</th>
+                            <th>سياسة الترحيل</th>
+                            <th>الإشعارات</th>
+                            <th>الحالة</th>
+                            <th>التوقيت</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($logsList as $log)
+                            @php
+                                $triggerMeta = match ($log->trigger_type) {
+                                    'admin_toggle_on' => ['label' => 'تفعيل يدوي', 'class' => 'bg-primary-subtle text-primary'],
+                                    'new_student' => ['label' => 'طالب جديد', 'class' => 'bg-info-subtle text-info'],
+                                    default => ['label' => 'مجدول تلقائي', 'class' => 'bg-success-subtle text-success'],
+                                };
+                                $statusMeta = match ($log->status) {
+                                    'skipped' => ['label' => 'متخطى', 'class' => 'bg-warning-subtle text-dark'],
+                                    'failed' => ['label' => 'فشل', 'class' => 'bg-danger-subtle text-danger'],
+                                    default => ['label' => 'مكتمل', 'class' => 'bg-success-subtle text-success'],
+                                };
+                                $audienceLabel = $targetOptions[$log->target_audience] ?? $log->target_audience;
+                            @endphp
+                            <tr>
+                                <td class="fw-bold text-dark">{{ $log->cycle_date }}</td>
+                                <td><span class="badge rounded-pill px-2 py-1 {{ $triggerMeta['class'] }}">{{ $triggerMeta['label'] }}</span></td>
+                                <td class="text-muted">{{ $audienceLabel }}</td>
+                                <td class="fw-bold text-dark">{{ number_format($log->students_granted_count) }}</td>
+                                <td class="fw-bold text-success">+{{ number_format($log->total_minutes_granted) }} د</td>
+                                <td>
+                                    @if ($log->rollover_enabled)
+                                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1">
+                                            مسموح @if($log->max_cap) (سقف {{ $log->max_cap }}) @endif
+                                        </span>
+                                    @else
+                                        <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">غير مسموح</span>
+                                    @endif
+                                </td>
+                                <td class="text-muted">{{ number_format($log->notifications_sent_count) }}</td>
+                                <td><span class="badge rounded-pill px-2 py-1 {{ $statusMeta['class'] }}">{{ $statusMeta['label'] }}</span></td>
+                                <td class="text-muted small">{{ $log->created_at ? $log->created_at->format('Y-m-d h:i A') : '-' }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="9" class="text-center py-5 text-muted">
+                                    <i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i>
+                                    لا توجد دورات تجديد مسجلة حتى الآن. ستظهر هنا تلقائيًا فور تشغيل أول دورة أو تفعيل الميزة.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -1023,15 +1416,26 @@
                     return `تتجدد كل يوم عند الساعة ${displayHour}:${displayMinute} ${period}`;
                 }
 
+                const targetCounts = @js($targetCountsMap);
+                const targetLabels = @js($targetOptions);
+
                 function syncDailyPreviewAndPresets() {
                     const dToggle = document.getElementById('daily_free_minutes_enabled');
                     const dAmountInput = document.getElementById('dailyFreeMinutesAmount');
+                    const dTargetSelect = document.getElementById('dailyTargetSelect');
                     const dTimeSelect = document.getElementById('dailyRenewalTime');
+                    const dRolloverToggle = document.getElementById('daily_free_minutes_rollover_enabled');
+                    const dMaxCapInput = document.getElementById('dailyMaxCapInput');
+                    const dNotifyToggle = document.getElementById('daily_free_minutes_notify_enabled');
                     if (!dToggle || !dAmountInput || !dTimeSelect) return;
 
                     const enabled = dToggle.checked;
                     const amount = Math.max(0, parseInt(dAmountInput.value || '0', 10) || 0);
+                    const targetVal = dTargetSelect?.value || 'all_students';
                     const timeVal = dTimeSelect.value || '00:00';
+                    const rolloverOn = Boolean(dRolloverToggle?.checked);
+                    const maxCapVal = parseInt(dMaxCapInput?.value || '0', 10) || 0;
+                    const notifyOn = Boolean(dNotifyToggle?.checked);
 
                     const dPanel = document.getElementById('dailyTogglePanelBox');
                     const dPill = document.getElementById('dailyToggleStatusPill');
@@ -1041,6 +1445,15 @@
                     const dBadge = document.getElementById('dailyPreviewBadge');
                     const dHeadline = document.getElementById('dailyPreviewHeadline');
                     const dSubtitle = document.getElementById('dailyPreviewSubtitle');
+                    const dTargetPill = document.getElementById('dailyPreviewTargetPill');
+                    const dRolloverPreviewPill = document.getElementById('dailyPreviewRolloverPill');
+                    const dEligibleValue = document.getElementById('dailyEligibleCountValue');
+                    const dDaysWrap = document.getElementById('newStudentDaysWrapper');
+                    const dRolloverPanel = document.getElementById('dailyRolloverPanel');
+                    const dRolloverPill = document.getElementById('dailyRolloverPill');
+                    const dRolloverHint = document.getElementById('dailyRolloverHint');
+                    const dMaxCapWrap = document.getElementById('dailyMaxCapWrapper');
+                    const dCustomNotifyWrap = document.getElementById('dailyCustomNotifyWrapper');
 
                     dPanel?.classList.toggle('is-enabled', enabled);
                     dFields?.classList.toggle('is-muted', !enabled);
@@ -1056,6 +1469,29 @@
                         dHeaderBadge.className = `badge rounded-pill px-3 py-2 fw-bold ${enabled ? 'bg-white text-success' : 'bg-white bg-opacity-25 text-white'}`;
                     }
 
+                    if (dDaysWrap) {
+                        dDaysWrap.classList.toggle('d-none', !(targetVal === 'new_students' || targetVal === 'existing_students'));
+                    }
+
+                    if (dEligibleValue) {
+                        const matched = Number(targetCounts[targetVal] ?? 0);
+                        dEligibleValue.textContent = matched.toLocaleString();
+                    }
+
+                    dRolloverPanel?.classList.toggle('is-rollover-on', rolloverOn);
+                    dMaxCapWrap?.classList.toggle('d-none', !rolloverOn);
+                    if (dRolloverPill) {
+                        dRolloverPill.textContent = rolloverOn ? 'مسموح' : 'غير مسموح';
+                        dRolloverPill.className = `badge rounded-pill px-2 py-1 fw-bold ${rolloverOn ? 'bg-success text-white' : 'bg-secondary-subtle text-secondary'}`;
+                    }
+                    if (dRolloverHint) {
+                        dRolloverHint.textContent = rolloverOn
+                            ? 'تُضاف الدقائق المتبقية من اليوم السابق إلى رصيد اليوم الجديد (حتى الحد الأقصى إن تم ضبطه).'
+                            : 'تنتهي الدقائق غير المستخدمة بنهاية اليوم ويُعاد ضبط الرصيد تلقائيًا.';
+                    }
+
+                    dCustomNotifyWrap?.classList.toggle('d-none', !notifyOn);
+
                     document.querySelectorAll('.js-daily-preset').forEach(btn => {
                         btn.classList.toggle('active', Number(btn.dataset.value) === amount);
                     });
@@ -1064,20 +1500,36 @@
                         if (dBadge) dBadge.textContent = 'الميزة معطّلة حاليًا';
                         if (dHeadline) dHeadline.textContent = 'الدقائق اليومية متوقفة';
                         if (dSubtitle) dSubtitle.textContent = 'لن يتم منح أو تجديد الدقائق اليومية حتى إعادة تفعيل الميزة.';
+                        if (dTargetPill) dTargetPill.textContent = '';
+                        if (dRolloverPreviewPill) dRolloverPreviewPill.textContent = '';
                     } else {
                         if (dBadge) dBadge.textContent = 'رصيد يومي متجدد';
                         if (dHeadline) dHeadline.textContent = formatDailyMinutesHeadline(amount);
                         if (dSubtitle) dSubtitle.textContent = formatDailyRenewalSubtitle(timeVal);
+                        if (dTargetPill) dTargetPill.textContent = `الفئة: ${targetLabels[targetVal] || targetVal}`;
+                        if (dRolloverPreviewPill) {
+                            dRolloverPreviewPill.textContent = rolloverOn
+                                ? (maxCapVal > 0 ? `الترحيل: مسموح (سقف ${maxCapVal} د)` : 'الترحيل: مسموح')
+                                : 'الترحيل: غير مسموح';
+                        }
                     }
                 }
 
                 const dToggle = document.getElementById('daily_free_minutes_enabled');
                 const dAmountInput = document.getElementById('dailyFreeMinutesAmount');
+                const dTargetSelect = document.getElementById('dailyTargetSelect');
                 const dTimeSelect = document.getElementById('dailyRenewalTime');
+                const dRolloverToggle = document.getElementById('daily_free_minutes_rollover_enabled');
+                const dMaxCapInput = document.getElementById('dailyMaxCapInput');
+                const dNotifyToggle = document.getElementById('daily_free_minutes_notify_enabled');
 
                 dToggle?.addEventListener('change', syncDailyPreviewAndPresets);
                 dAmountInput?.addEventListener('input', syncDailyPreviewAndPresets);
+                dTargetSelect?.addEventListener('change', syncDailyPreviewAndPresets);
                 dTimeSelect?.addEventListener('change', syncDailyPreviewAndPresets);
+                dRolloverToggle?.addEventListener('change', syncDailyPreviewAndPresets);
+                dMaxCapInput?.addEventListener('input', syncDailyPreviewAndPresets);
+                dNotifyToggle?.addEventListener('change', syncDailyPreviewAndPresets);
 
                 document.querySelectorAll('.js-daily-preset').forEach(btn => {
                     btn.addEventListener('click', () => {

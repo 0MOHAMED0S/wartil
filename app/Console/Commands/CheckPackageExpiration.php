@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
+use App\Models\Setting;
 use App\Models\UserPackage;
 use Carbon\Carbon;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Schema;
 
 class CheckPackageExpiration extends Command
 {
@@ -29,10 +31,20 @@ class CheckPackageExpiration extends Command
     {
         $now = Carbon::now();
 
-        // 1. Update packages that have passed their expiration date
-        $expired = UserPackage::where('status', 'active')
-            ->where('expires_at', '<', $now)
-            ->update(['status' => 'expired']);
+        // 1. Update packages that have passed their expiration date.
+        //    When daily free minutes rollover is enabled, let daily-free-minutes:renew
+        //    atomically close & carry over active daily gifts so no race condition loses minutes.
+        $expireQuery = UserPackage::where('status', 'active')
+            ->where('expires_at', '<', $now);
+
+        if (Schema::hasColumn('user_packages', 'is_daily_gift')
+            && Schema::hasTable('settings')
+            && Schema::hasColumn('settings', 'daily_free_minutes_rollover_enabled')
+            && (bool) Setting::query()->value('daily_free_minutes_rollover_enabled')) {
+            $expireQuery->excludeDailyGifts();
+        }
+
+        $expired = $expireQuery->update(['status' => 'expired']);
 
         // 2. Update packages that have consumed all their minutes
         $exhausted = UserPackage::where('status', 'active')
@@ -42,4 +54,4 @@ class CheckPackageExpiration extends Command
         $this->info("Successfully processed: $expired expired packages and $exhausted exhausted packages.");
     }
 }
-//php artisan packages:check-expired
+// php artisan packages:check-expired
