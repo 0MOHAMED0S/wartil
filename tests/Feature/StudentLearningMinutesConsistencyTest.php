@@ -141,7 +141,7 @@ class StudentLearningMinutesConsistencyTest extends TestCase
         });
     }
 
-    private function createStudent(string $email = 'student.stats@wartil.com'): User
+    private function createStudent(string $email = 'student.stats@wartil.com', ?int $parentId = null): User
     {
         $country = Country::firstOrCreate(
             ['code' => 'EG'],
@@ -154,6 +154,7 @@ class StudentLearningMinutesConsistencyTest extends TestCase
             'password' => Hash::make('Pass12345!'),
             'role' => 'student',
             'privacy_agree' => true,
+            'parent_id' => $parentId,
         ]);
 
         Student::create([
@@ -165,176 +166,157 @@ class StudentLearningMinutesConsistencyTest extends TestCase
         return $user;
     }
 
-    public function test_zero_activity_student_returns_zero_learning_minutes_on_both_wallet_and_profile(): void
+    /**
+     * Assert strict 100% parity between GET /api/student/profile, GET /api/student/wallet,
+     * and StudentLearningStatsService for the authenticated student.
+     */
+    private function assertExactCrossEndpointParity(User $student, int $expectedMinutes, ?int $expectedAvailable = null): array
     {
-        $student = $this->createStudent('zero@wartil.com');
         Sanctum::actingAs($student);
 
         $walletRes = $this->getJson('/api/student/wallet')->assertOk();
         $profileRes = $this->getJson('/api/student/profile')->assertOk();
 
-        $this->assertSame(0, app(StudentLearningStatsService::class)->getLearningMinutes($student));
+        $expectedHours = intdiv($expectedMinutes, 60);
+        $expectedRemMinutes = $expectedMinutes % 60;
+        $expectedFormatted = "{$expectedHours} ساعة و {$expectedRemMinutes} دقيقة";
 
-        $walletRes
-            ->assertJsonPath('data.learning_stats.total_minutes', 0)
-            ->assertJsonPath('data.learning_stats.total_hours', 0)
-            ->assertJsonPath('data.learning_stats.formatted', '0 ساعة و 0 دقيقة')
-            ->assertJsonPath('data.summary.used_minutes', 0)
-            ->assertJsonPath('data.summary.available_minutes', 0);
+        $profileTotal = $profileRes->json('data.statistics.learning_stats.total_minutes');
+        $walletTotal = $walletRes->json('data.learning_stats.total_minutes');
+        $walletUsed = $walletRes->json('data.summary.used_minutes');
+
+        // Exact 3-way integer parity
+        $this->assertIsInt($profileTotal);
+        $this->assertIsInt($walletTotal);
+        $this->assertIsInt($walletUsed);
+        $this->assertSame($expectedMinutes, $profileTotal);
+        $this->assertSame($expectedMinutes, $walletTotal);
+        $this->assertSame($expectedMinutes, $walletUsed);
+        $this->assertSame($expectedMinutes, app(StudentLearningStatsService::class)->getLearningMinutes($student));
+
+        // Hours, remainder minutes, and Arabic formatted string parity
+        $this->assertSame($expectedHours, $profileRes->json('data.statistics.learning_stats.hours'));
+        $this->assertSame($expectedHours, $walletRes->json('data.learning_stats.total_hours'));
+        $this->assertSame($expectedRemMinutes, $profileRes->json('data.statistics.learning_stats.minutes'));
+        $this->assertSame($expectedFormatted, $profileRes->json('data.statistics.learning_stats.formatted'));
+        $this->assertSame($expectedFormatted, $walletRes->json('data.learning_stats.formatted'));
+
+        // Available minutes parity
+        $profileAvailable = $profileRes->json('data.statistics.available_minutes');
+        $walletAvailable = $walletRes->json('data.summary.available_minutes');
+        $this->assertSame($profileAvailable, $walletAvailable);
+
+        if ($expectedAvailable !== null) {
+            $this->assertSame($expectedAvailable, $profileAvailable);
+        }
+
+        return [$walletRes, $profileRes];
+    }
+
+    public function test_1_zero_activity_student_returns_zero_across_all_three_fields(): void
+    {
+        $student = $this->createStudent('zero@wartil.com');
+
+        [, $profileRes] = $this->assertExactCrossEndpointParity($student, 0, 0);
 
         $profileRes
             ->assertJsonPath('data.statistics.calls_count', 0)
             ->assertJsonPath('data.statistics.slots_count', 0)
-            ->assertJsonPath('data.statistics.sessions_count', 0)
-            ->assertJsonPath('data.statistics.available_minutes', 0)
-            ->assertJsonPath('data.statistics.learning_stats.total_minutes', 0)
-            ->assertJsonPath('data.statistics.learning_stats.hours', 0)
-            ->assertJsonPath('data.statistics.learning_stats.minutes', 0)
-            ->assertJsonPath('data.statistics.learning_stats.formatted', '0 ساعة و 0 دقيقة');
+            ->assertJsonPath('data.statistics.sessions_count', 0);
     }
 
-    public function test_exact_parity_between_home_wallet_and_profile_apis_across_calls_bookings_and_maqraa(): void
+    public function test_2_instant_calls_only_excludes_non_completed_and_maintains_exact_parity(): void
     {
-        $student = $this->createStudent('parity@wartil.com');
-        $otherStudent = $this->createStudent('other@wartil.com');
+        $student = $this->createStudent('calls.only@wartil.com');
 
-        // 1. Two completed instant calls: 15m + 23m = 38m
+        // Valid ended calls: 1 + 14 + 23 = 38 minutes
+        // Invalid/non-ended/0-min calls MUST be excluded
         DB::table('call_sessions')->insert([
-            [
-                'student_id' => $student->id,
-                'channel_name' => 'call_1',
-                'duration_minutes' => 15,
-                'status' => 'ended',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
-            [
-                'student_id' => $student->id,
-                'channel_name' => 'call_2',
-                'duration_minutes' => 23,
-                'status' => 'ended',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
-            // Another student's call MUST NOT leak into $student's stats
-            [
-                'student_id' => $otherStudent->id,
-                'channel_name' => 'call_other',
-                'duration_minutes' => 99,
-                'status' => 'ended',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
+            ['student_id' => $student->id, 'channel_name' => 'c1', 'duration_minutes' => 1, 'status' => 'ended'],
+            ['student_id' => $student->id, 'channel_name' => 'c2', 'duration_minutes' => 14, 'status' => 'ended'],
+            ['student_id' => $student->id, 'channel_name' => 'c3', 'duration_minutes' => 23, 'status' => 'ended'],
+            ['student_id' => $student->id, 'channel_name' => 'c_zero', 'duration_minutes' => 0, 'status' => 'ended'],
+            ['student_id' => $student->id, 'channel_name' => 'c_cancel', 'duration_minutes' => 45, 'status' => 'cancelled'],
+            ['student_id' => $student->id, 'channel_name' => 'c_reject', 'duration_minutes' => 25, 'status' => 'rejected'],
+            ['student_id' => $student->id, 'channel_name' => 'c_miss', 'duration_minutes' => 15, 'status' => 'missed'],
+            ['student_id' => $student->id, 'channel_name' => 'c_ongoing', 'duration_minutes' => 20, 'status' => 'ongoing'],
+            ['student_id' => $student->id, 'channel_name' => 'c_init', 'duration_minutes' => 10, 'status' => 'initiated'],
         ]);
 
-        // 2. Completed booked slots: 30m (actual_duration) + 30m (legacy fallback to deducted_minutes) = 60m
-        DB::table('slot_bookings')->insert([
-            [
-                'user_id' => $student->id,
-                'teacher_slot_id' => 10,
-                'deducted_minutes' => 30,
-                'actual_duration' => 30,
-                'status' => 'completed',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
-            [
-                'user_id' => $student->id,
-                'teacher_slot_id' => 11,
-                'deducted_minutes' => 30,
-                'actual_duration' => 0,
-                'status' => 'completed',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
-        ]);
-
-        // 3. Completed Maqraa attendance: 25m
-        $sessionId = DB::table('recitation_sessions')->insertGetId([
-            'title' => 'مقرأة التلاوة',
-            'status' => 'ended',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        DB::table('session_students')->insert([
-            'recitation_session_id' => $sessionId,
-            'user_id' => $student->id,
-            'joined_at' => now()->subMinutes(50),
-            'left_at' => now()->subMinutes(25),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        // Total expected learning time = 38 + 60 + 25 = 123 minutes = 2 ساعة و 3 دقيقة
-        // Total paid/deducted used minutes = 38 + 60 = 98 minutes
-        Sanctum::actingAs($student);
-
-        $walletRes = $this->getJson('/api/student/wallet')->assertOk();
-        $profileRes = $this->getJson('/api/student/profile')->assertOk();
-
-        $walletMinutes = $walletRes->json('data.learning_stats.total_minutes');
-        $profileMinutes = $profileRes->json('data.statistics.learning_stats.total_minutes');
-
-        $this->assertSame(123, $walletMinutes);
-        $this->assertSame($walletMinutes, $profileMinutes);
-        $this->assertSame(123, app(StudentLearningStatsService::class)->getLearningMinutes($student));
-
-        $this->assertSame(2, $walletRes->json('data.learning_stats.total_hours'));
-        $this->assertSame(2, $profileRes->json('data.statistics.learning_stats.hours'));
-        $this->assertSame(3, $profileRes->json('data.statistics.learning_stats.minutes'));
-        $this->assertSame('2 ساعة و 3 دقيقة', $walletRes->json('data.learning_stats.formatted'));
-        $this->assertSame('2 ساعة و 3 دقيقة', $profileRes->json('data.statistics.learning_stats.formatted'));
-        $this->assertSame(98, $walletRes->json('data.summary.used_minutes'));
-
-        $this->assertSame(2, $profileRes->json('data.statistics.calls_count'));
-        $this->assertSame(2, $profileRes->json('data.statistics.slots_count'));
-        $this->assertSame(1, $profileRes->json('data.statistics.sessions_count'));
+        [, $profileRes] = $this->assertExactCrossEndpointParity($student, 38, 0);
+        $this->assertSame(3, $profileRes->json('data.statistics.calls_count'));
     }
 
-    public function test_non_completed_calls_and_bookings_are_strictly_excluded_from_learning_minutes(): void
+    public function test_3_booked_slots_only_handles_actual_duration_deducted_fallback_and_exclusions(): void
     {
-        $student = $this->createStudent('exclude@wartil.com');
+        $student = $this->createStudent('slots.only@wartil.com');
 
-        // Only 1 valid ended call (18m); all non-ended & 0-minute calls MUST be ignored
-        DB::table('call_sessions')->insert([
-            ['student_id' => $student->id, 'channel_name' => 'valid_1', 'duration_minutes' => 18, 'status' => 'ended'],
-            ['student_id' => $student->id, 'channel_name' => 'zero_ended', 'duration_minutes' => 0, 'status' => 'ended'],
-            ['student_id' => $student->id, 'channel_name' => 'cancelled_1', 'duration_minutes' => 40, 'status' => 'cancelled'],
-            ['student_id' => $student->id, 'channel_name' => 'rejected_1', 'duration_minutes' => 25, 'status' => 'rejected'],
-            ['student_id' => $student->id, 'channel_name' => 'missed_1', 'duration_minutes' => 15, 'status' => 'missed'],
-            ['student_id' => $student->id, 'channel_name' => 'initiated_1', 'duration_minutes' => 10, 'status' => 'initiated'],
-            ['student_id' => $student->id, 'channel_name' => 'ongoing_1', 'duration_minutes' => 20, 'status' => 'ongoing'],
-        ]);
-
-        // Non-completed bookings MUST NOT add learning minutes
+        // Completed slots: 28 (actual_duration) + 30 (fallback to deducted_minutes when actual_duration = 0) = 58m
+        // Scheduled, ongoing, cancelled, missed MUST be excluded from learning minutes
         DB::table('slot_bookings')->insert([
-            ['user_id' => $student->id, 'teacher_slot_id' => 1, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'scheduled'],
-            ['user_id' => $student->id, 'teacher_slot_id' => 2, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'ongoing'],
-            ['user_id' => $student->id, 'teacher_slot_id' => 3, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'cancelled'],
-            ['user_id' => $student->id, 'teacher_slot_id' => 4, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'missed'],
+            ['user_id' => $student->id, 'teacher_slot_id' => 1, 'deducted_minutes' => 30, 'actual_duration' => 28, 'status' => 'completed'],
+            ['user_id' => $student->id, 'teacher_slot_id' => 2, 'deducted_minutes' => 30, 'actual_duration' => 0, 'status' => 'completed'],
+            ['user_id' => $student->id, 'teacher_slot_id' => 3, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'scheduled'],
+            ['user_id' => $student->id, 'teacher_slot_id' => 4, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'ongoing'],
+            ['user_id' => $student->id, 'teacher_slot_id' => 5, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'cancelled'],
+            ['user_id' => $student->id, 'teacher_slot_id' => 6, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'missed'],
         ]);
 
-        // Incomplete Maqraa row (left_at = null) MUST NOT add learning minutes
-        DB::table('session_students')->insert([
-            'recitation_session_id' => 1,
-            'user_id' => $student->id,
-            'joined_at' => now()->subMinutes(30),
-            'left_at' => null,
-        ]);
-
-        Sanctum::actingAs($student);
-
-        $walletRes = $this->getJson('/api/student/wallet')->assertOk();
-        $profileRes = $this->getJson('/api/student/profile')->assertOk();
-
-        $this->assertSame(18, $walletRes->json('data.learning_stats.total_minutes'));
-        $this->assertSame(18, $profileRes->json('data.statistics.learning_stats.total_minutes'));
-        $this->assertSame(18, $walletRes->json('data.summary.used_minutes'));
-        $this->assertSame(1, $profileRes->json('data.statistics.calls_count'));
-        $this->assertSame(2, $profileRes->json('data.statistics.slots_count')); // scheduled + ongoing only (cancelled & missed excluded)
+        [, $profileRes] = $this->assertExactCrossEndpointParity($student, 58, 0);
+        // slots_count excludes cancelled & missed (2 completed + 1 scheduled + 1 ongoing = 4)
+        $this->assertSame(4, $profileRes->json('data.statistics.slots_count'));
     }
 
-    public function test_packages_gifts_refunds_and_expired_balances_never_corrupt_learning_minutes(): void
+    public function test_4_maqraa_attendance_only_handles_partial_seconds_and_never_splits_used_vs_total_minutes(): void
+    {
+        $student = $this->createStudent('maqraa.only@wartil.com');
+        $base = now()->subHours(2);
+
+        // Attended seconds:
+        // Session 1: 59s
+        // Session 2: 60s
+        // Session 3: 125s (2m 5s)
+        // Session 4: left_at = null (ignored)
+        // Session 5: left_at <= joined_at (invalid, ignored)
+        // Total valid seconds = 59 + 60 + 125 = 244s -> intdiv(244, 60) = 4 minutes
+        DB::table('session_students')->insert([
+            [
+                'recitation_session_id' => 1,
+                'user_id' => $student->id,
+                'joined_at' => $base->copy(),
+                'left_at' => $base->copy()->addSeconds(59),
+            ],
+            [
+                'recitation_session_id' => 2,
+                'user_id' => $student->id,
+                'joined_at' => $base->copy()->addMinutes(10),
+                'left_at' => $base->copy()->addMinutes(10)->addSeconds(60),
+            ],
+            [
+                'recitation_session_id' => 3,
+                'user_id' => $student->id,
+                'joined_at' => $base->copy()->addMinutes(20),
+                'left_at' => $base->copy()->addMinutes(20)->addSeconds(125),
+            ],
+            [
+                'recitation_session_id' => 4,
+                'user_id' => $student->id,
+                'joined_at' => $base->copy()->addMinutes(30),
+                'left_at' => null,
+            ],
+            [
+                'recitation_session_id' => 5,
+                'user_id' => $student->id,
+                'joined_at' => $base->copy()->addMinutes(40),
+                'left_at' => $base->copy()->addMinutes(35),
+            ],
+        ]);
+
+        // Explicitly proves used_minutes === total_minutes === 4 (ZERO 1-minute split!)
+        $this->assertExactCrossEndpointParity($student, 4, 0);
+    }
+
+    public function test_5_combined_multi_source_stress_test_with_packages_gifts_refunds_and_dependents(): void
     {
         Setting::create([
             'teacher_application_status' => 'open',
@@ -343,81 +325,105 @@ class StudentLearningMinutesConsistencyTest extends TestCase
             'free_minutes_validity_days' => 30,
         ]);
 
-        $student = $this->createStudent('packages@wartil.com');
+        $parent = $this->createStudent('parent.stress@wartil.com');
+        $dependent = $this->createStudent('dep.stress@wartil.com', $parent->id);
 
         $paidPkg = Package::create(['name' => 'باقة 120', 'base_minutes' => 100, 'bonus_minutes' => 20, 'validity_days' => 30]);
         $giftPkg = Package::create(['name' => 'باقة هدية 90', 'base_minutes' => 90, 'bonus_minutes' => 0, 'validity_days' => 30]);
 
-        // Active purchased, active admin gift, free welcome minutes, expired package, and orphaned deleted package
-        UserPackage::create(['user_id' => $student->id, 'package_id' => $paidPkg->id, 'remaining_minutes' => 98, 'expires_at' => now()->addDays(20), 'status' => 'active', 'is_gift' => false]);
-        UserPackage::create(['user_id' => $student->id, 'package_id' => $giftPkg->id, 'remaining_minutes' => 90, 'expires_at' => now()->addDays(20), 'status' => 'active', 'is_gift' => true]);
-        UserPackage::create(['user_id' => $student->id, 'package_id' => null, 'remaining_minutes' => 10, 'expires_at' => now()->addDays(20), 'status' => 'active', 'is_gift' => true]);
-        UserPackage::create(['user_id' => $student->id, 'package_id' => $paidPkg->id, 'remaining_minutes' => 50, 'expires_at' => now()->subDay(), 'status' => 'expired', 'is_gift' => false]);
-        UserPackage::create(['user_id' => $student->id, 'package_id' => 99999, 'remaining_minutes' => 40, 'expires_at' => now()->addDays(10), 'status' => 'active', 'is_gift' => false]);
+        // Parent packages: 98 active paid + 90 active admin gift + 10 free signup + 50 expired + 40 orphaned
+        UserPackage::create(['user_id' => $parent->id, 'package_id' => $paidPkg->id, 'remaining_minutes' => 98, 'expires_at' => now()->addDays(20), 'status' => 'active', 'is_gift' => false]);
+        UserPackage::create(['user_id' => $parent->id, 'package_id' => $giftPkg->id, 'remaining_minutes' => 90, 'expires_at' => now()->addDays(20), 'status' => 'active', 'is_gift' => true]);
+        UserPackage::create(['user_id' => $parent->id, 'package_id' => null, 'remaining_minutes' => 10, 'expires_at' => now()->addDays(20), 'status' => 'active', 'is_gift' => true]);
+        UserPackage::create(['user_id' => $parent->id, 'package_id' => $paidPkg->id, 'remaining_minutes' => 50, 'expires_at' => now()->subDay(), 'status' => 'expired', 'is_gift' => false]);
+        UserPackage::create(['user_id' => $parent->id, 'package_id' => 99999, 'remaining_minutes' => 40, 'expires_at' => now()->addDays(10), 'status' => 'active', 'is_gift' => false]);
 
-        // Claimed gift card + cancelled refunded booking
+        // Dependent own package: 15 active minutes (shares parent's 198 -> total 213 available!)
+        UserPackage::create(['user_id' => $dependent->id, 'package_id' => null, 'remaining_minutes' => 15, 'expires_at' => now()->addDays(15), 'status' => 'active', 'is_gift' => true]);
+
+        // Claimed gift card & refunded cancelled booking MUST NOT inflate learning minutes
         DB::table('gift_cards')->insert([
-            'claimed_by_user_id' => $student->id,
+            'claimed_by_user_id' => $parent->id,
             'package_id' => $giftPkg->id,
             'minutes' => 90,
             'status' => 'claimed',
             'claimed_at' => now()->subDays(2),
         ]);
-        DB::table('slot_bookings')->insert([
-            'user_id' => $student->id,
-            'teacher_slot_id' => 77,
-            'deducted_minutes' => 30,
-            'actual_duration' => 0,
-            'status' => 'cancelled',
+
+        // Exact production repro scenario: 41m calls + 30m booked slot + 1m Maqraa = 72m total
+        DB::table('call_sessions')->insert([
+            ['student_id' => $parent->id, 'channel_name' => 'p_call_1', 'duration_minutes' => 19, 'status' => 'ended'],
+            ['student_id' => $parent->id, 'channel_name' => 'p_call_2', 'duration_minutes' => 22, 'status' => 'ended'],
+            // Dependent's call MUST NOT leak into parent's learning minutes
+            ['student_id' => $dependent->id, 'channel_name' => 'd_call_1', 'duration_minutes' => 17, 'status' => 'ended'],
         ]);
 
-        // Actual completed learning: 1 call of 22 minutes
+        DB::table('slot_bookings')->insert([
+            ['user_id' => $parent->id, 'teacher_slot_id' => 50, 'deducted_minutes' => 30, 'actual_duration' => 30, 'status' => 'completed'],
+            ['user_id' => $parent->id, 'teacher_slot_id' => 51, 'deducted_minutes' => 30, 'actual_duration' => 0, 'status' => 'cancelled'],
+        ]);
+
+        $base = now()->subHour();
+        DB::table('session_students')->insert([
+            [
+                'recitation_session_id' => 10,
+                'user_id' => $parent->id,
+                'joined_at' => $base->copy(),
+                'left_at' => $base->copy()->addSeconds(65), // 1 full minute (proves 71 vs 72 split is eliminated!)
+            ],
+        ]);
+
+        // Parent: 41 + 30 + 1 = 72 minutes across ALL 3 fields; available = 198 (98 + 90 + 10)
+        $this->assertExactCrossEndpointParity($parent, 72, 198);
+
+        // Dependent: strictly own 17 minutes across ALL 3 fields; available = 213 (15 own + 198 parent)
+        $this->assertExactCrossEndpointParity($dependent, 17, 213);
+    }
+
+    public function test_6_boundary_values_hours_minutes_and_arabic_formatting_parity(): void
+    {
+        $boundaries = [
+            59 => [0, 59, '0 ساعة و 59 دقيقة'],
+            60 => [1, 0, '1 ساعة و 0 دقيقة'],
+            61 => [1, 1, '1 ساعة و 1 دقيقة'],
+            120 => [2, 0, '2 ساعة و 0 دقيقة'],
+            1245 => [20, 45, '20 ساعة و 45 دقيقة'],
+        ];
+
+        foreach ($boundaries as $minutes => [$expectedHours, $expectedRemainder, $expectedFormatted]) {
+            $student = $this->createStudent("boundary.{$minutes}@wartil.com");
+
+            DB::table('call_sessions')->insert([
+                'student_id' => $student->id,
+                'channel_name' => "boundary_chan_{$minutes}",
+                'duration_minutes' => $minutes,
+                'status' => 'ended',
+            ]);
+
+            [$walletRes, $profileRes] = $this->assertExactCrossEndpointParity($student, $minutes, 0);
+
+            $this->assertSame($expectedHours, $walletRes->json('data.learning_stats.total_hours'));
+            $this->assertSame($expectedHours, $profileRes->json('data.statistics.learning_stats.hours'));
+            $this->assertSame($expectedRemainder, $profileRes->json('data.statistics.learning_stats.minutes'));
+            $this->assertSame($expectedFormatted, $walletRes->json('data.learning_stats.formatted'));
+            $this->assertSame($expectedFormatted, $profileRes->json('data.statistics.learning_stats.formatted'));
+        }
+    }
+
+    public function test_7_zero_regression_exact_json_contract_and_types_on_wallet_and_profile(): void
+    {
+        $student = $this->createStudent('contract@wartil.com');
         DB::table('call_sessions')->insert([
             'student_id' => $student->id,
-            'channel_name' => 'real_22m',
-            'duration_minutes' => 22,
+            'channel_name' => 'contract_call',
+            'duration_minutes' => 72,
             'status' => 'ended',
         ]);
 
-        Sanctum::actingAs($student);
+        [$walletRes, $profileRes] = $this->assertExactCrossEndpointParity($student, 72, 0);
 
-        $walletRes = $this->getJson('/api/student/wallet')->assertOk();
-        $profileRes = $this->getJson('/api/student/profile')->assertOk();
-
-        // Learning minutes strictly reflect actual completed activity (22m), NOT package/gift/refund math
-        $this->assertSame(22, $walletRes->json('data.learning_stats.total_minutes'));
-        $this->assertSame(22, $profileRes->json('data.statistics.learning_stats.total_minutes'));
-
-        // Available minutes also 100% consistent across BOTH endpoints (98 + 90 + 10 = 198; expired & orphaned excluded)
-        $this->assertSame(198, $walletRes->json('data.summary.available_minutes'));
-        $this->assertSame(198, $profileRes->json('data.statistics.available_minutes'));
-    }
-
-    public function test_zero_regression_exact_json_contract_on_wallet_and_profile_apis(): void
-    {
-        $student = $this->createStudent('contract@wartil.com');
-        Sanctum::actingAs($student);
-
-        $walletRes = $this->getJson('/api/student/wallet')->assertOk();
-        $walletRes->assertJsonStructure([
-            'status',
-            'message',
-            'data' => [
-                'summary' => [
-                    'available_minutes',
-                    'total_original_minutes',
-                    'balance_text',
-                    'used_minutes',
-                    'expired_minutes',
-                ],
-                'learning_stats' => [
-                    'total_hours',
-                    'total_minutes',
-                    'formatted',
-                ],
-                'packages_details',
-            ],
-        ]);
+        $this->assertSame(['status', 'message', 'data'], array_keys($walletRes->json()));
+        $this->assertSame(['summary', 'learning_stats', 'packages_details'], array_keys($walletRes->json('data')));
         $this->assertSame(
             ['available_minutes', 'total_original_minutes', 'balance_text', 'used_minutes', 'expired_minutes'],
             array_keys($walletRes->json('data.summary'))
@@ -426,31 +432,17 @@ class StudentLearningMinutesConsistencyTest extends TestCase
             ['total_hours', 'total_minutes', 'formatted'],
             array_keys($walletRes->json('data.learning_stats'))
         );
+        $this->assertIsInt($walletRes->json('data.summary.available_minutes'));
+        $this->assertIsInt($walletRes->json('data.summary.total_original_minutes'));
+        $this->assertIsString($walletRes->json('data.summary.balance_text'));
+        $this->assertIsInt($walletRes->json('data.summary.used_minutes'));
+        $this->assertIsInt($walletRes->json('data.summary.expired_minutes'));
+        $this->assertIsInt($walletRes->json('data.learning_stats.total_hours'));
+        $this->assertIsInt($walletRes->json('data.learning_stats.total_minutes'));
+        $this->assertIsString($walletRes->json('data.learning_stats.formatted'));
+        $this->assertIsArray($walletRes->json('data.packages_details'));
 
-        $profileRes = $this->getJson('/api/student/profile')->assertOk();
-        $profileRes->assertJsonStructure([
-            'status',
-            'data' => [
-                'id',
-                'name',
-                'email',
-                'role',
-                'is_dependent',
-                'student',
-                'statistics' => [
-                    'calls_count',
-                    'slots_count',
-                    'sessions_count',
-                    'available_minutes',
-                    'learning_stats' => [
-                        'total_minutes',
-                        'hours',
-                        'minutes',
-                        'formatted',
-                    ],
-                ],
-            ],
-        ]);
+        $this->assertSame(['status', 'data'], array_keys($profileRes->json()));
         $this->assertSame(
             ['calls_count', 'slots_count', 'sessions_count', 'available_minutes', 'learning_stats'],
             array_keys($profileRes->json('data.statistics'))
@@ -459,6 +451,14 @@ class StudentLearningMinutesConsistencyTest extends TestCase
             ['total_minutes', 'hours', 'minutes', 'formatted'],
             array_keys($profileRes->json('data.statistics.learning_stats'))
         );
+        $this->assertIsInt($profileRes->json('data.statistics.calls_count'));
+        $this->assertIsInt($profileRes->json('data.statistics.slots_count'));
+        $this->assertIsInt($profileRes->json('data.statistics.sessions_count'));
+        $this->assertIsInt($profileRes->json('data.statistics.available_minutes'));
+        $this->assertIsInt($profileRes->json('data.statistics.learning_stats.total_minutes'));
+        $this->assertIsInt($profileRes->json('data.statistics.learning_stats.hours'));
+        $this->assertIsInt($profileRes->json('data.statistics.learning_stats.minutes'));
+        $this->assertIsString($profileRes->json('data.statistics.learning_stats.formatted'));
+        $this->assertIsBool($profileRes->json('data.is_dependent'));
     }
 }
-

@@ -112,7 +112,7 @@ class StudentLearningStatsService
                     }
                 }
 
-                $maqraaMinutes = (int) floor($totalAttendanceSeconds / 60);
+                $maqraaMinutes = intdiv($totalAttendanceSeconds, 60);
             } catch (\Throwable $e) {
                 Log::warning('StudentLearningStatsService - Maqraa stats error', [
                     'user_id' => $userId,
@@ -123,15 +123,14 @@ class StudentLearningStatsService
             }
         }
 
-        $usedMinutes = $callMinutes + $bookingMinutes;
-        $learningMinutes = $callMinutes + $bookingMinutes + $maqraaMinutes;
-        $hours = (int) floor($learningMinutes / 60);
-        $minutes = $learningMinutes % 60;
+        $totalMinutes = $callMinutes + $bookingMinutes + $maqraaMinutes;
+        $hours = intdiv($totalMinutes, 60);
+        $minutes = $totalMinutes % 60;
         $remainingMinutes = $this->getRemainingMinutes($user, $userId);
 
         return [
-            'learning_minutes' => $learningMinutes,
-            'used_minutes' => $usedMinutes,
+            'learning_minutes' => $totalMinutes,
+            'used_minutes' => $totalMinutes,
             'call_minutes' => $callMinutes,
             'booking_minutes' => $bookingMinutes,
             'maqraa_minutes' => $maqraaMinutes,
@@ -176,4 +175,3 @@ class StudentLearningStatsService
         return (int) UserPackage::normalizeNumber($query->sum('remaining_minutes'));
     }
 }
-

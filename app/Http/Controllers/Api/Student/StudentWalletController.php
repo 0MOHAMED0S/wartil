@@ -146,7 +146,8 @@ class StudentWalletController extends Controller
             ->validOrFree()
             ->get();
 
-        $availableMinutes = UserPackage::normalizeNumber($activePackages->sum('remaining_minutes'));
+        $stats = $learningStatsService->getStats($user);
+        $availableMinutes = $stats['remaining_minutes'];
         $totalOriginalMinutes = UserPackage::normalizeNumber(
             $activePackages->sum(fn (UserPackage $up) => $up->resolveOriginalMinutes($setting))
         );
@@ -158,8 +159,6 @@ class StudentWalletController extends Controller
             })
             ->where('remaining_minutes', '>', 0)
             ->sum('remaining_minutes');
-
-        $stats = $learningStatsService->getStats($user);
         $myPackages = UserPackage::with('package:id,name,base_minutes,bonus_minutes')
             ->whereIn('user_id', $userIds)
             ->validOrFree()
