@@ -176,7 +176,7 @@ class TrackController extends Controller
                 ];
             }
 
-            $assignedTracks = $teacher->tracks->map(fn (Track $t) => [
+            $assignedTracks = $teacher->tracks->unique('id')->map(fn (Track $t) => [
                 'id' => (int) $t->id,
                 'name' => (string) $t->name,
             ])->values()->all();
@@ -418,12 +418,24 @@ class TrackController extends Controller
         ]);
 
         try {
-            $oldTrackIds = $teacher->tracks()->pluck('tracks.id')->map(fn ($id) => (int) $id)->values()->all();
+            $normalizedTrackIds = array_values(array_unique(array_map('intval', $validated['tracks'])));
+            $oldTrackIds = $teacher->tracks()->pluck('tracks.id')->map(fn ($id) => (int) $id)->unique()->values()->all();
 
-            DB::transaction(function () use ($teacher, $validated) {
+            $synced = DB::transaction(function () use ($teacher, $normalizedTrackIds) {
                 $lockedTeacher = Teacher::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
-                $lockedTeacher->tracks()->sync($validated['tracks']);
+
+                if (! $lockedTeacher->teacher_application_id) {
+                    return false;
+                }
+
+                $lockedTeacher->tracks()->sync($normalizedTrackIds);
+
+                return true;
             });
+
+            if (! $synced) {
+                return back()->with('error', 'تعذر تحديث المسارات لعدم وجود طلب انضمام مرتبط بهذا المعلم.');
+            }
 
             $teacherName = (string) ($teacher->user?->name ?? "معلم #{$teacher->id}");
             AuditLogService::record(
@@ -433,7 +445,7 @@ class TrackController extends Controller
                 $teacher,
                 "المعلم: {$teacherName}",
                 ['track_ids' => $oldTrackIds],
-                ['track_ids' => array_values(array_map('intval', $validated['tracks']))]
+                ['track_ids' => $normalizedTrackIds]
             );
 
             return back()->with('success', 'تم تحديث المسارات المسندة للمعلم بنجاح.');

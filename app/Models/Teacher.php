@@ -20,14 +20,23 @@ class Teacher extends Model
     {
         return $this->belongsTo(TeacherCategory::class, 'category_id');
     }
+
     public function slots()
     {
         return $this->hasMany(TeacherSlot::class);
     }
+
     public function tracks()
     {
         // هنا نقول لارفل: اجلب المسارات المرتبطة بالطلب (application) التابع لهذا المعلم
-        return $this->belongsToMany(Track::class, 'teacher_application_tracks', 'teacher_application_id', 'track_id', 'teacher_application_id');
+        return $this->belongsToMany(
+            Track::class,
+            'teacher_application_tracks',
+            'teacher_application_id',
+            'track_id',
+            'teacher_application_id',
+            'id'
+        );
     }
 
     // Belongs to an Application (Form info)
@@ -36,29 +45,32 @@ class Teacher extends Model
         // Make sure 'teacher_application_id' exists in your 'teachers' table
         return $this->belongsTo(Teacher_application::class, 'teacher_application_id');
     }
+
     public function withdrawalRequests()
     {
         return $this->hasMany(WithdrawalRequest::class);
     }
+
     public function voipTokens()
     {
         return $this->hasMany(TeacherVoipToken::class, 'teacher_id');
     }
+
     public function callSessions()
     {
         return $this->hasMany(CallSession::class, 'teacher_id');
     }
+
     public function ratings()
-{
-    return $this->hasMany(Rating::class);
-}
+    {
+        return $this->hasMany(Rating::class);
+    }
 
-public function getAverageRatingAttribute()
-{
-    return round($this->ratings()->avg('rating'), 1) ?: 0;
-}
+    public function getAverageRatingAttribute()
+    {
+        return round($this->ratings()->avg('rating'), 1) ?: 0;
+    }
 
-// Add this to your $appends array to include it in API responses automatically
-protected $appends = ['average_rating'];
-
+    // Add this to your $appends array to include it in API responses automatically
+    protected $appends = ['average_rating'];
 }

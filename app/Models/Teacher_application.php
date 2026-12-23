@@ -23,22 +23,33 @@ class Teacher_application extends Model
         'ijazas_text',
         'cv_pdf_path',
         'status',
-        'profile_photo_path'
+        'profile_photo_path',
     ];
 
     protected $casts = [
-        'languages'   => 'array',
+        'languages' => 'array',
     ];
-        public function tracks()
+
+    public function tracks()
     {
-        return $this->belongsToMany(Track::class, 'teacher_application_tracks');
+        return $this->belongsToMany(
+            Track::class,
+            'teacher_application_tracks',
+            'teacher_application_id',
+            'track_id',
+            'id',
+            'id'
+        );
     }
+
     public function profile()
     {
         return $this->hasOne(Teacher::class, 'teacher_application_id');
     }
+
     // 1. Hide 'full_name' and append 'name' so JSON returns "name" instead of "full_name"
     protected $hidden = ['full_name'];
+
     protected $appends = ['name'];
 
     // 2. Map 'name' to 'full_name'
@@ -50,25 +61,25 @@ class Teacher_application extends Model
     // 3. Return full URL for profile_photo_path (and cv_pdf_path if needed)
     public function getProfilePhotoPathAttribute($value)
     {
-        if (!$value) {
+        if (! $value) {
             return null;
         }
         if (filter_var($value, FILTER_VALIDATE_URL)) {
             return $value;
         }
-        return asset('storage/' . ltrim($value, '/'));
+
+        return asset('storage/'.ltrim($value, '/'));
     }
 
     public function getCvPdfPathAttribute($value)
     {
-        if (!$value) {
+        if (! $value) {
             return null;
         }
         if (filter_var($value, FILTER_VALIDATE_URL)) {
             return $value;
         }
-        return asset('storage/' . ltrim($value, '/'));
+
+        return asset('storage/'.ltrim($value, '/'));
     }
-    
-    
 }

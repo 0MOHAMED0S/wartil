@@ -12,7 +12,7 @@ class Track extends Model
         'marketing_value',
         'description',
         'status',
-        'icon'
+        'icon',
     ];
 
     public function teacherApplications()
@@ -21,7 +21,9 @@ class Track extends Model
             Teacher_application::class,
             'teacher_application_tracks',
             'track_id',
-            'teacher_application_id'
+            'teacher_application_id',
+            'id',
+            'id'
         );
     }
 
@@ -36,5 +38,18 @@ class Track extends Model
             'id',                         // المفتاح المحلي في جدول المسارات (tracks)
             'teacher_application_id'      // المفتاح المحلي في جدول المعلمين (teachers) الذي يطابق الجدول الوسيط
         );
+    }
+
+    /**
+     * Eligible student-facing teachers assigned to this track:
+     * non-soft-deleted Teacher profile, active User, and approved Teacher_application.
+     */
+    public function approvedTeachers()
+    {
+        return $this->teachers()
+            ->whereHas('user')
+            ->whereHas('application', function ($query) {
+                $query->where('status', 'approved');
+            });
     }
 }

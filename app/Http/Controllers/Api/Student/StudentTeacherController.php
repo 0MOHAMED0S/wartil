@@ -15,6 +15,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class StudentTeacherController extends Controller
 {
@@ -50,10 +51,13 @@ class StudentTeacherController extends Controller
             $stats['slots_count'] = count($slotStudents);
             $sessionStudents = [];
             try {
-                $sessionStudents = DB::table('sessions')
-                    ->where('teacher_id', $teacherId)
-                    ->pluck('student_id')
-                    ->toArray();
+                if (Schema::hasTable('session_students') && Schema::hasTable('recitation_sessions')) {
+                    $sessionStudents = DB::table('session_students')
+                        ->join('recitation_sessions', 'session_students.recitation_session_id', '=', 'recitation_sessions.id')
+                        ->where('recitation_sessions.teacher_id', $teacherId)
+                        ->pluck('session_students.user_id')
+                        ->toArray();
+                }
 
                 $stats['sessions_count'] = count($sessionStudents);
             } catch (Exception $e) {
@@ -103,17 +107,26 @@ class StudentTeacherController extends Controller
         return 'https://ui-avatars.com/api/?name='.urlencode($name).'&background=1a4d2e&color=fff&size=128';
     }
 
+    private function eligibleTeachersQuery($student)
+    {
+        $query = Teacher_application::where('status', 'approved')
+            ->whereHas('profile', function ($profileQuery) {
+                $profileQuery->whereHas('user');
+            });
+
+        $this->applyStudentGenderFilter($query, $student);
+
+        return $query;
+    }
+
     public function index(Request $request)
     {
         try {
-            $perPage = (int) $request->get('per_page', 10);
+            $perPage = max(1, (int) $request->get('per_page', 10));
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
-            $query = Teacher_application::where('status', 'approved')
-                ->whereHas('profile');
-
-            $this->applyStudentGenderFilter($query, $student);
+            $query = $this->eligibleTeachersQuery($student);
 
             $teachersPaginator = $query->with([
                 'profile' => function ($query) {
@@ -159,7 +172,7 @@ class StudentTeacherController extends Controller
                         'country' => $application->origin_country,
                         'languages' => $application->languages,
                         'experience_years' => (int) $application->experience_years,
-                        'specialties' => $application->tracks->map(fn ($t) => [
+                        'specialties' => $application->tracks->unique('id')->map(fn ($t) => [
                             'id' => $t->id,
                             'name' => $t->name,
                         ])->values(),
@@ -227,8 +240,12 @@ class StudentTeacherController extends Controller
                 'data' => [
                     'id' => $teacher->id,
                     'application_id' => $teacher->teacher_application_id,
-                    'name' => $teacher->user->name ?? $application->full_name,
-                    'photo_url' => $teacher->profile_photo_path ? asset('storage/'.$teacher->profile_photo_path) : null,
+                    'name' => optional($teacher->user)->name ?? optional($application)->full_name,
+                    'photo_url' => $teacher->profile_photo_path
+                        ? (filter_var($teacher->profile_photo_path, FILTER_VALIDATE_URL)
+                            ? $teacher->profile_photo_path
+                            : asset('storage/'.ltrim($teacher->profile_photo_path, '/')))
+                        : null,
                     'is_online' => (bool) $teacher->is_online,
                     'rating' => (float) number_format($teacher->ratings_avg_rating ?? 5.0, 1, '.', ''),
                     'reviews_count' => (int) ($teacher->ratings_count ?? 0),
@@ -251,11 +268,15 @@ class StudentTeacherController extends Controller
                     'online_experience' => $application->online_experience ?? null,
                     'internet_quality' => $application->internet_quality ?? null,
                     'tech_skills' => $application->tech_skills ?? null,
-                    'cv_pdf_url' => $application->cv_pdf_path ? asset('storage/'.$application->cv_pdf_path) : null,
+                    'cv_pdf_url' => optional($application)->cv_pdf_path
+                        ? (filter_var($application->cv_pdf_path, FILTER_VALIDATE_URL)
+                            ? $application->cv_pdf_path
+                            : asset('storage/'.ltrim($application->cv_pdf_path, '/')))
+                        : null,
                     'application_status' => $application->status ?? null,
                     'ijazas_text' => $application->ijazas_text ?? null,
 
-                    'specialties' => collect($application->tracks ?? [])->map(fn ($t) => [
+                    'specialties' => collect(optional($application)->tracks ?? [])->unique('id')->map(fn ($t) => [
                         'id' => $t->id,
                         'name' => $t->name,
                     ])->values(),
@@ -266,7 +287,7 @@ class StudentTeacherController extends Controller
                         'student_name' => optional($rate->user)->name ?? 'طالب مجهول',
                         'rating' => (int) $rate->rating,
                         'comment' => $rate->comment,
-                        'date' => $rate->created_at->format('Y-m-d'),
+                        'date' => $rate->created_at ? $rate->created_at->format('Y-m-d') : null,
                     ])->sortByDesc('id')->values(),
 
                     'user_data' => $teacher->user,
@@ -677,13 +698,12 @@ class StudentTeacherController extends Controller
     public function featuredTeachers(Request $request)
     {
         try {
-            $perPage = (int) $request->query('per_page', 5);
-            $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
+            $perPage = max(1, (int) $request->query('per_page', 5));
+            $currentPage = max(1, (int) (\Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1));
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
-            $teachersQuery = Teacher_application::where('status', 'approved')
-                ->whereHas('profile')
+            $teachersQuery = $this->eligibleTeachersQuery($student)
                 ->with([
                     'profile' => function ($query) {
                         $query->withAvg('ratings', 'rating')
@@ -693,8 +713,6 @@ class StudentTeacherController extends Controller
                     'profile.user',
                     'tracks',
                 ]);
-
-            $this->applyStudentGenderFilter($teachersQuery, $student);
 
             $allTeachers = $teachersQuery->get()
                 ->sort(function ($a, $b) {
@@ -744,12 +762,12 @@ class StudentTeacherController extends Controller
                     'country' => $application->origin_country,
                     'languages' => $application->languages,
                     'experience_years' => $application->experience_years,
-                    'specialties' => $application->tracks->map(function ($track) {
+                    'specialties' => $application->tracks->unique('id')->map(function ($track) {
                         return [
                             'id' => $track->id,
                             'name' => $track->name,
                         ];
-                    }),
+                    })->values(),
                     'about' => $application->ijazas_text,
                     'reviews_details' => optional($profile)->ratings ? $profile->ratings->map(function ($rate) {
                         return [
@@ -794,31 +812,48 @@ class StudentTeacherController extends Controller
     public function getTeachersByTrack(Request $request, $trackId)
     {
         try {
-            $perPage = (int) $request->query('per_page', 10);
-            $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
+            $trackId = (int) $trackId;
+            $perPage = max(1, (int) $request->query('per_page', 10));
+            $currentPage = max(1, (int) (\Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1));
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
-            $teachersQuery = Teacher_application::where('status', 'approved')
+
+            $teachersQuery = $this->eligibleTeachersQuery($student)
                 ->whereHas('tracks', function ($query) use ($trackId) {
                     $query->where('tracks.id', $trackId);
-                })
-                ->whereHas('profile');
-
-            $this->applyStudentGenderFilter($teachersQuery, $student);
+                });
 
             $allTeachers = $teachersQuery->with([
                 'profile' => function ($query) {
                     $query->withAvg('ratings', 'rating')
-                        ->withCount('ratings')
-                        ->with('ratings.user');
+                        ->withCount('ratings');
                 },
-                'profile.user',
-                'tracks',
+                'profile.user:id,name',
+                'tracks:id,name',
             ])
                 ->get()
-                // Primary sort: rating descending (unrated treated as 0)
-                ->sortByDesc(function ($application) {
-                    return (float) (optional($application->profile)->ratings_avg_rating ?? 0);
+                ->unique('id')
+                // Deterministic ranking: rating desc, reviews count desc, experience desc, id desc
+                ->sort(function ($a, $b) {
+                    $ratingCmp = ((float) (optional($b->profile)->ratings_avg_rating ?? 0))
+                        <=> ((float) (optional($a->profile)->ratings_avg_rating ?? 0));
+                    if ($ratingCmp !== 0) {
+                        return $ratingCmp;
+                    }
+
+                    $reviewsCmp = ((int) (optional($b->profile)->ratings_count ?? 0))
+                        <=> ((int) (optional($a->profile)->ratings_count ?? 0));
+                    if ($reviewsCmp !== 0) {
+                        return $reviewsCmp;
+                    }
+
+                    $expCmp = ((int) ($b->experience_years ?? 0))
+                        <=> ((int) ($a->experience_years ?? 0));
+                    if ($expCmp !== 0) {
+                        return $expCmp;
+                    }
+
+                    return ((int) $b->id) <=> ((int) $a->id);
                 })
                 ->values();
 
@@ -828,8 +863,7 @@ class StudentTeacherController extends Controller
                 $profile = $application->profile;
                 $user = optional($profile)->user;
                 $teacherId = optional($profile)->id;
-                $name = $user->name ?? $application->full_name;
-                $stats = $this->getTeacherStats($teacherId);
+                $name = optional($user)->name ?? $application->full_name;
                 $rating = optional($profile)->ratings_avg_rating !== null
                     ? (float) number_format($profile->ratings_avg_rating, 1, '.', '')
                     : 0.0;
@@ -843,9 +877,12 @@ class StudentTeacherController extends Controller
                     'reviews_count' => (int) (optional($profile)->ratings_count ?? 0),
                     'country' => $application->origin_country,
                     'experience_years' => $application->experience_years,
-                    'specialties' => $application->tracks->map(fn ($t) => ['id' => $t->id, 'name' => $t->name]),
+                    'specialties' => $application->tracks
+                        ->unique('id')
+                        ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])
+                        ->values(),
                 ];
-            });
+            })->values();
 
             return response()->json([
                 'status' => true,
