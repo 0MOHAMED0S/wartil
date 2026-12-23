@@ -429,7 +429,7 @@ class StudentWalletAndPackagesTest extends TestCase
         $this->assertSame('باقة هدية مضافة لحسابك', $giftItem['subtitle']);
         $this->assertSame('+90 دقيقة', $giftItem['minutes']);
         $this->assertSame('in', $giftItem['type']);
-        $this->assertSame('purchase', $giftItem['icon_type']);
+        $this->assertSame('gift_received', $giftItem['icon_type']);
         $this->assertIsInt($giftItem['id']);
         $this->assertIsString($giftItem['datetime']);
 
@@ -438,7 +438,7 @@ class StudentWalletAndPackagesTest extends TestCase
         $this->assertNotNull($purchaseItem);
         $this->assertSame($expectedKeys, array_keys($purchaseItem));
         $this->assertSame('شراء باقة: باقة بشائر', $purchaseItem['title']);
-        $this->assertSame('عملية شحن ناجحة', $purchaseItem['subtitle']);
+        $this->assertSame('إضافة رصيد دقائق', $purchaseItem['subtitle']);
         $this->assertSame('+120 دقيقة', $purchaseItem['minutes']);
         $this->assertSame('in', $purchaseItem['type']);
         $this->assertSame('purchase', $purchaseItem['icon_type']);
