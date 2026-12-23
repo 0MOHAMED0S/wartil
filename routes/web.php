@@ -68,8 +68,10 @@ Route::prefix('admin')->group(function () {
         Route::put('/profile/update', [ProfileController::class, 'updateProfile'])->name('profile.update');
         Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('password.update');
         Route::get('/notifications', [\App\Http\Controllers\web\Admin\AdminNotificationController::class, 'index'])->name('admin.notifications.index');
+        Route::get('/notifications/history/{id}', [\App\Http\Controllers\web\Admin\AdminNotificationController::class, 'historyDetails'])->name('admin.notifications.history.details');
         Route::post('/notifications/read-all', [\App\Http\Controllers\web\Admin\AdminNotificationController::class, 'markAllAsRead'])->name('admin.notifications.readAll');
         Route::post('/notifications/{id}/read', [\App\Http\Controllers\web\Admin\AdminNotificationController::class, 'markAsRead'])->name('admin.notifications.read');
+        Route::delete('/notifications/{id}', [\App\Http\Controllers\web\Admin\AdminNotificationController::class, 'destroy'])->name('admin.notifications.destroy');
         Route::post('/notifications/broadcast', [\App\Http\Controllers\web\Admin\AdminNotificationController::class, 'broadcast'])
             ->middleware('perm:settings,edit')
             ->name('admin.notifications.broadcast');

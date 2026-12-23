@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Country;
 use App\Models\User;
 use App\Models\UserDeviceToken;
+use App\Services\AdminNotificationAnalyticsService;
 use App\Services\AuditLogService;
 use App\Services\NotificationCenterService;
 use App\Services\PermissionService;
@@ -29,13 +30,49 @@ class AdminNotificationController extends Controller
     public function __construct(
         private readonly NotificationCenterService $notificationCenter,
         private readonly AuditLogService $auditLog,
-        private readonly PermissionService $permissionService
+        private readonly PermissionService $permissionService,
+        private readonly AdminNotificationAnalyticsService $analyticsService
     ) {}
 
     public function index(Request $request)
     {
         $user = $request->user();
-        $notifications = $user->notifications()->latest()->paginate(20);
+
+        $activeTab = $request->query('tab') === 'history'
+            || $request->hasAny(['history_search', 'history_type', 'history_channel', 'history_status', 'history_from', 'history_to', 'history_page'])
+            ? 'history'
+            : 'inbox';
+
+        $inboxFilters = [
+            'status' => (string) $request->query('inbox_status', 'all'),
+            'type' => (string) $request->query('inbox_type', 'all'),
+            'search' => trim((string) $request->query('inbox_search', '')),
+            'from' => trim((string) $request->query('inbox_from', '')),
+            'to' => trim((string) $request->query('inbox_to', '')),
+        ];
+
+        $historyFilters = [
+            'type' => (string) $request->query('history_type', 'all'),
+            'channel' => (string) $request->query('history_channel', 'all'),
+            'status' => (string) $request->query('history_status', 'all'),
+            'search' => trim((string) $request->query('history_search', '')),
+            'from' => trim((string) $request->query('history_from', '')),
+            'to' => trim((string) $request->query('history_to', '')),
+        ];
+
+        $notifications = $this->analyticsService->getFilteredAdminInbox($user, $inboxFilters, 15, 'inbox_page');
+
+        $historyPage = max(1, (int) $request->query('history_page', 1));
+        $sentHistory = $this->analyticsService->getGroupedSentHistory(
+            $historyFilters,
+            15,
+            $historyPage,
+            'history_page',
+            route('admin.notifications.index')
+        );
+
+        $deliveryKpis = $this->analyticsService->getGlobalDeliveryKpis();
+        $typeCatalog = $this->analyticsService->typeCatalog();
 
         $countries = collect();
         try {
@@ -63,12 +100,12 @@ class AdminNotificationController extends Controller
             Log::warning('AdminNotificationController failed counting device tokens: '.$e->getMessage());
         }
 
-        $stats = [
+        $stats = array_merge([
             'total_students' => User::query()->where('role', 'student')->count(),
             'total_teachers' => User::query()->where('role', 'teacher')->count(),
             'active_tokens' => $activeTokensCount,
             'unread_admin_count' => (int) $user->unreadNotifications()->count(),
-        ];
+        ], $deliveryKpis);
 
         $configuredChannels = (array) config('fcm.channels', []);
         $channels = [];
@@ -76,10 +113,21 @@ class AdminNotificationController extends Controller
             $channels[$channelKey] = (string) ($configuredChannels[$channelKey]['label'] ?? $channelKey);
         }
 
+        $allFilterChannels = [];
+        foreach ($configuredChannels as $key => $cfg) {
+            $allFilterChannels[$key] = (string) ($cfg['label'] ?? $key);
+        }
+
         $canBroadcast = $this->permissionService->can($user, 'settings', 'edit');
 
         return view('dashboard.notification', compact(
             'notifications',
+            'sentHistory',
+            'activeTab',
+            'inboxFilters',
+            'historyFilters',
+            'typeCatalog',
+            'allFilterChannels',
             'countries',
             'targetUsers',
             'stats',
@@ -88,19 +136,74 @@ class AdminNotificationController extends Controller
         ));
     }
 
-    public function markAsRead($id)
+    public function historyDetails(Request $request, string $id)
     {
-        $notification = auth()->user()->notifications()->findOrFail($id);
-        $notification->markAsRead();
+        $status = (string) $request->query('status', 'all');
+        if (! in_array($status, ['all', 'read', 'unread'], true)) {
+            $status = 'all';
+        }
+        $page = max(1, (int) $request->query('page', 1));
 
-        return back();
+        $details = $this->analyticsService->getHistoryGroupDetails($id, $status, $page, 25);
+
+        if ($details === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'تعذر العثور على تفاصيل هذا الإشعار.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => $details,
+        ]);
     }
 
-    public function markAllAsRead()
+    public function markAsRead(Request $request, $id)
     {
-        auth()->user()->unreadNotifications->markAsRead();
+        $notification = $request->user()->notifications()->findOrFail($id);
+        $notification->markAsRead();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'message' => 'تم تحديد الإشعار كمقروء.',
+                'unread_count' => (int) $request->user()->unreadNotifications()->count(),
+            ]);
+        }
+
+        return back()->with('success', 'تم تحديد الإشعار كمقروء.');
+    }
+
+    public function markAllAsRead(Request $request)
+    {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'message' => 'تم تحديد جميع الإشعارات كمقروءة.',
+                'unread_count' => 0,
+            ]);
+        }
 
         return back()->with('success', 'تم تحديد جميع الإشعارات كمقروءة.');
+    }
+
+    public function destroy(Request $request, string $id)
+    {
+        $notification = $request->user()->notifications()->findOrFail($id);
+        $notification->delete();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'message' => 'تم حذف الإشعار بنجاح.',
+                'unread_count' => (int) $request->user()->unreadNotifications()->count(),
+            ]);
+        }
+
+        return back()->with('success', 'تم حذف الإشعار بنجاح.');
     }
 
     /**

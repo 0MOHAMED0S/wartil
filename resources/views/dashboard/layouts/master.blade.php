@@ -322,6 +322,12 @@
 
     <div id="wrapper">
 
+        @php
+            $authDashboardUser = auth()->user();
+            $unreadCount = $authDashboardUser ? (int) $authDashboardUser->unreadNotifications()->count() : 0;
+            $recentNotifications = $authDashboardUser ? $authDashboardUser->unreadNotifications()->take(5)->get() : collect();
+        @endphp
+
         {{-- 3. SIDEBAR --}}
         <nav id="sidebar">
             <div class="sidebar-header">
@@ -434,6 +440,20 @@
                         </a>
                     </li>
                 @endcanPerm
+                <li>
+                    <a href="{{ route('admin.notifications.index') }}"
+                        class="sidebar-link justify-content-between {{ request()->routeIs('admin.notifications.*') ? 'active' : '' }}"
+                        id="sidebarNotificationsLink">
+                        <span class="d-flex align-items-center">
+                            <i class="fa-solid fa-bell"></i> الإشعارات
+                        </span>
+                        @if($unreadCount > 0)
+                            <span class="badge rounded-pill {{ request()->routeIs('admin.notifications.*') ? 'bg-white text-success' : 'bg-danger text-white' }}" style="font-size: 0.7rem; padding: 0.25em 0.55em;">
+                                {{ $unreadCount > 99 ? '99+' : $unreadCount }}
+                            </span>
+                        @endif
+                    </a>
+                </li>
                 @canPerm('withdrawals', 'view')
                     <li>
                         <a href="{{ route('admin.withdrawals.index') }}"
@@ -506,12 +526,6 @@
                 <div class="d-flex align-items-center gap-3">
 
                     {{-- Notifications --}}
-@php
-    // جلب عدد الإشعارات غير المقروءة وأحدث 5 إشعارات
-    $unreadCount = auth()->user()->unreadNotifications->count();
-    $recentNotifications = auth()->user()->unreadNotifications()->take(5)->get();
-@endphp
-
 <div class="dropdown">
     <div class="position-relative p-1" data-bs-toggle="dropdown" aria-expanded="false" style="cursor: pointer;">
         <i class="fa-regular fa-bell fs-5 text-secondary"></i>

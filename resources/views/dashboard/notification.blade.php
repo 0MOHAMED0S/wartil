@@ -536,6 +536,117 @@
             border: 2px dashed var(--wartil-border);
             background: #fafcff;
         }
+
+        /* Tabs & Filter Bar */
+        .notif-nav-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            border-bottom: 1.5px solid var(--wartil-border);
+            padding: 16px 24px 0;
+            background: #fbfdfb;
+        }
+        .notif-tab-btn {
+            border: none;
+            background: transparent;
+            color: var(--wartil-muted);
+            font-weight: 800;
+            font-size: 0.94rem;
+            padding: 12px 18px;
+            border-bottom: 3px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            margin-bottom: -1.5px;
+        }
+        .notif-tab-btn:hover {
+            color: var(--wartil-deep);
+        }
+        .notif-tab-btn.active {
+            color: var(--wartil-deep);
+            border-bottom-color: var(--wartil-teal);
+            background: #ffffff;
+            border-radius: 12px 12px 0 0;
+        }
+        .filter-bar-box {
+            background: #f8fafc;
+            border: 1px solid var(--wartil-border);
+            border-radius: 14px;
+            padding: 14px 16px;
+            margin-bottom: 18px;
+        }
+        .filter-bar-box .form-control,
+        .filter-bar-box .form-select {
+            border-radius: 10px;
+            font-size: 0.84rem;
+            border-color: #cbd5e1;
+        }
+        .history-table th {
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom: 1.5px solid var(--wartil-border);
+            padding: 12px 14px;
+            white-space: nowrap;
+        }
+        .history-table td {
+            font-size: 0.84rem;
+            vertical-align: middle;
+            padding: 13px 14px;
+        }
+        .read-rate-track {
+            width: 84px;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .read-rate-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--wartil-deep), var(--wartil-teal));
+            border-radius: 999px;
+        }
+        .btn-delete-notif {
+            background: none;
+            border: none;
+            color: #dc2626;
+            font-weight: 700;
+            font-size: 0.8rem;
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+        .btn-delete-notif:hover {
+            background: #fef2f2;
+            color: #b91c1c;
+        }
+        .details-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+        @media (max-width: 575px) {
+            .details-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        .details-kpi-pill {
+            background: #f8fafc;
+            border: 1px solid var(--wartil-border);
+            border-radius: 12px;
+            padding: 12px;
+            text-align: center;
+        }
+        .details-kpi-num {
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: var(--wartil-deep);
+        }
+        .details-kpi-lbl {
+            font-size: 0.74rem;
+            color: var(--wartil-muted);
+            font-weight: 700;
+        }
     </style>
 @endsection
 
@@ -586,34 +697,52 @@
             </div>
         </div>
 
-        {{-- KPI Cards --}}
+        {{-- KPI Cards (Platform Delivery Analytics + Admin Overview) --}}
         <div class="kpi-grid">
             <div class="kpi-card">
-                <div class="kpi-icon kpi-icon-emerald"><i class="fa-solid fa-user-graduate"></i></div>
-                <div>
-                    <div class="kpi-value">{{ number_format($stats['total_students'] ?? 0) }}</div>
-                    <div class="kpi-label">الطلاب النشطون</div>
+                <div class="kpi-icon kpi-icon-emerald"><i class="fa-solid fa-layer-group"></i></div>
+                <div class="flex-grow-1">
+                    <div class="kpi-value">{{ number_format($stats['total_campaigns'] ?? 0) }}</div>
+                    <div class="kpi-label">إجمالي الإشعارات / الحملات</div>
+                    <small class="text-success fw-bold" style="font-size: 0.72rem;">
+                        إشعارات اليوم: {{ number_format($stats['today_count'] ?? 0) }}
+                    </small>
                 </div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-icon kpi-icon-teal"><i class="fa-solid fa-chalkboard-user"></i></div>
-                <div>
-                    <div class="kpi-value">{{ number_format($stats['total_teachers'] ?? 0) }}</div>
-                    <div class="kpi-label">المعلمون النشطون</div>
+                <div class="kpi-icon kpi-icon-teal"><i class="fa-solid fa-users-rays"></i></div>
+                <div class="flex-grow-1">
+                    <div class="kpi-value">{{ number_format($stats['total_reached'] ?? 0) }}</div>
+                    <div class="kpi-label">إجمالي المستلمين / الوصول</div>
+                    <small class="text-muted fw-semibold" style="font-size: 0.72rem;">
+                        أجهزة FCM النشطة: {{ number_format($stats['active_tokens'] ?? 0) }}
+                    </small>
                 </div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-icon kpi-icon-gold"><i class="fa-solid fa-mobile-screen-button"></i></div>
-                <div>
-                    <div class="kpi-value">{{ number_format($stats['active_tokens'] ?? 0) }}</div>
-                    <div class="kpi-label">الأجهزة المسجّلة (FCM)</div>
+                <div class="kpi-icon kpi-icon-gold"><i class="fa-solid fa-chart-pie"></i></div>
+                <div class="flex-grow-1">
+                    <div class="d-flex align-items-baseline justify-content-between gap-2">
+                        <div class="kpi-value">{{ number_format((float) ($stats['read_rate'] ?? 0), 1) }}%</div>
+                        <span class="badge bg-success-subtle text-success rounded-pill" style="font-size: 0.68rem;">نسبة القراءة</span>
+                    </div>
+                    <div class="kpi-label">
+                        مقروء: <strong class="text-success">{{ number_format($stats['read_count'] ?? 0) }}</strong>
+                        • غير مقروء: <strong class="text-danger">{{ number_format($stats['unread_count'] ?? 0) }}</strong>
+                    </div>
+                    <div class="read-rate-track mt-1" style="width: 100%;">
+                        <div class="read-rate-fill" style="width: {{ min(100, max(0, (float) ($stats['read_rate'] ?? 0))) }}%;"></div>
+                    </div>
                 </div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-icon kpi-icon-indigo"><i class="fa-solid fa-envelope-open-text"></i></div>
-                <div>
+                <div class="flex-grow-1">
                     <div class="kpi-value">{{ number_format($stats['unread_admin_count'] ?? 0) }}</div>
                     <div class="kpi-label">تنبيهات الإدارة غير المقروءة</div>
+                    <small class="text-muted fw-semibold" style="font-size: 0.72rem;">
+                        طلاب: {{ number_format($stats['total_students'] ?? 0) }} • معلمون: {{ number_format($stats['total_teachers'] ?? 0) }}
+                    </small>
                 </div>
             </div>
         </div>
@@ -898,89 +1027,457 @@
         </div>
         @endcanPerm
 
-        {{-- Admin Inbox Section --}}
-        <div class="exec-card">
-            <div class="exec-card-header">
-                <h3 class="exec-card-title">
+        {{-- Tabbed Admin Inbox & Sent Notification Delivery History --}}
+        @php
+            $currentTab = $activeTab ?? 'inbox';
+            $inboxFilterValues = $inboxFilters ?? ['status' => 'all', 'type' => 'all', 'search' => '', 'from' => '', 'to' => ''];
+            $historyFilterValues = $historyFilters ?? ['type' => 'all', 'channel' => 'all', 'status' => 'all', 'search' => '', 'from' => '', 'to' => ''];
+            $typesList = $typeCatalog ?? [];
+            $channelsList = $allFilterChannels ?? ($channels ?? []);
+        @endphp
+
+        <div class="exec-card" id="notificationsTabsCard">
+            {{-- Tab Navigation --}}
+            <div class="notif-nav-tabs" role="tablist">
+                <button type="button"
+                    class="notif-tab-btn {{ $currentTab === 'inbox' ? 'active' : '' }}"
+                    id="tabBtnInbox"
+                    data-bs-toggle="tab"
+                    data-bs-target="#tabPaneInbox"
+                    role="tab"
+                    aria-controls="tabPaneInbox"
+                    aria-selected="{{ $currentTab === 'inbox' ? 'true' : 'false' }}">
                     <i class="fa-solid fa-inbox text-success"></i>
-                    صندوق تنبيهات الإدارة
-                </h3>
-                @if(auth()->user()->unreadNotifications->count() > 0)
-                    <form action="{{ route('admin.notifications.readAll') }}" method="POST" class="m-0">
-                        @csrf
-                        <button type="submit" class="btn-mark-all" onclick="this.innerHTML='<i class=\'fa-solid fa-spinner fa-spin\'></i> جاري التحديث...'; this.style.pointerEvents='none';">
-                            <i class="fa-solid fa-check-double text-success"></i> تحديد الكل كمقروء
-                        </button>
-                    </form>
-                @endif
+                    <span>إشعاراتي / الوارد</span>
+                    @if(($stats['unread_admin_count'] ?? 0) > 0)
+                        <span class="badge bg-danger rounded-pill">{{ $stats['unread_admin_count'] }}</span>
+                    @endif
+                </button>
+
+                <button type="button"
+                    class="notif-tab-btn {{ $currentTab === 'history' ? 'active' : '' }}"
+                    id="tabBtnHistory"
+                    data-bs-toggle="tab"
+                    data-bs-target="#tabPaneHistory"
+                    role="tab"
+                    aria-controls="tabPaneHistory"
+                    aria-selected="{{ $currentTab === 'history' ? 'true' : 'false' }}">
+                    <i class="fa-solid fa-chart-bar text-success"></i>
+                    <span>سجل الإشعارات المرسلة وتفاصيل الوصول</span>
+                    <span class="badge bg-success-subtle text-success rounded-pill">{{ number_format($stats['total_campaigns'] ?? 0) }}</span>
+                </button>
             </div>
 
-            <div class="exec-card-body">
-                <div id="notificationsWrapper">
-                    @forelse($notifications as $notification)
-                        @php
-                            $data = is_array($notification->data) ? $notification->data : [];
-                            $type = $data['type'] ?? 'default';
-                            $isUnread = is_null($notification->read_at);
+            <div class="tab-content exec-card-body">
+                {{-- TAB 1: ADMIN INBOX --}}
+                <div class="tab-pane fade {{ $currentTab === 'inbox' ? 'show active' : '' }}" id="tabPaneInbox" role="tabpanel" aria-labelledby="tabBtnInbox">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h5 class="fw-bold text-dark m-0">صندوق تنبيهات الإدارة</h5>
+                            <small class="text-muted">إشعارات التسجيل والطلبات والسحوبات والتنبيهات الواردة لحسابك.</small>
+                        </div>
+                        @if(($stats['unread_admin_count'] ?? 0) > 0)
+                            <form action="{{ route('admin.notifications.readAll') }}" method="POST" class="m-0">
+                                @csrf
+                                <button type="submit" class="btn-mark-all" onclick="this.innerHTML='<i class=\'fa-solid fa-spinner fa-spin\'></i> جاري التحديث...'; this.style.pointerEvents='none';">
+                                    <i class="fa-solid fa-check-double text-success"></i> تحديد الكل كمقروء
+                                </button>
+                            </form>
+                        @endif
+                    </div>
 
-                            $icons = [
-                                'new_student' => ['icon' => 'fa-user-graduate', 'class' => 'icon-student'],
-                                'new_order' => ['icon' => 'fa-sack-dollar', 'class' => 'icon-order'],
-                                'new_withdrawal' => ['icon' => 'fa-money-bill-transfer', 'class' => 'icon-withdrawal'],
-                                'withdrawal_cancelled' => ['icon' => 'fa-ban', 'class' => 'icon-cancel'],
-                                'new_teacher_application' => ['icon' => 'fa-chalkboard-user', 'class' => 'icon-teacher'],
-                                'admin_broadcast' => ['icon' => 'fa-bullhorn', 'class' => 'icon-broadcast'],
-                            ];
-                            $iconData = $icons[$type] ?? ['icon' => 'fa-bell', 'class' => 'bg-light text-secondary'];
-                        @endphp
-
-                        <div class="inbox-card {{ $isUnread ? 'is-unread' : '' }}">
-                            @if($isUnread) <span class="unread-dot"></span> @endif
-
-                            <div class="notif-icon-wrap {{ $iconData['class'] }}">
-                                <i class="fa-solid {{ $iconData['icon'] }}"></i>
+                    {{-- Inbox Filter Bar --}}
+                    <form action="{{ route('admin.notifications.index') }}" method="GET" class="filter-bar-box" id="inboxFilterForm">
+                        <input type="hidden" name="tab" value="inbox">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-3">
+                                <label class="form-label small fw-bold text-muted mb-1">بحث في العنوان أو النص</label>
+                                <input type="text" name="inbox_search" class="form-control" value="{{ $inboxFilterValues['search'] }}" placeholder="ابحث بكلمة مفتاحية...">
                             </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-bold text-muted mb-1">الحالة</label>
+                                <select name="inbox_status" class="form-select">
+                                    <option value="all" {{ $inboxFilterValues['status'] === 'all' ? 'selected' : '' }}>الكل</option>
+                                    <option value="unread" {{ $inboxFilterValues['status'] === 'unread' ? 'selected' : '' }}>غير مقروء</option>
+                                    <option value="read" {{ $inboxFilterValues['status'] === 'read' ? 'selected' : '' }}>مقروء</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-bold text-muted mb-1">النوع</label>
+                                <select name="inbox_type" class="form-select">
+                                    <option value="all">جميع الأنواع</option>
+                                    @foreach($typesList as $tKey => $tMeta)
+                                        <option value="{{ $tKey }}" {{ $inboxFilterValues['type'] === $tKey ? 'selected' : '' }}>
+                                            {{ $tMeta['label'] }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-bold text-muted mb-1">من تاريخ</label>
+                                <input type="date" name="inbox_from" class="form-control" value="{{ $inboxFilterValues['from'] }}">
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-bold text-muted mb-1">إلى تاريخ</label>
+                                <input type="date" name="inbox_to" class="form-control" value="{{ $inboxFilterValues['to'] }}">
+                            </div>
+                            <div class="col-12 col-md-1 d-flex gap-1">
+                                <button type="submit" class="btn btn-success btn-sm w-100 fw-bold" style="border-radius:10px;padding:7px 10px;" title="تصفية">
+                                    <i class="fa-solid fa-filter"></i>
+                                </button>
+                                <a href="{{ route('admin.notifications.index', ['tab' => 'inbox']) }}" class="btn btn-outline-secondary btn-sm fw-bold" style="border-radius:10px;padding:7px 10px;" title="إعادة ضبط">
+                                    <i class="fa-solid fa-rotate-left"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </form>
 
-                            <div class="flex-grow-1">
-                                <h4 class="inbox-title">{{ $data['title'] ?? 'تنبيه نظام' }}</h4>
-                                <p class="inbox-msg">{{ $data['body'] ?? ($data['message'] ?? '') }}</p>
+                    <div id="notificationsWrapper">
+                        @forelse($notifications as $notification)
+                            @php
+                                $data = is_array($notification->data) ? $notification->data : [];
+                                $type = $data['type'] ?? 'default';
+                                $isUnread = is_null($notification->read_at);
 
-                                <div class="inbox-footer">
-                                    <span><i class="fa-regular fa-clock me-1"></i> {{ $notification->created_at->diffForHumans() }}</span>
+                                $icons = [
+                                    'new_student' => ['icon' => 'fa-user-graduate', 'class' => 'icon-student'],
+                                    'new_order' => ['icon' => 'fa-sack-dollar', 'class' => 'icon-order'],
+                                    'new_withdrawal' => ['icon' => 'fa-money-bill-transfer', 'class' => 'icon-withdrawal'],
+                                    'withdrawal_cancelled' => ['icon' => 'fa-ban', 'class' => 'icon-cancel'],
+                                    'new_teacher_application' => ['icon' => 'fa-chalkboard-user', 'class' => 'icon-teacher'],
+                                    'admin_broadcast' => ['icon' => 'fa-bullhorn', 'class' => 'icon-broadcast'],
+                                ];
+                                $iconData = $icons[$type] ?? ['icon' => 'fa-bell', 'class' => 'bg-light text-secondary'];
+                                $typeMeta = $typesList[$type] ?? ['label' => 'تنبيه نظام', 'badge_class' => 'bg-secondary-subtle text-secondary'];
+                            @endphp
 
-                                    @if($isUnread)
-                                        <form action="{{ route('admin.notifications.read', $notification->id) }}" method="POST" class="m-0">
-                                            @csrf
-                                            <button type="submit" class="btn-mark-single" onclick="this.innerHTML='<i class=\'fa-solid fa-spinner fa-spin\'></i>'; this.style.pointerEvents='none';">
-                                                تحديد كمقروء <i class="fa-solid fa-check ms-1"></i>
-                                            </button>
-                                        </form>
-                                    @else
-                                        <span class="text-success fw-bold"><i class="fa-solid fa-check-double me-1"></i> مقروء</span>
-                                    @endif
+                            <div class="inbox-card {{ $isUnread ? 'is-unread' : '' }}">
+                                @if($isUnread) <span class="unread-dot"></span> @endif
+
+                                <div class="notif-icon-wrap {{ $iconData['class'] }}">
+                                    <i class="fa-solid {{ $iconData['icon'] }}"></i>
+                                </div>
+
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                        <h4 class="inbox-title m-0">{{ $data['title'] ?? 'تنبيه نظام' }}</h4>
+                                        <span class="badge rounded-pill {{ $typeMeta['badge_class'] }}" style="font-size: 0.7rem;">
+                                            {{ $typeMeta['label'] }}
+                                        </span>
+                                    </div>
+                                    <p class="inbox-msg">{{ $data['body'] ?? ($data['message'] ?? '') }}</p>
+
+                                    <div class="inbox-footer flex-wrap gap-2">
+                                        <span>
+                                            <i class="fa-regular fa-clock me-1"></i>
+                                            {{ $notification->created_at ? $notification->created_at->diffForHumans() : '' }}
+                                            <span class="ms-1 text-muted">({{ $notification->created_at ? $notification->created_at->format('Y-m-d h:i A') : '' }})</span>
+                                        </span>
+
+                                        <div class="d-flex align-items-center gap-3">
+                                            @if($isUnread)
+                                                <form action="{{ route('admin.notifications.read', $notification->id) }}" method="POST" class="m-0">
+                                                    @csrf
+                                                    <button type="submit" class="btn-mark-single" onclick="this.innerHTML='<i class=\'fa-solid fa-spinner fa-spin\'></i>'; this.style.pointerEvents='none';">
+                                                        تحديد كمقروء <i class="fa-solid fa-check ms-1"></i>
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <span class="text-success fw-bold"><i class="fa-solid fa-check-double me-1"></i> مقروء</span>
+                                            @endif
+
+                                            <form action="{{ route('admin.notifications.destroy', $notification->id) }}" method="POST" class="m-0" onsubmit="return confirm('هل تريد حذف هذا الإشعار من صندوقك؟');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn-delete-notif" title="حذف الإشعار">
+                                                    <i class="fa-regular fa-trash-can me-1"></i> حذف
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
+                        @empty
+                            <div class="empty-inbox" id="emptyStateBox">
+                                <i class="fa-regular fa-bell-slash fa-2x text-muted mb-2"></i>
+                                <h5 class="fw-bold text-dark mb-1">لا توجد تنبيهات مطابقة حالياً</h5>
+                                <p class="text-muted small mb-0">ستظهر هنا جميع تنبيهات التسجيل والطلبات والسحوبات فور حدوثها.</p>
+                            </div>
+                        @endforelse
+                    </div>
+
+                    @if($notifications->hasPages())
+                        <div class="mt-4 d-flex justify-content-center">
+                            {!! $notifications->links('pagination::bootstrap-5') !!}
                         </div>
-                    @empty
-                        <div class="empty-inbox" id="emptyStateBox">
-                            <i class="fa-regular fa-bell-slash fa-2x text-muted mb-2"></i>
-                            <h5 class="fw-bold text-dark mb-1">لا توجد تنبيهات إدارية حالياً</h5>
-                            <p class="text-muted small mb-0">ستظهر هنا جميع تنبيهات التسجيل والطلبات والسحوبات فور حدوثها.</p>
-                        </div>
-                    @endforelse
+                    @endif
                 </div>
 
-                @if($notifications->hasPages())
-                    <div class="mt-4 d-flex justify-content-center">
-                        {!! $notifications->links('pagination::bootstrap-5') !!}
+                {{-- TAB 2: SENT & SYSTEM NOTIFICATION HISTORY + DELIVERY ANALYTICS --}}
+                <div class="tab-pane fade {{ $currentTab === 'history' ? 'show active' : '' }}" id="tabPaneHistory" role="tabpanel" aria-labelledby="tabBtnHistory">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h5 class="fw-bold text-dark m-0">سجل الإشعارات المرسلة وتفاصيل الوصول</h5>
+                            <small class="text-muted">تجميع ذكي لجميع الإشعارات الجماعية وإشعارات النظام مع نسب القراءة والمستلمين.</small>
+                        </div>
+                        <span class="badge bg-light text-dark border rounded-pill px-3 py-2 fw-bold">
+                            إجمالي الحملات: {{ number_format($sentHistory->total()) }}
+                        </span>
                     </div>
-                @endif
+
+                    {{-- History Filter Bar --}}
+                    <form action="{{ route('admin.notifications.index') }}" method="GET" class="filter-bar-box" id="historyFilterForm">
+                        <input type="hidden" name="tab" value="history">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-lg-3">
+                                <label class="form-label small fw-bold text-muted mb-1">بحث في العنوان أو الرسالة</label>
+                                <input type="text" name="history_search" class="form-control" value="{{ $historyFilterValues['search'] }}" placeholder="ابحث بعنوان أو محتوى الإشعار...">
+                            </div>
+                            <div class="col-6 col-md-3 col-lg-2">
+                                <label class="form-label small fw-bold text-muted mb-1">النوع / التصنيف</label>
+                                <select name="history_type" class="form-select">
+                                    <option value="all">جميع الأنواع</option>
+                                    @foreach($typesList as $tKey => $tMeta)
+                                        <option value="{{ $tKey }}" {{ $historyFilterValues['type'] === $tKey ? 'selected' : '' }}>
+                                            {{ $tMeta['label'] }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3 col-lg-2">
+                                <label class="form-label small fw-bold text-muted mb-1">القناة</label>
+                                <select name="history_channel" class="form-select">
+                                    <option value="all">جميع القنوات</option>
+                                    @foreach($channelsList as $cKey => $cLabel)
+                                        <option value="{{ $cKey }}" {{ $historyFilterValues['channel'] === $cKey ? 'selected' : '' }}>
+                                            {{ $cLabel }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2 col-lg-2">
+                                <label class="form-label small fw-bold text-muted mb-1">حالة القراءة</label>
+                                <select name="history_status" class="form-select">
+                                    <option value="all" {{ $historyFilterValues['status'] === 'all' ? 'selected' : '' }}>الكل</option>
+                                    <option value="has_unread" {{ $historyFilterValues['status'] === 'has_unread' ? 'selected' : '' }}>بها غير مقروء</option>
+                                    <option value="all_read" {{ $historyFilterValues['status'] === 'all_read' ? 'selected' : '' }}>مقروءة بالكامل</option>
+                                    <option value="unread_only" {{ $historyFilterValues['status'] === 'unread_only' ? 'selected' : '' }}>لم تُقرأ بعد</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2 col-lg-1">
+                                <label class="form-label small fw-bold text-muted mb-1">من</label>
+                                <input type="date" name="history_from" class="form-control px-2" value="{{ $historyFilterValues['from'] }}">
+                            </div>
+                            <div class="col-6 col-md-2 col-lg-1">
+                                <label class="form-label small fw-bold text-muted mb-1">إلى</label>
+                                <input type="date" name="history_to" class="form-control px-2" value="{{ $historyFilterValues['to'] }}">
+                            </div>
+                            <div class="col-6 col-md-12 col-lg-1 d-flex gap-1">
+                                <button type="submit" class="btn btn-success btn-sm w-100 fw-bold" style="border-radius:10px;padding:7px 10px;" title="تصفية">
+                                    <i class="fa-solid fa-filter"></i>
+                                </button>
+                                <a href="{{ route('admin.notifications.index', ['tab' => 'history']) }}" class="btn btn-outline-secondary btn-sm fw-bold" style="border-radius:10px;padding:7px 10px;" title="إعادة ضبط">
+                                    <i class="fa-solid fa-rotate-left"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </form>
+
+                    @if($sentHistory->count() > 0)
+                        <div class="table-responsive border rounded-4">
+                            <table class="table table-hover align-middle mb-0 history-table">
+                                <thead>
+                                    <tr>
+                                        <th>الإشعار والمحتوى</th>
+                                        <th>النوع / التصنيف</th>
+                                        <th>الوصول</th>
+                                        <th>القراءة</th>
+                                        <th>نسبة القراءة</th>
+                                        <th>تاريخ الإرسال</th>
+                                        <th class="text-center">التفاصيل</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($sentHistory as $item)
+                                        <tr>
+                                            <td style="max-width: 310px;">
+                                                <div class="fw-bold text-dark text-truncate" title="{{ $item->title }}">{{ $item->title }}</div>
+                                                <div class="text-muted small text-truncate" title="{{ $item->body }}">
+                                                    {{ \Illuminate\Support\Str::limit($item->body, 78) }}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="badge rounded-pill px-2 py-1 {{ $item->badge_class }}">
+                                                    <i class="fa-solid {{ $item->icon }} me-1"></i>
+                                                    {{ $item->type_label }}
+                                                </span>
+                                                <div class="small text-muted mt-1" style="font-size: 0.72rem;">
+                                                    {{ $item->category_label }} • {{ $item->channel_label }}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-light text-dark border rounded-pill px-3 py-1 fw-bold">
+                                                    وصلت لـ {{ number_format($item->reached_count) }} مستخدم
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div class="d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                                                    <span class="text-success fw-bold">
+                                                        <i class="fa-solid fa-check-double me-1"></i> قرأها {{ number_format($item->read_count) }}
+                                                    </span>
+                                                    <span class="text-muted">
+                                                        <i class="fa-regular fa-envelope me-1"></i> غير مقروء {{ number_format($item->unread_count) }}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div class="fw-bold text-dark small mb-1">{{ number_format($item->read_rate, 1) }}%</div>
+                                                <div class="read-rate-track">
+                                                    <div class="read-rate-fill" style="width: {{ min(100, max(0, $item->read_rate)) }}%;"></div>
+                                                </div>
+                                            </td>
+                                            <td class="text-muted small" style="white-space: nowrap;">
+                                                <div class="fw-semibold text-dark">{{ $item->sent_at_formatted }}</div>
+                                                <span style="font-size: 0.72rem;">{{ $item->sent_at_human }}</span>
+                                            </td>
+                                            <td class="text-center">
+                                                <button type="button"
+                                                    class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold js-open-details-modal"
+                                                    data-details-url="{{ route('admin.notifications.history.details', $item->sample_id) }}">
+                                                    <i class="fa-regular fa-eye me-1"></i> عرض التفاصيل
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @if($sentHistory->hasPages())
+                            <div class="mt-4 d-flex justify-content-center">
+                                {!! $sentHistory->links('pagination::bootstrap-5') !!}
+                            </div>
+                        @endif
+                    @else
+                        <div class="empty-inbox">
+                            <i class="fa-regular fa-folder-open fa-2x text-muted mb-2"></i>
+                            <h5 class="fw-bold text-dark mb-1">لا توجد إشعارات مرسلة مطابقة للبحث</h5>
+                            <p class="text-muted small mb-0">جرب تغيير الفلاتر أو أرسل أول بث جماعي ليظهر هنا مع تحليلات الوصول والقراءة.</p>
+                        </div>
+                    @endif
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
+@endsection
+
+@section('modals')
+    {{-- Notification Delivery Details & Recipients Breakdown Modal --}}
+    <div class="modal fade" id="notificationDetailsModal" tabindex="-1" aria-labelledby="notificationDetailsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+                <div class="modal-header text-white border-0" style="background: linear-gradient(135deg, #1a4d2e 0%, #0d9488 100%); padding: 18px 24px;">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-chart-column fs-5"></i>
+                        <h5 class="modal-title fw-bold m-0" id="notificationDetailsModalLabel">تفاصيل الإشعار والوصول</h5>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    <div id="detailsModalLoader" class="text-center py-5">
+                        <div class="spinner-border text-success mb-2" role="status"></div>
+                        <div class="text-muted small fw-bold">جاري تحميل تفاصيل الإشعار والمستلمين...</div>
+                    </div>
+
+                    <div id="detailsModalError" class="alert alert-danger rounded-3 d-none"></div>
+
+                    <div id="detailsModalContent" class="d-none">
+                        {{-- Full Title, Badges & Body --}}
+                        <div class="bg-light border rounded-4 p-3 mb-3">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                <h5 class="fw-bold text-dark m-0" id="detTitle"></h5>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <span class="badge rounded-pill px-2 py-1" id="detTypeBadge"></span>
+                                    <span class="badge bg-white text-dark border rounded-pill px-2 py-1" id="detChannelBadge"></span>
+                                </div>
+                            </div>
+                            <p class="text-secondary mb-2" id="detBody" style="white-space: pre-line; line-height: 1.6;"></p>
+                            <div id="detImageWrap" class="mb-2 d-none">
+                                <img id="detImage" src="" alt="صورة الإشعار" class="img-fluid rounded-3 border" style="max-height: 200px; object-fit: cover;">
+                            </div>
+                            <div class="d-flex flex-wrap gap-3 small text-muted pt-2 border-top">
+                                <span><i class="fa-regular fa-clock me-1"></i> <strong id="detSentAt"></strong></span>
+                                <span id="detActionWrap" class="d-none"><i class="fa-solid fa-link me-1"></i> <code id="detActionUrl"></code></span>
+                            </div>
+                        </div>
+
+                        {{-- Exact Delivery Stats --}}
+                        <div class="details-kpi-grid mb-4">
+                            <div class="details-kpi-pill">
+                                <div class="details-kpi-num" id="detStatReached">0</div>
+                                <div class="details-kpi-lbl">إجمالي الوصول</div>
+                            </div>
+                            <div class="details-kpi-pill">
+                                <div class="details-kpi-num text-success" id="detStatRead">0</div>
+                                <div class="details-kpi-lbl">قرأها</div>
+                            </div>
+                            <div class="details-kpi-pill">
+                                <div class="details-kpi-num text-danger" id="detStatUnread">0</div>
+                                <div class="details-kpi-lbl">غير مقروء</div>
+                            </div>
+                            <div class="details-kpi-pill">
+                                <div class="details-kpi-num text-primary" id="detStatRate">0%</div>
+                                <div class="details-kpi-lbl">نسبة القراءة</div>
+                            </div>
+                        </div>
+
+                        {{-- Recipients Filter & Table --}}
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <h6 class="fw-bold text-dark m-0">
+                                <i class="fa-solid fa-users text-success me-1"></i>
+                                قائمة المستلمين وحالة القراءة
+                            </h6>
+                            <div class="btn-group btn-group-sm" role="group" id="detStatusFilterGroup">
+                                <button type="button" class="btn btn-success js-det-status-btn active" data-status="all">الكل</button>
+                                <button type="button" class="btn btn-outline-success js-det-status-btn" data-status="read">مقروء</button>
+                                <button type="button" class="btn btn-outline-success js-det-status-btn" data-status="unread">غير مقروء</button>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive border rounded-3">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>المستخدم</th>
+                                        <th>الدور</th>
+                                        <th>الحالة</th>
+                                        <th>وقت القراءة</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="detRecipientsBody"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-3" id="detPaginationBar">
+                            <small class="text-muted" id="detPaginationInfo"></small>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="detPrevBtn" disabled>السابق</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="detNextBtn" disabled>التالي</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إغلاق</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('scripts')
@@ -1272,6 +1769,180 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (e) {
             console.warn('Echo initialization skipped:', e);
         }
+    }
+
+    // --- Delivery Analytics Details Modal (Safe DOM Rendering, Zero N+1 AJAX) ---
+    const detailsModalEl = document.getElementById('notificationDetailsModal');
+    if (detailsModalEl) {
+        let activeDetailsUrl = null;
+        let activeStatus = 'all';
+        let activePage = 1;
+
+        const loaderEl = document.getElementById('detailsModalLoader');
+        const errorEl = document.getElementById('detailsModalError');
+        const contentEl = document.getElementById('detailsModalContent');
+        const tbodyEl = document.getElementById('detRecipientsBody');
+        const prevBtn = document.getElementById('detPrevBtn');
+        const nextBtn = document.getElementById('detNextBtn');
+        const pageInfoEl = document.getElementById('detPaginationInfo');
+
+        async function loadDetails(url, status = 'all', page = 1) {
+            activeDetailsUrl = url;
+            activeStatus = status;
+            activePage = page;
+
+            loaderEl.classList.remove('d-none');
+            errorEl.classList.add('d-none');
+            contentEl.classList.add('d-none');
+
+            try {
+                const separator = url.includes('?') ? '&' : '?';
+                const res = await fetch(`${url}${separator}status=${encodeURIComponent(status)}&page=${encodeURIComponent(page)}`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json.status || !json.data) {
+                    throw new Error(json.message || 'تعذر تحميل تفاصيل الإشعار.');
+                }
+
+                const d = json.data;
+                document.getElementById('detTitle').textContent = d.title || '';
+                document.getElementById('detBody').textContent = d.body || '';
+                document.getElementById('detSentAt').textContent = `${d.sent_at || ''} (${d.sent_at_human || ''})`;
+
+                const typeBadge = document.getElementById('detTypeBadge');
+                typeBadge.textContent = d.type_label || d.type || '';
+                typeBadge.className = `badge rounded-pill px-2 py-1 ${d.badge_class || 'bg-secondary-subtle text-secondary'}`;
+
+                document.getElementById('detChannelBadge').textContent = `القناة: ${d.channel_label || d.channel_id || ''}`;
+
+                const imgWrap = document.getElementById('detImageWrap');
+                const imgEl = document.getElementById('detImage');
+                if (d.image_url) {
+                    imgEl.src = d.image_url;
+                    imgWrap.classList.remove('d-none');
+                } else {
+                    imgEl.src = '';
+                    imgWrap.classList.add('d-none');
+                }
+
+                const actWrap = document.getElementById('detActionWrap');
+                const actCode = document.getElementById('detActionUrl');
+                if (d.action_url) {
+                    actCode.textContent = d.action_url;
+                    actWrap.classList.remove('d-none');
+                } else {
+                    actWrap.classList.add('d-none');
+                }
+
+                const st = d.stats || {};
+                document.getElementById('detStatReached').textContent = Number(st.reached_count || 0).toLocaleString();
+                document.getElementById('detStatRead').textContent = Number(st.read_count || 0).toLocaleString();
+                document.getElementById('detStatUnread').textContent = Number(st.unread_count || 0).toLocaleString();
+                document.getElementById('detStatRate').textContent = `${Number(st.read_rate || 0).toFixed(1)}%`;
+
+                // Render recipients safely via DOM APIs (XSS-safe)
+                tbodyEl.innerHTML = '';
+                const recipients = Array.isArray(d.recipients) ? d.recipients : [];
+                if (recipients.length === 0) {
+                    const tr = document.createElement('tr');
+                    const td = document.createElement('td');
+                    td.colSpan = 4;
+                    td.className = 'text-center text-muted py-4 small';
+                    td.textContent = 'لا يوجد مستلمون مطابقون لهذا الفلتر.';
+                    tr.appendChild(td);
+                    tbodyEl.appendChild(tr);
+                } else {
+                    recipients.forEach((r) => {
+                        const tr = document.createElement('tr');
+
+                        const tdUser = document.createElement('td');
+                        const nameDiv = document.createElement('div');
+                        nameDiv.className = 'fw-bold text-dark small';
+                        nameDiv.textContent = r.name || '';
+                        const emailDiv = document.createElement('div');
+                        emailDiv.className = 'text-muted';
+                        emailDiv.style.fontSize = '0.74rem';
+                        emailDiv.textContent = r.email || '';
+                        tdUser.appendChild(nameDiv);
+                        tdUser.appendChild(emailDiv);
+
+                        const tdRole = document.createElement('td');
+                        const roleSpan = document.createElement('span');
+                        roleSpan.className = 'badge bg-light text-dark border rounded-pill';
+                        roleSpan.textContent = r.role_label || r.role || '';
+                        tdRole.appendChild(roleSpan);
+
+                        const tdStatus = document.createElement('td');
+                        const statusSpan = document.createElement('span');
+                        statusSpan.className = r.is_read
+                            ? 'badge bg-success-subtle text-success rounded-pill px-2'
+                            : 'badge bg-danger-subtle text-danger rounded-pill px-2';
+                        statusSpan.textContent = r.status_label || '';
+                        tdStatus.appendChild(statusSpan);
+
+                        const tdReadAt = document.createElement('td');
+                        tdReadAt.className = 'small text-muted';
+                        tdReadAt.textContent = r.read_at ? r.read_at : '—';
+
+                        tr.appendChild(tdUser);
+                        tr.appendChild(tdRole);
+                        tr.appendChild(tdStatus);
+                        tr.appendChild(tdReadAt);
+                        tbodyEl.appendChild(tr);
+                    });
+                }
+
+                const pg = d.pagination || { total: recipients.length, current_page: 1, last_page: 1 };
+                pageInfoEl.textContent = `صفحة ${pg.current_page} من ${pg.last_page} (الإجمالي: ${Number(pg.total).toLocaleString()})`;
+                prevBtn.disabled = pg.current_page <= 1;
+                nextBtn.disabled = pg.current_page >= pg.last_page;
+
+                document.querySelectorAll('.js-det-status-btn').forEach((btn) => {
+                    const isActive = btn.dataset.status === activeStatus;
+                    btn.classList.toggle('btn-success', isActive);
+                    btn.classList.toggle('btn-outline-success', !isActive);
+                    btn.classList.toggle('active', isActive);
+                });
+
+                loaderEl.classList.add('d-none');
+                contentEl.classList.remove('d-none');
+            } catch (err) {
+                loaderEl.classList.add('d-none');
+                errorEl.textContent = err.message || 'حدث خطأ أثناء تحميل التفاصيل.';
+                errorEl.classList.remove('d-none');
+            }
+        }
+
+        document.querySelectorAll('.js-open-details-modal').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const url = btn.dataset.detailsUrl;
+                if (!url) return;
+                const modal = bootstrap.Modal.getOrCreateInstance(detailsModalEl);
+                modal.show();
+                loadDetails(url, 'all', 1);
+            });
+        });
+
+        document.querySelectorAll('.js-det-status-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (!activeDetailsUrl) return;
+                loadDetails(activeDetailsUrl, btn.dataset.status || 'all', 1);
+            });
+        });
+
+        prevBtn?.addEventListener('click', () => {
+            if (activeDetailsUrl && activePage > 1) {
+                loadDetails(activeDetailsUrl, activeStatus, activePage - 1);
+            }
+        });
+
+        nextBtn?.addEventListener('click', () => {
+            if (activeDetailsUrl) {
+                loadDetails(activeDetailsUrl, activeStatus, activePage + 1);
+            }
+        });
     }
 });
 </script>
