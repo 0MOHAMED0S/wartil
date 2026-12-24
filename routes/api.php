@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Student\StudentBookingController;
 use App\Http\Controllers\Api\Student\StudentBuyPackageController;
 use App\Http\Controllers\Api\Student\StudentCallHistoryController;
 use App\Http\Controllers\Api\Student\StudentPackageController;
+use App\Http\Controllers\Api\Student\StudentSessionsLogController;
 use App\Http\Controllers\Api\Student\StudentTeacherController;
 use App\Http\Controllers\Api\Student\StudentTracksController;
 use App\Http\Controllers\Api\Student\StudentWalletController;
@@ -176,6 +177,10 @@ Route::prefix('student')->middleware('throttle:60,1')->group(function () {
         Route::get('teachers/{id}', [StudentTeacherController::class, 'show']);
         Route::post('/package/{id}/coupon', [StudentPackageController::class, 'getPrice']);
         Route::get('/{id}/available-slots', [StudentTeacherController::class, 'getTeacherAvailableSlots']);
+
+        // سجل الجلسات الموحّد (مكالمات خاصة + جلسات محجوزة + مقرأة)
+        Route::get('/sessions-log', [StudentSessionsLogController::class, 'index'])
+            ->name('api.student.sessions_log');
 
         // المكالمات الخاصة
         Route::post('/call/start', [PrivateCallController::class, 'startCall']);

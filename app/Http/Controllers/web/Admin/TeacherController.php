@@ -494,9 +494,10 @@ class TeacherController extends Controller
 
         // 2. تحديث بروفايل المعلم
         $profile->category_id = $request->category_id;
+        $uploadedPhotoPath = null;
         if ($request->hasFile('profile_photo')) {
-            $path = $request->file('profile_photo')->store('teachers/photos', 'public');
-            $profile->profile_photo_path = $path;
+            $uploadedPhotoPath = $request->file('profile_photo')->store('teachers/photos', 'public');
+            $profile->profile_photo_path = $uploadedPhotoPath;
         } elseif (empty($profile->profile_photo_path)) {
             $copiedPhoto = $this->resolveOrCopyApplicationPhoto(
                 $this->getRawModelAttribute($application, 'profile_photo_path')
@@ -507,9 +508,11 @@ class TeacherController extends Controller
         }
         $profile->save();
 
-        // 3. تحديث حالة الطلب فقط (للسماح بالدخول أو منعه)
-        // لا نقوم بتحديث الاسم أو الإيميل في جدول الطلبات للحفاظ على البيانات الأصلية
+        // 3. تحديث حالة الطلب ومزامنة الصورة المحدثة لمنع عرض صور قديمة
         $application->status = $request->status;
+        if ($uploadedPhotoPath !== null) {
+            $application->profile_photo_path = $uploadedPhotoPath;
+        }
         $application->save();
 
         $this->auditLog->log(

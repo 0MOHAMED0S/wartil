@@ -8,6 +8,7 @@ use App\Models\SlotBooking;
 use App\Models\TeacherReport;
 use App\Models\TeacherSlot;
 use App\Services\AgoraService;
+use App\Support\TeacherPhotoResolver;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -29,7 +30,12 @@ class StudentBookingController extends Controller
             $user = auth()->user();
             $now = Carbon::now();
 
-            $allBookings = SlotBooking::with(['slot.teacher.user'])
+            $allBookings = SlotBooking::with([
+                'slot.teacher' => fn ($query) => $query->withTrashed()->with([
+                    'user' => fn ($userQuery) => $userQuery->withTrashed(),
+                    'application',
+                ]),
+            ])
                 ->where('user_id', $user->id)
                 ->where('status', '!=', 'cancelled')
                 ->get();
@@ -76,8 +82,8 @@ class StudentBookingController extends Controller
                         'end_time' => $slot->end_time,
                     ],
                     'teacher' => [
-                        'name' => optional($teacher->user)->name ?? 'معلم ورتل',
-                        'photo' => $teacher->profile_photo_path ? asset('storage/'.$teacher->profile_photo_path) : null,
+                        'name' => optional($teacher?->user)->name ?? 'معلم ورتل',
+                        'photo' => TeacherPhotoResolver::resolve($teacher),
                     ],
                     'session_record' => [
                         'recording_url' => $recordingUrl,
@@ -110,7 +116,12 @@ class StudentBookingController extends Controller
             $now = Carbon::now();
             $perPage = $request->get('per_page', 10);
 
-            $bookingsPaginator = SlotBooking::with(['slot.teacher.user'])
+            $bookingsPaginator = SlotBooking::with([
+                'slot.teacher' => fn ($query) => $query->withTrashed()->with([
+                    'user' => fn ($userQuery) => $userQuery->withTrashed(),
+                    'application',
+                ]),
+            ])
                 ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
                 ->where('slot_bookings.user_id', $user->id)
                 ->whereIn('slot_bookings.status', ['scheduled', 'ongoing', 'completed'])
@@ -140,8 +151,8 @@ class StudentBookingController extends Controller
                     'date' => $slot->date,
                     'start_time' => $slot->start_time,
                     'end_time' => $slot->end_time,
-                    'teacher_name' => optional($teacher->user)->name ?? 'معلم ورتل',
-                    'teacher_photo' => $teacher->profile_photo_path ? asset('storage/'.$teacher->profile_photo_path) : null,
+                    'teacher_name' => optional($teacher?->user)->name ?? 'معلم ورتل',
+                    'teacher_photo' => TeacherPhotoResolver::resolve($teacher),
                     'call_id' => optional($callSession)->id,
                     'channel_name' => $booking->channel_name ?: optional($callSession)->channel_name,
                     'can_join' => $canJoin,
@@ -166,7 +177,12 @@ class StudentBookingController extends Controller
             $user = auth()->user();
             $perPage = $request->get('per_page', 10);
 
-            $history = SlotBooking::with(['slot.teacher.user', 'slot.teacher.application'])
+            $history = SlotBooking::with([
+                'slot.teacher' => fn ($query) => $query->withTrashed()->with([
+                    'user' => fn ($userQuery) => $userQuery->withTrashed(),
+                    'application',
+                ]),
+            ])
                 ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
                 ->where('slot_bookings.user_id', $user->id)
                 ->where(function ($query) {
@@ -203,11 +219,8 @@ class StudentBookingController extends Controller
                     ->where('started_at', $slotStart->toDateTimeString())
                     ->first();
 
-                // جلب صورة المعلم بأمان (في حال احتجتها أيضاً)
-                $teacherPhotoPath = $teacher?->application?->profile_photo_path ?? $teacher?->profile_photo_path;
-                $teacherImageUrl = $teacherPhotoPath
-                    ? (filter_var($teacherPhotoPath, FILTER_VALIDATE_URL) ? $teacherPhotoPath : asset('storage/'.ltrim($teacherPhotoPath, '/')))
-                    : null;
+                // جلب أحدث صورة للمعلم من البروفايل الحي أولاً ثم الرجوع لصورة الطلب عند الفراغ
+                $teacherImageUrl = TeacherPhotoResolver::resolve($teacher);
 
                 $recordingUrl = $booking->recording_url ?: optional($callSession)->recording_url;
                 $duration = ($booking->actual_duration !== null && ($booking->actual_duration > 0 || $booking->status === 'completed'))

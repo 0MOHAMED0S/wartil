@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\UserDeviceToken;
 use App\Services\AgoraService;
 use App\Services\NotificationCenterService;
+use App\Support\TeacherPhotoResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -340,9 +341,8 @@ class TeacherSessionController extends Controller
                     'app_id' => config('services.agora.app_id'),
                     'uid' => (int) $userId,
                     'teacher_name' => $teacherUser->name ?? 'غير متوفر',
-                    'teacher_image' => ($teacher && $teacher->profile_photo_path)
-                        ? url('storage/'.$teacher->profile_photo_path)
-                        : url('assets/images/default-avatar.png'),
+                    'teacher_image' => TeacherPhotoResolver::resolve($teacher?->loadMissing('application'), $teacherUser->name ?? null)
+                        ?? url('assets/images/default-avatar.png'),
                     'max_minutes_allowed' => (int) $session->duration_minutes,
                     'is_recording' => (bool) $session->is_recorded,
                 ],
@@ -564,7 +564,7 @@ class TeacherSessionController extends Controller
             $perPage = $request->query('per_page', 10);
 
             // 1️⃣ جلب الجلسات المباشرة والقادمة (المجدولة) التي لم ينتهِ وقتها بعد
-            $sessions = RecitationSession::with(['teacher.user'])
+            $sessions = RecitationSession::with(['teacher.user', 'teacher.application'])
                 ->whereIn('status', ['live', 'upcoming', 'scheduled'])
                 ->where('end_at', '>', now()) // استبعاد الجلسات التي انتهى وقتها الزمني
                 ->orderBy('start_at', 'asc') // الترتيب تصاعدياً (الأقرب أولاً)
@@ -589,7 +589,7 @@ class TeacherSessionController extends Controller
                     'id' => $session->id,
                     'title' => $session->title,
                     'teacher_name' => $teacherName,
-                    'teacher_avatar' => 'https://ui-avatars.com/api/?name='.urlencode($teacherName).'&background=0d9488&color=fff',
+                    'teacher_avatar' => TeacherPhotoResolver::resolve($session->teacher, $teacherName, true),
                     'status' => $session->status,
                     'start_at' => $startAt ? $startAt->format('Y-m-d H:i:s') : null,
                     'end_at' => $endAt ? $endAt->format('Y-m-d H:i:s') : null,
@@ -709,7 +709,7 @@ class TeacherSessionController extends Controller
                 $teacherUser = optional($teacher)->user;
                 $teacherName = $teacherUser->name ?? 'معلم ورتل';
 
-                $teacherPhotoPath = $teacher?->profile_photo_path ?? $teacher?->application?->profile_photo_path;
+                $teacherAvatar = TeacherPhotoResolver::resolve($teacher, $teacherName, true);
 
                 $attendanceId = $attendance ? (int) $attendance->id : null;
                 $isReported = in_array((int) $session->id, $reportedRecitationSessionIds, true)
@@ -719,9 +719,7 @@ class TeacherSessionController extends Controller
                     'id' => $session->id,
                     'title' => $session->title,
                     'teacher_name' => $teacherName,
-                    'teacher_avatar' => $teacherPhotoPath
-                        ? (filter_var($teacherPhotoPath, FILTER_VALIDATE_URL) ? $teacherPhotoPath : asset('storage/'.ltrim($teacherPhotoPath, '/')))
-                        : 'https://ui-avatars.com/api/?name='.urlencode($teacherName).'&background=0d9488&color=fff',
+                    'teacher_avatar' => $teacherAvatar,
                     'student_image_url' => $studentImageUrl,
                     'start_at' => $session->start_at ? $session->start_at->format('Y-m-d H:i:s') : null,
                     'end_at' => $session->end_at ? $session->end_at->format('Y-m-d H:i:s') : null,
