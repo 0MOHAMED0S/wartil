@@ -10,6 +10,7 @@ use App\Models\TeacherSlot;
 use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
 use App\Services\NotificationCenterService;
+use App\Services\StudentTeacherFilterService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -19,6 +20,100 @@ use Illuminate\Support\Facades\Schema;
 
 class StudentTeacherController extends Controller
 {
+    public function __construct(
+        private readonly StudentTeacherFilterService $teacherFilterService
+    ) {}
+
+    /**
+     * Batch-load student/call/slot/session stats for a page of teachers in O(1) SQL queries (zero N+1).
+     *
+     * @param  list<int>  $teacherIds
+     * @return array<int, array{students_count: int, calls_count: int, slots_count: int, sessions_count: int}>
+     */
+    private function getTeacherStatsBatch(array $teacherIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $teacherIds), fn ($id) => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $stats = [];
+        $uniqueStudents = [];
+        foreach ($ids as $id) {
+            $stats[$id] = [
+                'students_count' => 0,
+                'calls_count' => 0,
+                'slots_count' => 0,
+                'sessions_count' => 0,
+            ];
+            $uniqueStudents[$id] = [];
+        }
+
+        try {
+            if (Schema::hasTable('call_sessions')) {
+                $callRows = DB::table('call_sessions')
+                    ->whereIn('teacher_id', $ids)
+                    ->where('status', 'ended')
+                    ->get(['teacher_id', 'student_id']);
+
+                foreach ($callRows as $row) {
+                    $tid = (int) $row->teacher_id;
+                    $stats[$tid]['calls_count']++;
+                    if ($row->student_id !== null) {
+                        $uniqueStudents[$tid][$row->student_id] = true;
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            Log::error('Batch Call Stats Error: '.$e->getMessage());
+        }
+
+        try {
+            if (Schema::hasTable('slot_bookings') && Schema::hasTable('teacher_slots')) {
+                $slotRows = DB::table('slot_bookings')
+                    ->join('teacher_slots', 'slot_bookings.teacher_slot_id', '=', 'teacher_slots.id')
+                    ->whereIn('teacher_slots.teacher_id', $ids)
+                    ->where('slot_bookings.status', '!=', 'cancelled')
+                    ->get(['teacher_slots.teacher_id as teacher_id', 'slot_bookings.user_id as user_id']);
+
+                foreach ($slotRows as $row) {
+                    $tid = (int) $row->teacher_id;
+                    $stats[$tid]['slots_count']++;
+                    if ($row->user_id !== null) {
+                        $uniqueStudents[$tid][$row->user_id] = true;
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            Log::error('Batch Slot Stats Error: '.$e->getMessage());
+        }
+
+        try {
+            if (Schema::hasTable('session_students') && Schema::hasTable('recitation_sessions')) {
+                $sessionRows = DB::table('session_students')
+                    ->join('recitation_sessions', 'session_students.recitation_session_id', '=', 'recitation_sessions.id')
+                    ->whereIn('recitation_sessions.teacher_id', $ids)
+                    ->get(['recitation_sessions.teacher_id as teacher_id', 'session_students.user_id as user_id']);
+
+                foreach ($sessionRows as $row) {
+                    $tid = (int) $row->teacher_id;
+                    $stats[$tid]['sessions_count']++;
+                    if ($row->user_id !== null) {
+                        $uniqueStudents[$tid][$row->user_id] = true;
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            Log::error('Batch Session Stats Error: '.$e->getMessage());
+        }
+
+        foreach ($ids as $id) {
+            $stats[$id]['students_count'] = count($uniqueStudents[$id]);
+        }
+
+        return $stats;
+    }
+
     private function getTeacherStats($teacherId)
     {
         $stats = [
@@ -122,11 +217,13 @@ class StudentTeacherController extends Controller
     public function index(Request $request)
     {
         try {
-            $perPage = max(1, (int) $request->get('per_page', 10));
+            $perPage = $this->teacherFilterService->resolvePerPage($request, 10);
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
             $query = $this->eligibleTeachersQuery($student);
+            $this->teacherFilterService->applyFilters($query, $request, $student);
+            $this->teacherFilterService->applyOnlineFirstOrdering($query);
 
             $teachersPaginator = $query->with([
                 'profile' => function ($query) {
@@ -137,13 +234,18 @@ class StudentTeacherController extends Controller
                 'profile.user',
                 'tracks',
             ])
-                ->latest()
                 ->paginate($perPage);
 
-            $transformedCollection = $teachersPaginator->getCollection()
+            $validApplications = $teachersPaginator->getCollection()
                 ->filter(fn ($application) => $application->profile !== null)
-                ->values()
-                ->map(function ($application) {
+                ->values();
+
+            $statsByTeacher = $this->getTeacherStatsBatch(
+                $validApplications->pluck('profile.id')->filter()->values()->all()
+            );
+
+            $transformedCollection = $validApplications
+                ->map(function ($application) use ($statsByTeacher) {
                     $profile = $application->profile;
                     $user = optional($profile)->user;
                     $teacherId = $profile->id ?? null;
@@ -151,7 +253,14 @@ class StudentTeacherController extends Controller
                     $name = $user->name ?? $application->full_name;
                     $photoUrl = $this->resolveTeacherPhotoUrl($profile, $application, $name);
 
-                    $stats = $this->getTeacherStats($teacherId);
+                    $stats = $teacherId !== null && isset($statsByTeacher[$teacherId])
+                        ? $statsByTeacher[$teacherId]
+                        : [
+                            'students_count' => 0,
+                            'calls_count' => 0,
+                            'slots_count' => 0,
+                            'sessions_count' => 0,
+                        ];
 
                     return [
                         'id' => $teacherId,
@@ -698,12 +807,15 @@ class StudentTeacherController extends Controller
     public function featuredTeachers(Request $request)
     {
         try {
-            $perPage = max(1, (int) $request->query('per_page', 5));
-            $currentPage = max(1, (int) (\Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1));
+            $perPage = $this->teacherFilterService->resolvePerPage($request, 5);
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
-            $teachersQuery = $this->eligibleTeachersQuery($student)
+            $teachersQuery = $this->eligibleTeachersQuery($student);
+            $this->teacherFilterService->applyFilters($teachersQuery, $request, $student);
+            $this->teacherFilterService->applyOnlineFirstOrdering($teachersQuery);
+
+            $teachersPaginator = $teachersQuery
                 ->with([
                     'profile' => function ($query) {
                         $query->withAvg('ratings', 'rating')
@@ -712,24 +824,18 @@ class StudentTeacherController extends Controller
                     },
                     'profile.user',
                     'tracks',
-                ]);
+                ])
+                ->paginate($perPage);
 
-            $allTeachers = $teachersQuery->get()
-                ->sort(function ($a, $b) {
-                    $ratingCmp = ((float) (optional($b->profile)->ratings_avg_rating ?? 0))
-                        <=> ((float) (optional($a->profile)->ratings_avg_rating ?? 0));
-                    if ($ratingCmp !== 0) {
-                        return $ratingCmp;
-                    }
-
-                    return ((int) ($b->experience_years ?? 0)) <=> ((int) ($a->experience_years ?? 0));
-                })
+            $paginatedItems = $teachersPaginator->getCollection()
+                ->filter(fn ($application) => $application->profile !== null)
                 ->values();
 
-            $total = $allTeachers->count();
-            $paginatedItems = $allTeachers->slice(($currentPage - 1) * $perPage, $perPage)->values();
+            $statsByTeacher = $this->getTeacherStatsBatch(
+                $paginatedItems->pluck('profile.id')->filter()->values()->all()
+            );
 
-            $formattedTeachers = $paginatedItems->map(function ($application) {
+            $formattedTeachers = $paginatedItems->map(function ($application) use ($statsByTeacher) {
                 $profile = $application->profile;
                 $user = optional($profile)->user;
                 $teacherId = optional($profile)->id;
@@ -737,7 +843,14 @@ class StudentTeacherController extends Controller
                 $name = optional($user)->name ?? $application->full_name;
                 $photoUrl = $this->resolveTeacherPhotoUrl($profile, $application, $name);
 
-                $stats = $this->getTeacherStats($teacherId);
+                $stats = $teacherId !== null && isset($statsByTeacher[$teacherId])
+                    ? $statsByTeacher[$teacherId]
+                    : [
+                        'students_count' => 0,
+                        'calls_count' => 0,
+                        'slots_count' => 0,
+                        'sessions_count' => 0,
+                    ];
 
                 $rating = optional($profile)->ratings_avg_rating !== null
                     ? (float) number_format($profile->ratings_avg_rating, 1, '.', '')
@@ -792,10 +905,10 @@ class StudentTeacherController extends Controller
                 'data' => [
                     'teachers' => $formattedTeachers,
                     'pagination' => [
-                        'total' => $total,
-                        'per_page' => (int) $perPage,
-                        'current_page' => $currentPage,
-                        'total_pages' => (int) ceil($total / $perPage) ?: 1,
+                        'total' => $teachersPaginator->total(),
+                        'per_page' => (int) $teachersPaginator->perPage(),
+                        'current_page' => $teachersPaginator->currentPage(),
+                        'total_pages' => $teachersPaginator->lastPage(),
                     ],
                 ],
             ], 200);

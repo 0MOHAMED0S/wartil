@@ -68,7 +68,11 @@ class Teacher extends Model
 
     public function getAverageRatingAttribute()
     {
-        return round($this->ratings()->avg('rating'), 1) ?: 0;
+        if (array_key_exists('ratings_avg_rating', $this->attributes)) {
+            return round((float) ($this->attributes['ratings_avg_rating'] ?? 0), 1) ?: 0;
+        }
+
+        return round((float) ($this->ratings()->avg('rating') ?? 0), 1) ?: 0;
     }
 
     // Add this to your $appends array to include it in API responses automatically
