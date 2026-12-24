@@ -11,6 +11,7 @@ use App\Models\UserDeviceToken;
 use App\Models\UserPackage;
 use App\Services\NotificationCenterService;
 use App\Services\StudentTeacherFilterService;
+use App\Support\TeacherPhotoResolver;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -190,16 +191,31 @@ class StudentTeacherController extends Controller
 
     private function resolveTeacherPhotoUrl($profile, Teacher_application $application, string $name): string
     {
-        $rawProfilePhoto = optional($profile)->profile_photo_path;
-        $photoPath = ! empty($rawProfilePhoto) ? $rawProfilePhoto : $application->profile_photo_path;
+        return (string) TeacherPhotoResolver::resolve($profile, $name, true, $application);
+    }
 
-        if (! empty($photoPath)) {
-            return filter_var($photoPath, FILTER_VALIDATE_URL)
-                ? $photoPath
-                : asset('storage/'.ltrim($photoPath, '/'));
+    /**
+     * Batch-fetch the authenticated student's favorited `teacher_applications.id` values in 1 O(1) SQL query.
+     *
+     * @param  list<int>  $applicationIds
+     * @return array<int, true>
+     */
+    private function getStudentFavoriteApplicationIds($student, array $applicationIds = []): array
+    {
+        if (! $student || ! Schema::hasTable('favorites')) {
+            return [];
         }
 
-        return 'https://ui-avatars.com/api/?name='.urlencode($name).'&background=1a4d2e&color=fff&size=128';
+        $query = DB::table('favorites')->where('student_id', $student->id);
+
+        if ($applicationIds !== []) {
+            $query->whereIn('teacher_id', array_values(array_unique(array_map('intval', $applicationIds))));
+        }
+
+        return $query
+            ->pluck('teacher_id')
+            ->mapWithKeys(fn ($id) => [(int) $id => true])
+            ->all();
     }
 
     private function eligibleTeachersQuery($student)
@@ -244,8 +260,13 @@ class StudentTeacherController extends Controller
                 $validApplications->pluck('profile.id')->filter()->values()->all()
             );
 
+            $favoriteAppIds = $this->getStudentFavoriteApplicationIds(
+                $student,
+                $validApplications->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+            );
+
             $transformedCollection = $validApplications
-                ->map(function ($application) use ($statsByTeacher) {
+                ->map(function ($application) use ($statsByTeacher, $favoriteAppIds) {
                     $profile = $application->profile;
                     $user = optional($profile)->user;
                     $teacherId = $profile->id ?? null;
@@ -268,6 +289,7 @@ class StudentTeacherController extends Controller
                         'name' => $name,
                         'photo_url' => $photoUrl,
                         'is_online' => (bool) ($profile->is_online ?? false),
+                        'is_favorite' => isset($favoriteAppIds[(int) $application->id]),
 
                         'rating' => (float) number_format(optional($profile)->ratings_avg_rating ?? 0, 1, '.', ''),
                         'reviews_count' => (int) (optional($profile)->ratings_count ?? 0),
@@ -342,6 +364,14 @@ class StudentTeacherController extends Controller
 
             $application = $teacher->application;
             $stats = $this->getTeacherStats($teacher->id);
+            $authUser = auth()->user();
+            $student = $authUser ? ($authUser->student ?? $authUser->studentProfile) : null;
+            $isFavorite = ($student && $teacher->teacher_application_id && Schema::hasTable('favorites'))
+                ? DB::table('favorites')
+                    ->where('student_id', $student->id)
+                    ->where('teacher_id', (int) $teacher->teacher_application_id)
+                    ->exists()
+                : false;
 
             return response()->json([
                 'status' => true,
@@ -350,12 +380,9 @@ class StudentTeacherController extends Controller
                     'id' => $teacher->id,
                     'application_id' => $teacher->teacher_application_id,
                     'name' => optional($teacher->user)->name ?? optional($application)->full_name,
-                    'photo_url' => $teacher->profile_photo_path
-                        ? (filter_var($teacher->profile_photo_path, FILTER_VALIDATE_URL)
-                            ? $teacher->profile_photo_path
-                            : asset('storage/'.ltrim($teacher->profile_photo_path, '/')))
-                        : null,
+                    'photo_url' => TeacherPhotoResolver::resolve($teacher, null, false, $application),
                     'is_online' => (bool) $teacher->is_online,
+                    'is_favorite' => (bool) $isFavorite,
                     'rating' => (float) number_format($teacher->ratings_avg_rating ?? 5.0, 1, '.', ''),
                     'reviews_count' => (int) ($teacher->ratings_count ?? 0),
 
@@ -835,7 +862,12 @@ class StudentTeacherController extends Controller
                 $paginatedItems->pluck('profile.id')->filter()->values()->all()
             );
 
-            $formattedTeachers = $paginatedItems->map(function ($application) use ($statsByTeacher) {
+            $favoriteAppIds = $this->getStudentFavoriteApplicationIds(
+                $student,
+                $paginatedItems->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+            );
+
+            $formattedTeachers = $paginatedItems->map(function ($application) use ($statsByTeacher, $favoriteAppIds) {
                 $profile = $application->profile;
                 $user = optional($profile)->user;
                 $teacherId = optional($profile)->id;
@@ -862,6 +894,7 @@ class StudentTeacherController extends Controller
                     'name' => $name,
                     'photo_url' => $photoUrl,
                     'is_online' => (bool) optional($profile)->is_online,
+                    'is_favorite' => isset($favoriteAppIds[(int) $application->id]),
 
                     'rating' => $rating,
                     'reviews_count' => (int) (optional($profile)->ratings_count ?? 0),

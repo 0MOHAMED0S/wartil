@@ -730,6 +730,7 @@ class StudentTeachersFilteringTest extends TestCase
             'name',
             'photo_url',
             'is_online',
+            'is_favorite',
             'rating',
             'reviews_count',
             'students_count',
@@ -765,6 +766,7 @@ class StudentTeachersFilteringTest extends TestCase
             $this->assertIsInt($item['application_id']);
             $this->assertIsString($item['name']);
             $this->assertIsBool($item['is_online']);
+            $this->assertIsBool($item['is_favorite']);
             $this->assertSame(4.5, (float) $item['rating']);
             $this->assertSame(2, $item['reviews_count']);
             $this->assertSame(1, $item['calls_count']);
