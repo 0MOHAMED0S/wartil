@@ -182,6 +182,16 @@ class StudentTeacherFilterService
     public function applyFilters(Builder $query, Request $request, $student): void
     {
         $this->applyTrackFilter($query, $request, $student);
+        $this->applyAttributeFilters($query, $request);
+    }
+
+    /**
+     * Apply non-track attribute filters (status, search, nationality, language, riwaya, rating)
+     * directly in SQL BEFORE paginate(). Used on path-scoped track endpoints where `{trackId}`
+     * must not be overridden by `specialty_id` / `track` query parameters.
+     */
+    public function applyAttributeFilters(Builder $query, Request $request): void
+    {
         $this->applyStatusFilter($query, $request);
         $this->applySearchFilter($query, $request);
         $this->applyNationalityFilter($query, $request);

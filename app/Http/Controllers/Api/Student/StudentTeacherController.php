@@ -959,8 +959,7 @@ class StudentTeacherController extends Controller
     {
         try {
             $trackId = (int) $trackId;
-            $perPage = max(1, (int) $request->query('per_page', 10));
-            $currentPage = max(1, (int) (\Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1));
+            $perPage = $this->teacherFilterService->resolvePerPage($request, 15);
             $user = auth()->user();
             $student = $user ? ($user->student ?? $user->studentProfile) : null;
 
@@ -969,60 +968,51 @@ class StudentTeacherController extends Controller
                     $query->where('tracks.id', $trackId);
                 });
 
-            $allTeachers = $teachersQuery->with([
+            // Reuse server-side attribute filters & online-first SQL ordering BEFORE paginate()
+            // without allowing specialty_id/track query parameters to escape the path {trackId}.
+            $this->teacherFilterService->applyAttributeFilters($teachersQuery, $request);
+            $this->teacherFilterService->applyOnlineFirstOrdering($teachersQuery);
+
+            $teachersPaginator = $teachersQuery->with([
                 'profile' => function ($query) {
                     $query->withAvg('ratings', 'rating')
                         ->withCount('ratings');
                 },
                 'profile.user:id,name',
                 'tracks:id,name',
-            ])
-                ->get()
-                ->unique('id')
-                // Deterministic ranking: rating desc, reviews count desc, experience desc, id desc
-                ->sort(function ($a, $b) {
-                    $ratingCmp = ((float) (optional($b->profile)->ratings_avg_rating ?? 0))
-                        <=> ((float) (optional($a->profile)->ratings_avg_rating ?? 0));
-                    if ($ratingCmp !== 0) {
-                        return $ratingCmp;
-                    }
+            ])->paginate($perPage);
 
-                    $reviewsCmp = ((int) (optional($b->profile)->ratings_count ?? 0))
-                        <=> ((int) (optional($a->profile)->ratings_count ?? 0));
-                    if ($reviewsCmp !== 0) {
-                        return $reviewsCmp;
-                    }
-
-                    $expCmp = ((int) ($b->experience_years ?? 0))
-                        <=> ((int) ($a->experience_years ?? 0));
-                    if ($expCmp !== 0) {
-                        return $expCmp;
-                    }
-
-                    return ((int) $b->id) <=> ((int) $a->id);
-                })
+            $validApplications = $teachersPaginator->getCollection()
+                ->filter(fn ($application) => $application->profile !== null)
                 ->values();
 
-            $total = $allTeachers->count();
-            $paginatedItems = $allTeachers->slice(($currentPage - 1) * $perPage, $perPage)->values();
-            $formattedTeachers = $paginatedItems->map(function ($application) {
+            $favoriteAppIds = $this->getStudentFavoriteApplicationIds(
+                $student,
+                $validApplications->pluck('id')->map(fn ($id) => (int) $id)->values()->all()
+            );
+
+            $formattedTeachers = $validApplications->map(function ($application) use ($favoriteAppIds) {
                 $profile = $application->profile;
                 $user = optional($profile)->user;
                 $teacherId = optional($profile)->id;
                 $name = optional($user)->name ?? $application->full_name;
                 $rating = optional($profile)->ratings_avg_rating !== null
-                    ? (float) number_format($profile->ratings_avg_rating, 1, '.', '')
+                    ? (float) number_format((float) $profile->ratings_avg_rating, 1, '.', '')
                     : 0.0;
+                $rawLanguages = $application->languages;
+                $languages = is_array($rawLanguages) ? array_values($rawLanguages) : [];
 
                 return [
                     'id' => $teacherId,
                     'name' => $name,
                     'photo_url' => $this->resolveTeacherPhotoUrl($profile, $application, $name),
                     'is_online' => (bool) optional($profile)->is_online,
+                    'is_favorite' => isset($favoriteAppIds[(int) $application->id]),
                     'rating' => $rating,
                     'reviews_count' => (int) (optional($profile)->ratings_count ?? 0),
                     'country' => $application->origin_country,
-                    'experience_years' => $application->experience_years,
+                    'languages' => $languages,
+                    'experience_years' => (int) $application->experience_years,
                     'specialties' => $application->tracks
                         ->unique('id')
                         ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])
@@ -1036,10 +1026,10 @@ class StudentTeacherController extends Controller
                 'data' => [
                     'teachers' => $formattedTeachers,
                     'pagination' => [
-                        'total' => $total,
-                        'per_page' => (int) $perPage,
-                        'current_page' => $currentPage,
-                        'total_pages' => (int) ceil($total / $perPage) ?: 1,
+                        'total' => $teachersPaginator->total(),
+                        'per_page' => (int) $teachersPaginator->perPage(),
+                        'current_page' => $teachersPaginator->currentPage(),
+                        'total_pages' => $teachersPaginator->lastPage(),
                     ],
                 ],
             ], 200);

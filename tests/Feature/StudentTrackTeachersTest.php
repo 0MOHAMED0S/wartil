@@ -150,6 +150,21 @@ class StudentTrackTeachersTest extends TestCase
             $table->foreignId('user_id');
             $table->timestamps();
         });
+
+        Schema::create('favorites', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id');
+            $table->foreignId('teacher_id');
+            $table->timestamps();
+            $table->unique(['student_id', 'teacher_id']);
+        });
+
+        Schema::create('countries', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('code', 5);
+            $table->timestamps();
+        });
     }
 
     /**
@@ -227,8 +242,11 @@ class StudentTrackTeachersTest extends TestCase
             'origin_country' => $options['country'] ?? 'EG',
             'residence_location' => 'Cairo',
             'profile_photo_path' => $options['app_photo'] ?? null,
-            'qualification' => 'ليسانس علوم قرآن',
-            'languages' => json_encode(['arabic']),
+            'qualification' => $options['qualification'] ?? 'ليسانس علوم قرآن',
+            'languages' => array_key_exists('languages', $options)
+                ? ($options['languages'] === null ? null : json_encode($options['languages']))
+                : json_encode(['arabic']),
+            'ijazas_text' => $options['ijazas_text'] ?? 'إجازة في رواية حفص عن عاصم',
             'experience_years' => $options['experience_years'] ?? 8,
             'status' => $options['status'] ?? 'approved',
             'created_at' => now(),
@@ -604,16 +622,18 @@ class StudentTrackTeachersTest extends TestCase
 
         $teacherItem = $payload['data']['teachers'][0];
         $this->assertSame(
-            ['id', 'name', 'photo_url', 'is_online', 'rating', 'reviews_count', 'country', 'experience_years', 'specialties'],
+            ['id', 'name', 'photo_url', 'is_online', 'is_favorite', 'rating', 'reviews_count', 'country', 'languages', 'experience_years', 'specialties'],
             array_keys($teacherItem)
         );
         $this->assertIsInt($teacherItem['id']);
         $this->assertIsString($teacherItem['name']);
         $this->assertIsString($teacherItem['photo_url']);
         $this->assertIsBool($teacherItem['is_online']);
+        $this->assertIsBool($teacherItem['is_favorite']);
         $this->assertTrue(is_int($teacherItem['rating']) || is_float($teacherItem['rating']));
         $this->assertIsInt($teacherItem['reviews_count']);
         $this->assertIsString($teacherItem['country']);
+        $this->assertIsArray($teacherItem['languages']);
         $this->assertIsInt($teacherItem['experience_years']);
         $this->assertIsArray($teacherItem['specialties']);
         $this->assertCount(4, $teacherItem['specialties']);
@@ -644,5 +664,281 @@ class StudentTrackTeachersTest extends TestCase
             $this->assertIsString($trackItem['description']);
             $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $trackItem['created_at']);
         }
+    }
+
+    public function test_8_track_endpoint_supports_all_server_side_filters_and_never_leaks_other_tracks(): void
+    {
+        $this->seedFiveTracks();
+        $rater = $this->createStudent('male', 26);
+
+        $tEgOnline = $this->createTeacherWithTracks('الشيخ أحمد المصري', [1], [
+            'country' => 'EG',
+            'languages' => ['arabic', 'english'],
+            'ijazas_text' => 'إجازة بالسند المتصل برواية حفص عن عاصم',
+            'is_online' => true,
+        ]);
+        Rating::create([
+            'user_id' => $rater->id,
+            'teacher_id' => $tEgOnline->id,
+            'rating' => 5,
+            'rateable_id' => $tEgOnline->id,
+            'rateable_type' => Teacher::class,
+        ]);
+
+        $tSaOffline = $this->createTeacherWithTracks('الشيخ فهد السعودي', [1], [
+            'country' => 'SA',
+            'languages' => ['arabic'],
+            'ijazas_text' => 'مجاز برواية قالون عن نافع',
+            'is_online' => false,
+        ]);
+        Rating::create([
+            'user_id' => $rater->id,
+            'teacher_id' => $tSaOffline->id,
+            'rating' => 4,
+            'rateable_id' => $tSaOffline->id,
+            'rateable_type' => Teacher::class,
+        ]);
+
+        // Matching ALL filters EXCEPT belongs ONLY to Track 2 -> MUST NEVER leak into Track 1!
+        $tOtherTrack = $this->createTeacherWithTracks('الشيخ أحمد المسار الثاني', [2], [
+            'country' => 'EG',
+            'languages' => ['arabic', 'english'],
+            'ijazas_text' => 'إجازة في رواية حفص عن عاصم',
+            'is_online' => true,
+        ]);
+        Rating::create([
+            'user_id' => $rater->id,
+            'teacher_id' => $tOtherTrack->id,
+            'rating' => 5,
+            'rateable_id' => $tOtherTrack->id,
+            'rateable_type' => Teacher::class,
+        ]);
+
+        Sanctum::actingAs($this->createStudent('male', 25));
+
+        // search (Arabic-normalized)
+        $this->getJson('/api/student/tracks/1/teachers?search='.urlencode('احمد'))
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.teachers.0.id', $tEgOnline->id);
+
+        // status=online & status=offline
+        $this->getJson('/api/student/tracks/1/teachers?status=online')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.teachers.0.id', $tEgOnline->id);
+
+        $this->getJson('/api/student/tracks/1/teachers?status=offline')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.teachers.0.id', $tSaOffline->id);
+
+        // nationality=EG, language=english, riwaya=حفص, rating=4.5
+        foreach ([
+            'nationality=EG',
+            'language=english',
+            'riwaya='.urlencode('حفص'),
+            'rating=4.5',
+            'status=online&nationality=EG&language=english&riwaya='.urlencode('حفص').'&rating=4.5',
+        ] as $query) {
+            $res = $this->getJson("/api/student/tracks/1/teachers?{$query}")->assertOk();
+            $this->assertSame([$tEgOnline->id], array_column($res->json('data.teachers'), 'id'), "Failed filter: {$query}");
+        }
+
+        // Query params specialty_id=2 or track=all MUST NOT escape path {trackId} = 1
+        foreach (['specialty_id=2', 'track=all'] as $escapeAttempt) {
+            $ids = array_column($this->getJson("/api/student/tracks/1/teachers?{$escapeAttempt}")->assertOk()->json('data.teachers'), 'id');
+            $this->assertNotContains($tOtherTrack->id, $ids);
+            $this->assertEqualsCanonicalizing([$tEgOnline->id, $tSaOffline->id], $ids);
+        }
+    }
+
+    public function test_9_track_endpoint_pagination_filters_before_paginate_defaults_to_15_and_clamps_to_50(): void
+    {
+        $this->seedFiveTracks();
+
+        // Seed 15 non-matching teachers first in Track 1
+        for ($i = 1; $i <= 15; $i++) {
+            $this->createTeacherWithTracks("معلم غير مطابق {$i}", [1], [
+                'country' => 'EG',
+                'ijazas_text' => 'رواية حفص عن عاصم',
+                'is_online' => true,
+            ]);
+        }
+
+        // Seed 3 matching teachers at the very end (positions 16, 17, 18)
+        $matchingIds = [];
+        for ($i = 16; $i <= 18; $i++) {
+            $matchingIds[] = $this->createTeacherWithTracks("معلم سوري ورش {$i}", [1], [
+                'country' => 'SY',
+                'ijazas_text' => 'إجازة في رواية ورش عن نافع',
+                'is_online' => false,
+            ])->id;
+        }
+
+        Sanctum::actingAs($this->createStudent('male', 25));
+
+        // Filtered Page 1 with per_page=5 MUST return all 3 matching teachers (applied BEFORE paginate!)
+        $filtered = $this->getJson('/api/student/tracks/1/teachers?nationality=SY&riwaya='.urlencode('ورش').'&per_page=5&page=1')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 3)
+            ->assertJsonPath('data.pagination.per_page', 5)
+            ->assertJsonPath('data.pagination.total_pages', 1);
+        $this->assertEqualsCanonicalizing($matchingIds, array_column($filtered->json('data.teachers'), 'id'));
+
+        // Default per_page = 15
+        $this->getJson('/api/student/tracks/1/teachers')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 15)
+            ->assertJsonPath('data.pagination.total', 18)
+            ->assertJsonPath('data.pagination.total_pages', 2)
+            ->assertJsonCount(15, 'data.teachers');
+
+        // Custom per_page = 20
+        $this->getJson('/api/student/tracks/1/teachers?per_page=20')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 20)
+            ->assertJsonCount(18, 'data.teachers');
+
+        // Clamped per_page = 500 -> 50
+        $this->getJson('/api/student/tracks/1/teachers?per_page=500')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 50);
+    }
+
+    public function test_10_track_endpoint_orders_online_teachers_first_across_pages_with_quality_tie_breakers(): void
+    {
+        $this->seedFiveTracks();
+        $rater = $this->createStudent('male', 26);
+
+        // Online teachers with lower ratings & lower IDs
+        $onlineUnrated = $this->createTeacherWithTracks('أونلاين بلا تقييم', [1], [
+            'is_online' => true,
+            'experience_years' => 2,
+        ]);
+        $onlineRated4 = $this->createTeacherWithTracks('أونلاين 4 نجوم', [1], [
+            'is_online' => true,
+            'experience_years' => 5,
+        ]);
+        Rating::create([
+            'user_id' => $rater->id,
+            'teacher_id' => $onlineRated4->id,
+            'rating' => 4,
+            'rateable_id' => $onlineRated4->id,
+            'rateable_type' => Teacher::class,
+        ]);
+
+        // Offline teachers with 5.0 ratings & higher experience
+        $offlineFive = $this->createTeacherWithTracks('أوفلاين 5 نجوم', [1], [
+            'is_online' => false,
+            'experience_years' => 20,
+        ]);
+        Rating::create([
+            'user_id' => $rater->id,
+            'teacher_id' => $offlineFive->id,
+            'rating' => 5,
+            'rateable_id' => $offlineFive->id,
+            'rateable_type' => Teacher::class,
+        ]);
+
+        $offlineFour = $this->createTeacherWithTracks('أوفلاين 4 نجوم', [1], [
+            'is_online' => false,
+            'experience_years' => 15,
+        ]);
+        Rating::create([
+            'user_id' => $rater->id,
+            'teacher_id' => $offlineFour->id,
+            'rating' => 4,
+            'rateable_id' => $offlineFour->id,
+            'rateable_type' => Teacher::class,
+        ]);
+
+        Sanctum::actingAs($this->createStudent('male', 25));
+
+        $p1 = $this->getJson('/api/student/tracks/1/teachers?per_page=3&page=1')->assertOk();
+        $this->assertSame(
+            [$onlineRated4->id, $onlineUnrated->id, $offlineFive->id],
+            array_column($p1->json('data.teachers'), 'id')
+        );
+
+        $p2 = $this->getJson('/api/student/tracks/1/teachers?per_page=3&page=2')->assertOk();
+        $this->assertSame([$offlineFour->id], array_column($p2->json('data.teachers'), 'id'));
+    }
+
+    public function test_11_track_endpoint_returns_languages_country_is_favorite_fresh_photo_and_o1_queries(): void
+    {
+        $this->seedFiveTracks();
+        $studentA = $this->createStudent('male', 25);
+        $studentB = $this->createStudent('male', 25);
+
+        $tFav = $this->createTeacherWithTracks('معلم مفضل', [1], [
+            'country' => 'MA',
+            'languages' => ['arabic', 'french'],
+            'photo' => 'teachers/photos/live_fresh.jpg',
+            'app_photo' => 'teacher-applications/photos/stale.jpg',
+            'is_online' => true,
+        ]);
+        $tNonFav = $this->createTeacherWithTracks('معلم بدون لغات', [1], [
+            'country' => 'EG',
+            'languages' => null,
+            'photo' => '',
+            'app_photo' => 'teacher-applications/photos/fallback_app.jpg',
+            'is_online' => false,
+        ]);
+
+        DB::table('favorites')->insert([
+            'student_id' => $studentA->student->id,
+            'teacher_id' => $tFav->teacher_application_id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Student A checks fields & favorites parity
+        Sanctum::actingAs($studentA);
+        $rowsA = collect($this->getJson('/api/student/tracks/1/teachers')->assertOk()->json('data.teachers'))->keyBy('id');
+
+        $this->assertTrue($rowsA[$tFav->id]['is_favorite']);
+        $this->assertTrue($rowsA[$tFav->id]['is_online']);
+        $this->assertSame('MA', $rowsA[$tFav->id]['country']);
+        $this->assertSame(['arabic', 'french'], $rowsA[$tFav->id]['languages']);
+        $this->assertSame(asset('storage/teachers/photos/live_fresh.jpg'), $rowsA[$tFav->id]['photo_url']);
+
+        $this->assertFalse($rowsA[$tNonFav->id]['is_favorite']);
+        $this->assertFalse($rowsA[$tNonFav->id]['is_online']);
+        $this->assertSame('EG', $rowsA[$tNonFav->id]['country']);
+        $this->assertSame([], $rowsA[$tNonFav->id]['languages']);
+        $this->assertSame(asset('storage/teacher-applications/photos/fallback_app.jpg'), $rowsA[$tNonFav->id]['photo_url']);
+
+        // Student B isolation: is_favorite = false for both
+        Sanctum::actingAs($studentB);
+        $rowsB = collect($this->getJson('/api/student/tracks/1/teachers')->assertOk()->json('data.teachers'))->keyBy('id');
+        $this->assertFalse($rowsB[$tFav->id]['is_favorite']);
+        $this->assertFalse($rowsB[$tNonFav->id]['is_favorite']);
+
+        // O(1) constant query count at 2 vs. 17 teachers in Track 1
+        Sanctum::actingAs($studentA);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/student/tracks/1/teachers?per_page=25')->assertOk()->assertJsonPath('data.pagination.total', 2);
+        $queriesSmall = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        for ($i = 3; $i <= 17; $i++) {
+            $this->createTeacherWithTracks("معلم أداء {$i}", [1], [
+                'languages' => ['arabic'],
+                'is_online' => $i % 2 === 0,
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/student/tracks/1/teachers?per_page=25')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 17)
+            ->assertJsonCount(17, 'data.teachers');
+        $queriesLarge = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertSame($queriesSmall, $queriesLarge, 'GET /api/student/tracks/{id}/teachers must stay O(1) with zero N+1 queries');
     }
 }
