@@ -19,6 +19,7 @@ use App\Models\OtpCode;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\UserDeviceToken;
+use App\Services\DeviceTokenService;
 use App\Services\NotificationCenterService;
 use App\Services\OtpService;
 use App\Services\StudentLearningStatsService;
@@ -278,6 +279,8 @@ class StudentAuthController extends Controller
             $student = $txOutcome['student'];
             $token = $txOutcome['token'];
             $freeMinutesGranted = (int) ($txOutcome['free_minutes_granted'] ?? 0);
+
+            app(DeviceTokenService::class)->registerFromAuthRequestIfPresent($user, $request);
 
             if ($freeMinutesGranted > 0) {
                 try {
@@ -563,6 +566,7 @@ class StudentAuthController extends Controller
 
             // Enforce single-device ("Last Login Wins") by revoking prior sessions & push tokens
             $token = $user->issueSingleDeviceToken('auth_token');
+            app(DeviceTokenService::class)->registerFromAuthRequestIfPresent($user, $request);
             $profile = $user->studentProfile;
 
             if ($profile) {

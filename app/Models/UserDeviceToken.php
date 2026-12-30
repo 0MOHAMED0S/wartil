@@ -42,6 +42,23 @@ class UserDeviceToken extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if (is_string($model->platform)) {
+                $normalized = strtolower(trim($model->platform));
+                if (in_array($normalized, ['iphone', 'ipad', 'ipados', 'apple', 'darwin', 'apns'], true)) {
+                    $normalized = self::PLATFORM_IOS;
+                }
+                $model->platform = $normalized;
+            }
+
+            if (is_string($model->app_type)) {
+                $model->app_type = strtolower(trim($model->app_type));
+            }
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

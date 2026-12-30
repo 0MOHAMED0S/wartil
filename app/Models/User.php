@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -160,13 +161,20 @@ class User extends Authenticatable
     }
 
     /**
-     * Revoke all Sanctum API tokens and clear any stored VoIP push tokens for this user.
+     * Revoke all Sanctum API tokens and clear/deactivate any stored push & VoIP tokens for this user.
      */
     public function revokeActiveSessionsAndPushTokens(): void
     {
         DB::transaction(function () {
             $this->tokens()->delete();
             TeacherVoipToken::clearForUser($this);
+
+            if (Schema::hasTable('user_device_tokens')) {
+                UserDeviceToken::query()
+                    ->where('user_id', $this->id)
+                    ->where('is_active', true)
+                    ->update(['is_active' => false]);
+            }
         });
     }
 

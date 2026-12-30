@@ -5,19 +5,38 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserDeviceToken;
+use App\Services\DeviceTokenService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class DeviceTokenController extends Controller
 {
+    public function __construct(
+        private readonly DeviceTokenService $deviceTokenService
+    ) {}
+
     /**
      * Register or refresh a device's FCM registration token for the authenticated user.
+     * Supports canonical keys + common iOS/Flutter aliases and case-insensitive platform/app_type values.
      * Reassigns token cleanly if it previously belonged to another user on the same device.
      */
     public function register(Request $request): JsonResponse
     {
+        $rawToken = $this->deviceTokenService->extractToken($request);
+        $rawPlatform = $this->deviceTokenService->extractRawPlatform($request);
+        $normalizedPlatform = $this->deviceTokenService->normalizePlatform($rawPlatform);
+        $rawAppType = $this->deviceTokenService->extractRawAppType($request);
+        $normalizedAppType = $this->deviceTokenService->normalizeAppType($rawAppType);
+
+        // Normalize aliases & casing BEFORE validation so iOS payloads ("iOS", "IOS", "fcm_token", "device_type", etc.) succeed cleanly
+        $request->merge([
+            'token' => $rawToken ?? $request->input('token'),
+            'platform' => $normalizedPlatform ?? (is_string($rawPlatform) ? strtolower(trim($rawPlatform)) : $request->input('platform')),
+            'app_type' => $normalizedAppType ?? (is_string($rawAppType) ? strtolower(trim($rawAppType)) : $request->input('app_type')),
+        ]);
+
         $validated = $request->validate([
             'token' => ['required', 'string', 'max:512'],
             'platform' => ['required', 'string', Rule::in([
@@ -30,53 +49,28 @@ class DeviceTokenController extends Controller
                 UserDeviceToken::APP_TEACHER,
                 UserDeviceToken::APP_ADMIN,
             ])],
-            'device_id' => ['nullable', 'string', 'max:191'],
-            'device_name' => ['nullable', 'string', 'max:191'],
-            'locale' => ['nullable', 'string', 'max:10'],
+            'device_id' => ['nullable', 'string', 'max:255'],
+            'device_name' => ['nullable', 'string', 'max:255'],
+            'locale' => ['nullable', 'string', 'max:32'],
         ]);
 
         /** @var User $user */
         $user = $request->user();
-        $cleanToken = trim($validated['token']);
-        $platform = strtolower(trim($validated['platform']));
-        $appType = ! empty($validated['app_type'])
-            ? strtolower(trim($validated['app_type']))
-            : $this->resolveDefaultAppType($user);
-        $deviceId = isset($validated['device_id']) && trim((string) $validated['device_id']) !== ''
-            ? trim((string) $validated['device_id'])
-            : null;
-        $deviceName = isset($validated['device_name']) && trim((string) $validated['device_name']) !== ''
-            ? trim((string) $validated['device_name'])
-            : null;
-        $locale = isset($validated['locale']) && trim((string) $validated['locale']) !== ''
-            ? strtolower(trim((string) $validated['locale']))
-            : 'ar';
 
-        $deviceToken = DB::transaction(function () use ($user, $cleanToken, $platform, $appType, $deviceId, $deviceName, $locale) {
-            // If this physical device rotated its FCM token, deactivate any older token on the same device
-            if ($deviceId !== null) {
-                UserDeviceToken::query()
-                    ->where('user_id', $user->id)
-                    ->where('device_id', $deviceId)
-                    ->where('token', '!=', $cleanToken)
-                    ->where('is_active', true)
-                    ->update(['is_active' => false]);
-            }
+        try {
+            $deviceToken = $this->deviceTokenService->registerForUser($user, $validated);
+        } catch (\Throwable $e) {
+            Log::warning('Device token registration failed', [
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'platform' => $validated['platform'] ?? null,
+                'app_type' => $validated['app_type'] ?? null,
+                'token_masked' => DeviceTokenService::maskToken((string) ($validated['token'] ?? '')),
+                'error' => $e->getMessage(),
+            ]);
 
-            return UserDeviceToken::query()->updateOrCreate(
-                ['token' => $cleanToken],
-                [
-                    'user_id' => $user->id,
-                    'platform' => $platform,
-                    'app_type' => $appType,
-                    'device_id' => $deviceId,
-                    'device_name' => $deviceName,
-                    'locale' => $locale,
-                    'is_active' => true,
-                    'last_used_at' => now(),
-                ]
-            );
-        });
+            throw $e;
+        }
 
         return response()->json([
             'status' => true,
@@ -99,32 +93,24 @@ class DeviceTokenController extends Controller
      */
     public function unregister(Request $request): JsonResponse
     {
+        $rawToken = $this->deviceTokenService->extractToken($request);
+        if ($rawToken !== null && ! $request->filled('token')) {
+            $request->merge(['token' => $rawToken]);
+        }
+
         $validated = $request->validate([
             'token' => ['nullable', 'string', 'max:512'],
-            'device_id' => ['nullable', 'string', 'max:191'],
+            'device_id' => ['nullable', 'string', 'max:255'],
         ]);
 
         /** @var User $user */
         $user = $request->user();
-        $cleanToken = isset($validated['token']) ? trim((string) $validated['token']) : '';
-        $cleanDeviceId = isset($validated['device_id']) ? trim((string) $validated['device_id']) : '';
 
-        $query = UserDeviceToken::query()
-            ->where('user_id', $user->id)
-            ->where('is_active', true);
-
-        if ($cleanToken !== '' && $cleanDeviceId !== '') {
-            $query->where(function ($sub) use ($cleanToken, $cleanDeviceId) {
-                $sub->where('token', $cleanToken)
-                    ->orWhere('device_id', $cleanDeviceId);
-            });
-        } elseif ($cleanToken !== '') {
-            $query->where('token', $cleanToken);
-        } elseif ($cleanDeviceId !== '') {
-            $query->where('device_id', $cleanDeviceId);
-        }
-
-        $deactivated = $query->update(['is_active' => false]);
+        $deactivated = $this->deviceTokenService->unregisterForUser(
+            $user,
+            $validated['token'] ?? null,
+            $validated['device_id'] ?? null
+        );
 
         return response()->json([
             'status' => true,
@@ -133,14 +119,5 @@ class DeviceTokenController extends Controller
                 'deactivated_count' => (int) $deactivated,
             ],
         ], 200);
-    }
-
-    private function resolveDefaultAppType(User $user): string
-    {
-        return match ($user->role) {
-            'teacher' => UserDeviceToken::APP_TEACHER,
-            'admin', 'supervisor' => UserDeviceToken::APP_ADMIN,
-            default => UserDeviceToken::APP_STUDENT,
-        };
     }
 }

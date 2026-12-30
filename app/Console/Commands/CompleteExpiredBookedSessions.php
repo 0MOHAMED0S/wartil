@@ -202,6 +202,26 @@ class CompleteExpiredBookedSessions extends Command
                 'session_ended',
                 $data
             ));
+
+            try {
+                app(\App\Services\NotificationCenterService::class)->notifyUser(
+                    $student,
+                    'booking_reminder',
+                    'انتهت الحصة القرآنية ✅',
+                    "انتهى وقت الحصة المجدولة مع المعلم {$teacherName}. نرجو أن تكون قد استفدت، يمكنك تقييم المعلم الآن.",
+                    array_merge($data, [
+                        'target_id' => (string) $booking->id,
+                        'event' => 'session_ended',
+                    ]),
+                    [
+                        'channel_id' => 'wartil_bookings',
+                        'app_type' => \App\Models\UserDeviceToken::APP_STUDENT,
+                        'persist_in_app' => false,
+                    ]
+                );
+            } catch (\Throwable $fcmErr) {
+                Log::warning("Auto-close student FCM push failed (Booking ID {$booking->id}): ".$fcmErr->getMessage());
+            }
         } catch (\Throwable $e) {
             Log::warning("Auto-close student notification failed (Booking ID {$booking->id}): ".$e->getMessage());
         }

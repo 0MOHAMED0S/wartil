@@ -73,18 +73,52 @@ class NotificationCenterService
 
         if ($sendPush) {
             try {
+                $requestedAppType = ! empty($options['app_type'])
+                    ? strtolower(trim((string) $options['app_type']))
+                    : null;
+                $requestedPlatform = ! empty($options['platform'])
+                    ? strtolower(trim((string) $options['platform']))
+                    : null;
+
                 $tokenQuery = UserDeviceToken::query()
                     ->where('user_id', $user->id)
                     ->active();
 
-                if (! empty($options['app_type'])) {
-                    $tokenQuery->forAppType((string) $options['app_type']);
+                if ($requestedAppType !== null && $requestedAppType !== '') {
+                    $tokenQuery->forAppType($requestedAppType);
                 }
-                if (! empty($options['platform'])) {
-                    $tokenQuery->forPlatform((string) $options['platform']);
+                if ($requestedPlatform !== null && $requestedPlatform !== '') {
+                    $tokenQuery->forPlatform($requestedPlatform);
                 }
 
                 $tokens = $tokenQuery->pluck('token')->all();
+
+                // Self-heal legacy mislabeled tokens (e.g. a Student iOS device previously saved with wrong app_type)
+                if (
+                    $tokens === []
+                    && $requestedAppType !== null
+                    && $this->matchesRoleAppType($user, $requestedAppType)
+                ) {
+                    $fallbackQuery = UserDeviceToken::query()
+                        ->where('user_id', $user->id)
+                        ->active();
+
+                    if ($requestedPlatform !== null && $requestedPlatform !== '') {
+                        $fallbackQuery->forPlatform($requestedPlatform);
+                    }
+
+                    $fallbackTokens = $fallbackQuery->pluck('token')->all();
+                    if ($fallbackTokens !== []) {
+                        Log::warning('NotificationCenterService recovered active device tokens with mismatched app_type', [
+                            'user_id' => $user->id,
+                            'user_role' => $user->role,
+                            'expected_app_type' => $requestedAppType,
+                            'recovered_count' => count($fallbackTokens),
+                        ]);
+                        $tokens = $fallbackTokens;
+                    }
+                }
+
                 $tokensTargeted = count($tokens);
 
                 if ($tokensTargeted > 0) {
@@ -212,18 +246,64 @@ class NotificationCenterService
 
         if ($sendPush) {
             try {
+                $requestedAppType = ! empty($options['app_type'])
+                    ? strtolower(trim((string) $options['app_type']))
+                    : null;
+                $requestedPlatform = ! empty($options['platform'])
+                    ? strtolower(trim((string) $options['platform']))
+                    : null;
+
                 $tokenQuery = UserDeviceToken::query()
                     ->whereIn('user_id', $userIds)
                     ->active();
 
-                if (! empty($options['app_type'])) {
-                    $tokenQuery->forAppType((string) $options['app_type']);
+                if ($requestedAppType !== null && $requestedAppType !== '') {
+                    $tokenQuery->forAppType($requestedAppType);
                 }
-                if (! empty($options['platform'])) {
-                    $tokenQuery->forPlatform((string) $options['platform']);
+                if ($requestedPlatform !== null && $requestedPlatform !== '') {
+                    $tokenQuery->forPlatform($requestedPlatform);
                 }
 
-                $tokens = $tokenQuery->pluck('token')->all();
+                $matchedRows = $tokenQuery->get(['user_id', 'token']);
+                $tokens = $matchedRows->pluck('token')->all();
+
+                // Self-heal legacy mislabeled tokens for users whose role matches the requested app_type
+                if (
+                    $requestedAppType !== null
+                    && in_array($requestedAppType, [UserDeviceToken::APP_STUDENT, UserDeviceToken::APP_TEACHER], true)
+                ) {
+                    $matchedUserIds = $matchedRows->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->all();
+                    $unmatchedIds = array_values(array_diff($userIds, $matchedUserIds));
+
+                    if ($unmatchedIds !== []) {
+                        $roleAlignedIds = User::query()
+                            ->whereIn('id', $unmatchedIds)
+                            ->where('role', $requestedAppType)
+                            ->pluck('id')
+                            ->map(fn ($id) => (int) $id)
+                            ->all();
+
+                        if ($roleAlignedIds !== []) {
+                            $fallbackQuery = UserDeviceToken::query()
+                                ->whereIn('user_id', $roleAlignedIds)
+                                ->active();
+
+                            if ($requestedPlatform !== null && $requestedPlatform !== '') {
+                                $fallbackQuery->forPlatform($requestedPlatform);
+                            }
+
+                            $recoveredTokens = $fallbackQuery->pluck('token')->all();
+                            if ($recoveredTokens !== []) {
+                                Log::warning('NotificationCenterService batch recovered active tokens with mismatched app_type', [
+                                    'expected_app_type' => $requestedAppType,
+                                    'recovered_count' => count($recoveredTokens),
+                                ]);
+                                $tokens = array_values(array_unique(array_merge($tokens, $recoveredTokens)));
+                            }
+                        }
+                    }
+                }
+
                 $tokensTargeted = count($tokens);
 
                 if ($tokensTargeted > 0) {
@@ -404,6 +484,16 @@ class NotificationCenterService
             'data' => $data,
             'payload' => $data,
         ];
+    }
+
+    private function matchesRoleAppType(User $user, string $appType): bool
+    {
+        return match ($appType) {
+            UserDeviceToken::APP_STUDENT => $user->role === 'student',
+            UserDeviceToken::APP_TEACHER => $user->role === 'teacher',
+            UserDeviceToken::APP_ADMIN => in_array($user->role, ['admin', 'supervisor'], true),
+            default => false,
+        };
     }
 
     /**

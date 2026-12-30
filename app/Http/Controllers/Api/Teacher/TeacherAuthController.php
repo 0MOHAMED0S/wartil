@@ -11,6 +11,7 @@ use App\Models\CallSession;
 use App\Models\Country;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\DeviceTokenService;
 use App\Services\GeoIPService;
 use App\Services\PricingEngineService;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -40,6 +41,7 @@ class TeacherAuthController extends Controller
                 ], 403);
             }
             $token = $user->issueSingleDeviceToken('teacher_auth_token');
+            app(DeviceTokenService::class)->registerFromAuthRequestIfPresent($user, $request);
             $teacher = $user->teacherProfile;
 
             if ($teacher) {

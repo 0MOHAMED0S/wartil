@@ -254,17 +254,28 @@ class FcmService
             $androidNotification['image'] = $imageUrl;
         }
 
+        $apnsSound = trim($sound) !== '' ? trim($sound) : 'default';
+        $apnsAlert = array_filter([
+            'title' => $title,
+            'body' => $body,
+        ], fn (string $v) => $v !== '');
+
+        $aps = [
+            'sound' => $apnsSound,
+            'badge' => $badge,
+            'mutable-content' => 1,
+        ];
+        if ($apnsAlert !== []) {
+            $aps['alert'] = $apnsAlert;
+        }
+
         $apns = [
             'headers' => [
                 'apns-priority' => '10',
                 'apns-push-type' => 'alert',
             ],
             'payload' => [
-                'aps' => [
-                    'sound' => $sound,
-                    'badge' => $badge,
-                    'mutable-content' => 1,
-                ],
+                'aps' => $aps,
             ],
         ];
         if ($imageUrl !== null) {
@@ -354,7 +365,7 @@ class FcmService
                 'status' => $response->status(),
                 'error_code' => $errorCode,
                 'invalid_token' => $isInvalidToken,
-                'token_prefix' => substr($token, 0, 12),
+                'token_masked' => DeviceTokenService::maskToken($token),
                 'message' => $errorMessage,
             ]);
 
@@ -371,7 +382,7 @@ class FcmService
             ];
         } catch (\Throwable $e) {
             Log::warning('FCM HTTP v1 transport exception (non-blocking)', [
-                'token_prefix' => substr($token, 0, 12),
+                'token_masked' => DeviceTokenService::maskToken($token),
                 'error' => $e->getMessage(),
             ]);
 
@@ -594,7 +605,7 @@ class FcmService
             stripos($errorMessage, 'registration token') !== false
             || stripos($errorMessage, 'not a valid fcm') !== false
             || stripos($errorMessage, 'invalid token') !== false
-            || $httpStatus === 400
+            || stripos($errorMessage, 'requested entity was not found') !== false
         )) {
             return true;
         }

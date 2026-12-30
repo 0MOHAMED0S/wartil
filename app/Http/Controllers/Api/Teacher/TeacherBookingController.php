@@ -423,6 +423,28 @@ class TeacherBookingController extends Controller
                             'teacher_started_session',
                             $notificationData
                         ));
+
+                        try {
+                            app(\App\Services\NotificationCenterService::class)->notifyUser(
+                                $student,
+                                'booking_reminder',
+                                'بدأت حصتك الآن 🎥',
+                                $body,
+                                array_merge($notificationData, [
+                                    'target_id' => (string) $booking->id,
+                                ]),
+                                [
+                                    'channel_id' => 'wartil_bookings',
+                                    'app_type' => \App\Models\UserDeviceToken::APP_STUDENT,
+                                    'persist_in_app' => false,
+                                ]
+                            );
+                        } catch (\Throwable $fcmErr) {
+                            Log::warning('Student FCM Push Error (Start Booked Session): '.$fcmErr->getMessage(), [
+                                'booking_id' => $booking->id,
+                                'student_id' => $student->id,
+                            ]);
+                        }
                     }
                 } catch (\Throwable $e) {
                     Log::warning('Student Notify Error (Start Session): '.$e->getMessage(), [
@@ -618,6 +640,29 @@ class TeacherBookingController extends Controller
                     'session_ended',
                     $data
                 ));
+
+                try {
+                    app(\App\Services\NotificationCenterService::class)->notifyUser(
+                        $student,
+                        'booking_reminder',
+                        'انتهت الحصة القرآنية ✅',
+                        "أنهى المعلم {$teacherName} الجلسة. نرجو أن تكون قد استفدت، يمكنك تقييم المعلم الآن.",
+                        array_merge($data, [
+                            'target_id' => (string) $booking->id,
+                            'event' => 'session_ended',
+                        ]),
+                        [
+                            'channel_id' => 'wartil_bookings',
+                            'app_type' => \App\Models\UserDeviceToken::APP_STUDENT,
+                            'persist_in_app' => false,
+                        ]
+                    );
+                } catch (\Throwable $fcmErr) {
+                    Log::warning('Student FCM Push Error (End Booked Session): '.$fcmErr->getMessage(), [
+                        'booking_id' => $booking->id,
+                        'student_id' => $student->id,
+                    ]);
+                }
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Notification Error: '.$e->getMessage());
