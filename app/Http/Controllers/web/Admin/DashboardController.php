@@ -14,9 +14,12 @@ use App\Models\TeacherSlot;
 use App\Models\User;
 use App\Models\WithdrawalRequest;
 use App\Services\PermissionService;
+use App\Support\TeacherPhotoResolver;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 class DashboardController extends Controller
 {
@@ -128,7 +131,7 @@ class DashboardController extends Controller
         $completedBookings = SlotBooking::where('status', 'completed')->count();
 
         $totalTeachers = Teacher::count();
-        $onlineTeachers = Teacher::where('is_online', true)->count();
+        $onlineTeachers = $this->onlineTeachersQuery()->count();
 
         $stats = [
             // 👥 Users & Content
@@ -270,5 +273,114 @@ class DashboardController extends Controller
             'recent_pending_applications',
             'recent_paid_orders'
         ));
+    }
+
+    /**
+     * Live JSON breakdown of currently online teachers (Total / Male / Female) for the Dashboard modal.
+     * Matches the exact KPI card query scope (`teachers.is_online = 1`, non-deleted) in O(1) SQL queries.
+     */
+    public function onlineTeachers(Request $request, PermissionService $permissionService): JsonResponse
+    {
+        $actor = $request->user();
+        if (! $actor || ! $permissionService->can($actor, 'dashboard', 'view')) {
+            return response()->json([
+                'status' => false,
+                'message' => 'غير مصرح لك بعرض بيانات لوحة التحكم.',
+            ], 403);
+        }
+
+        $canViewTeachers = $permissionService->can($actor, 'teachers', 'view') && Route::has('teachers.index');
+
+        $teachers = $this->onlineTeachersQuery()
+            ->with([
+                'user:id,name',
+                'application' => function ($query) {
+                    $query->select(['id', 'full_name', 'gender', 'origin_country', 'profile_photo_path'])
+                        ->with(['tracks:id,name']);
+                },
+            ])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $maleCount = 0;
+        $femaleCount = 0;
+
+        $items = $teachers->map(function (Teacher $teacher) use (&$maleCount, &$femaleCount, $canViewTeachers): array {
+            $application = $teacher->application;
+            $name = trim((string) (optional($teacher->user)->name ?? optional($application)->full_name ?? ''));
+            if ($name === '') {
+                $name = 'معلم #'.$teacher->id;
+            }
+
+            [$gender, $genderLabel] = $this->normalizeGender(optional($application)->gender);
+            if ($gender === 'male') {
+                $maleCount++;
+            } elseif ($gender === 'female') {
+                $femaleCount++;
+            }
+
+            $specialties = $application && $application->relationLoaded('tracks')
+                ? $application->tracks->unique('id')->pluck('name')->filter()->values()->all()
+                : [];
+
+            $country = optional($application)->origin_country;
+            $countryClean = is_string($country) && trim($country) !== '' ? trim($country) : null;
+
+            return [
+                'id' => (int) $teacher->id,
+                'name' => $name,
+                'gender' => $gender,
+                'gender_label' => $genderLabel,
+                'photo_url' => TeacherPhotoResolver::resolve($teacher, $name, true, $application),
+                'country' => $countryClean,
+                'specialties' => $specialties,
+                'profile_url' => $canViewTeachers
+                    ? route('teachers.index', ['status' => 'approved', 'search' => $name])
+                    : null,
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'counts' => [
+                    'total' => count($items),
+                    'male' => $maleCount,
+                    'female' => $femaleCount,
+                ],
+                'teachers' => $items,
+            ],
+        ]);
+    }
+
+    /**
+     * Canonical online-teachers query shared between Dashboard KPI card and live modal endpoint.
+     */
+    private function onlineTeachersQuery()
+    {
+        return Teacher::query()->where('is_online', true);
+    }
+
+    /**
+     * Normalize stored gender values cleanly to ['male'|'female'|'unknown', Arabic label].
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function normalizeGender(?string $rawGender): array
+    {
+        $normalized = mb_strtolower(trim((string) $rawGender), 'UTF-8');
+        $normalized = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $normalized);
+        $normalized = str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], $normalized);
+
+        if (in_array($normalized, ['male', 'm', 'boy', 'man', 'ذكر', 'رجل'], true)) {
+            return ['male', 'ذكر'];
+        }
+
+        if (in_array($normalized, ['female', 'f', 'girl', 'woman', 'انثي', 'انثه', 'امراه', 'سيده'], true)) {
+            return ['female', 'أنثى'];
+        }
+
+        return ['unknown', 'غير محدد'];
     }
 }

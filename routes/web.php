@@ -61,6 +61,8 @@ Route::prefix('admin')->group(function () {
 
         // Dashboard (smart landing redirect / dashboard.view enforced inside DashboardController::index)
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('admin.dashboard');
+        Route::get('/dashboard/online-teachers', [DashboardController::class, 'onlineTeachers'])
+            ->name('admin.dashboard.online-teachers');
 
         // Self-service account routes (available to all active dashboard users)
         Route::post('/admin/logout', [AuthController::class, 'logout'])->name('admin.logout');
