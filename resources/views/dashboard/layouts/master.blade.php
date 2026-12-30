@@ -453,6 +453,36 @@
             </div>
 
             <ul class="sidebar-menu">
+                @php
+                    $permServiceSidebar = app(\App\Services\PermissionService::class);
+                    $canPerm = fn (string $m, string $a = 'view'): bool => $authDashboardUser !== null && $permServiceSidebar->can($authDashboardUser, $m, $a);
+
+                    // Group 2: المعلمون
+                    $canSeeTeachersGroup = $canPerm('teachers') || $canPerm('teacher_categories') || $canPerm('tracks') || $canPerm('withdrawals');
+                    $isTeachersGroupActive = request()->routeIs('admin.teachers.management*', 'teachers.*', 'teacher-categories.*', 'tracks.*', 'admin.withdrawals*');
+
+                    // Group 3: الطلاب
+                    $canSeeStudentsGroup = $canPerm('students') || $canPerm('subscriptions');
+                    $isStudentsGroupActive = request()->routeIs('admin.students*', 'admin.subscriptions*');
+
+                    // Group 4: الجلسات والمقرأة
+                    $canSeeSessionsGroup = $canPerm('calls') || $canPerm('bookings') || $canPerm('maqraa');
+                    $isSessionsGroupActive = request()->routeIs('calls.*', 'admin.bookings.*', 'admin.recitations.*');
+
+                    // Group 5: المالية والباقات
+                    $canSeeFinanceGroup = $canPerm('packages') || $canPerm('coupons') || $canPerm('settings');
+                    $isFinanceGroupActive = request()->routeIs('packages.*', 'coupons.*', 'settings.freeMinutes');
+
+                    // Group 6: المحتوى والتواصل (الإشعارات متاحة دائماً + الإعلانات)
+                    $canSeeContentGroup = $authDashboardUser !== null;
+                    $isContentGroupActive = request()->routeIs('admin.notifications.*', 'ads.*');
+
+                    // Group 7: الإعدادات والنظام
+                    $canSeeSystemGroup = $canPerm('settings') || $canPerm('supervisors') || $canPerm('supervisors', 'view_audit');
+                    $isSystemGroupActive = request()->routeIs('countries.*', 'dashboard.app-versions.*', 'admin.supervisors.*', 'admin.audit-logs.*');
+                @endphp
+
+                {{-- 1. الرئيسية (أعلى أولوية) --}}
                 @canPerm('dashboard', 'view')
                     <li>
                         <a href="{{ route('admin.dashboard') }}"
@@ -461,38 +491,15 @@
                         </a>
                     </li>
                 @endcanPerm
-                @canPerm('students', 'view')
-                    <li>
-                        <a href="{{ route('admin.students') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.students') ? 'active' : '' }}">
-                            <i class="fa-solid fa-users"></i> الطلاب
-                        </a>
-                    </li>
-                @endcanPerm
-                @php
-                    $permServiceSidebar = app(\App\Services\PermissionService::class);
-                    $canSeeTeachersDropdown = $authDashboardUser && (
-                        $permServiceSidebar->can($authDashboardUser, 'teachers', 'view')
-                        || $permServiceSidebar->can($authDashboardUser, 'teacher_categories', 'view')
-                        || $permServiceSidebar->can($authDashboardUser, 'tracks', 'view')
-                        || $permServiceSidebar->can($authDashboardUser, 'withdrawals', 'view')
-                    );
-                    $isTeachersMenuActive = request()->routeIs(
-                        'admin.teachers.management*',
-                        'teachers.*',
-                        'teacher-categories.*',
-                        'tracks.*',
-                        'admin.withdrawals*'
-                    );
-                @endphp
 
-                @if($canSeeTeachersDropdown)
+                {{-- 2. المعلمون --}}
+                @if($canSeeTeachersGroup)
                     <li id="sidebarTeachersGroup">
                         <button type="button"
-                            class="sidebar-dropdown-toggle {{ $isTeachersMenuActive ? 'active-parent' : '' }}"
+                            class="sidebar-dropdown-toggle {{ $isTeachersGroupActive ? 'active-parent' : '' }}"
                             data-bs-toggle="collapse"
                             data-bs-target="#sidebarTeachersCollapse"
-                            aria-expanded="{{ $isTeachersMenuActive ? 'true' : 'false' }}"
+                            aria-expanded="{{ $isTeachersGroupActive ? 'true' : 'false' }}"
                             aria-controls="sidebarTeachersCollapse"
                             id="sidebarTeachersDropdownBtn">
                             <span class="toggle-label">
@@ -501,14 +508,14 @@
                             <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
                         </button>
 
-                        <div class="collapse {{ $isTeachersMenuActive ? 'show' : '' }}" id="sidebarTeachersCollapse">
+                        <div class="collapse {{ $isTeachersGroupActive ? 'show' : '' }}" id="sidebarTeachersCollapse">
                             <ul class="sidebar-submenu">
                                 @canPerm('teachers', 'view')
                                     <li>
                                         <a href="{{ route('admin.teachers.management') }}"
                                             class="sidebar-sublink {{ request()->routeIs('admin.teachers.management*') ? 'active' : '' }}"
                                             id="sidebarTeachersManagementLink">
-                                            <span><i class="fa-solid fa-chart-line"></i> إدارة المعلمين والأداء</span>
+                                            <span><i class="fa-solid fa-chart-line"></i> أداء المعلمين</span>
                                         </a>
                                     </li>
                                     <li>
@@ -546,114 +553,251 @@
                         </div>
                     </li>
                 @endif
-                @canPerm('maqraa', 'view')
-                    <li>
-                        <a href="{{ route('admin.recitations.create') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.recitations.create') ? 'active' : '' }}">
-                            <i class="fa-solid fa-video"></i> المقرأه
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('bookings', 'view')
-                    <li>
-                        <a href="{{ route('admin.bookings.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.bookings.index') ? 'active' : '' }}">
-                            <i class="fa-solid fa-calendar-check"></i> الحجوزات
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('calls', 'view')
-                    <li>
-                        <a href="{{ route('calls.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'calls.index') ? 'active' : '' }}">
-                            <i class="fa-solid fa-phone"></i> المكالمات
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('packages', 'view')
-                    <li>
-                        <a href="{{ route('packages.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'packages.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-sack-dollar"></i> الباقات
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('settings', 'view')
-                    <li>
-                        <a href="{{ route('settings.freeMinutes') }}"
-                            class="sidebar-link {{ Route::currentRouteName() == 'settings.freeMinutes' ? 'active' : '' }}">
-                            <i class="fa-solid fa-gift"></i>  الدقائق المجانيه
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('subscriptions', 'view')
-                    <li>
-                        <a href="{{ route('admin.subscriptions') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.subscriptions') ? 'active' : '' }}">
-                            <i class="fa-solid fa-id-card"></i> الاشتراكات
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('coupons', 'view')
-                    <li>
-                        <a href="{{ route('coupons.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'coupons.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-tags"></i> الكوبونات
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('ads', 'view')
-                    <li>
-                        <a href="{{ route('ads.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'ads.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-ad"></i> الإعلانات
-                        </a>
-                    </li>
-                @endcanPerm
-                <li>
-                    <a href="{{ route('admin.notifications.index') }}"
-                        class="sidebar-link justify-content-between {{ request()->routeIs('admin.notifications.*') ? 'active' : '' }}"
-                        id="sidebarNotificationsLink">
-                        <span class="d-flex align-items-center">
-                            <i class="fa-solid fa-bell"></i> الإشعارات
-                        </span>
-                        @if($unreadCount > 0)
-                            <span class="badge rounded-pill {{ request()->routeIs('admin.notifications.*') ? 'bg-white text-success' : 'bg-danger text-white' }}" style="font-size: 0.7rem; padding: 0.25em 0.55em;">
-                                {{ $unreadCount > 99 ? '99+' : $unreadCount }}
+
+                {{-- 3. الطلاب --}}
+                @if($canSeeStudentsGroup)
+                    <li id="sidebarStudentsGroup">
+                        <button type="button"
+                            class="sidebar-dropdown-toggle {{ $isStudentsGroupActive ? 'active-parent' : '' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#sidebarStudentsCollapse"
+                            aria-expanded="{{ $isStudentsGroupActive ? 'true' : 'false' }}"
+                            aria-controls="sidebarStudentsCollapse"
+                            id="sidebarStudentsDropdownBtn">
+                            <span class="toggle-label">
+                                <i class="fa-solid fa-users"></i> الطلاب
                             </span>
-                        @endif
-                    </a>
-                </li>
-                @canPerm('settings', 'view')
-                    <li>
-                        <a href="{{ route('countries.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'countries.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-globe"></i> الدول
-                        </a>
+                            <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
+                        </button>
+
+                        <div class="collapse {{ $isStudentsGroupActive ? 'show' : '' }}" id="sidebarStudentsCollapse">
+                            <ul class="sidebar-submenu">
+                                @canPerm('students', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.students.performance') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.students.performance*') ? 'active' : '' }}"
+                                            id="sidebarStudentsPerformanceLink">
+                                            <span><i class="fa-solid fa-user-graduate"></i> أداء الطلاب</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('admin.students') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.students') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-address-book"></i> قائمة الطلاب</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('subscriptions', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.subscriptions') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.subscriptions*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-id-card"></i> اشتراكات الطلاب</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                            </ul>
+                        </div>
                     </li>
-                    <li>
-                        <a href="{{ route('dashboard.app-versions.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'dashboard.app-versions.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-mobile-screen-button"></i> إصدارات التطبيقات
-                        </a>
+                @endif
+
+                {{-- 4. الجلسات والمقرأة --}}
+                @if($canSeeSessionsGroup)
+                    <li id="sidebarSessionsGroup">
+                        <button type="button"
+                            class="sidebar-dropdown-toggle {{ $isSessionsGroupActive ? 'active-parent' : '' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#sidebarSessionsCollapse"
+                            aria-expanded="{{ $isSessionsGroupActive ? 'true' : 'false' }}"
+                            aria-controls="sidebarSessionsCollapse"
+                            id="sidebarSessionsDropdownBtn">
+                            <span class="toggle-label">
+                                <i class="fa-solid fa-headset"></i> الجلسات والمقرأة
+                            </span>
+                            <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
+                        </button>
+
+                        <div class="collapse {{ $isSessionsGroupActive ? 'show' : '' }}" id="sidebarSessionsCollapse">
+                            <ul class="sidebar-submenu">
+                                @canPerm('calls', 'view')
+                                    <li>
+                                        <a href="{{ route('calls.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('calls.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-phone"></i> المكالمات الخاصة</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('bookings', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.bookings.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.bookings.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-calendar-check"></i> الحجوزات والمواعيد</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('maqraa', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.recitations.create') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.recitations.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-video"></i> جلسات المقرأة</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                            </ul>
+                        </div>
                     </li>
-                @endcanPerm
-                @canPerm('supervisors', 'view')
-                    <li>
-                        <a href="{{ route('admin.supervisors.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.supervisors') ? 'active' : '' }}">
-                            <i class="fa-solid fa-user-shield"></i> المشرفون
-                        </a>
+                @endif
+
+                {{-- 5. المالية والباقات --}}
+                @if($canSeeFinanceGroup)
+                    <li id="sidebarFinanceGroup">
+                        <button type="button"
+                            class="sidebar-dropdown-toggle {{ $isFinanceGroupActive ? 'active-parent' : '' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#sidebarFinanceCollapse"
+                            aria-expanded="{{ $isFinanceGroupActive ? 'true' : 'false' }}"
+                            aria-controls="sidebarFinanceCollapse"
+                            id="sidebarFinanceDropdownBtn">
+                            <span class="toggle-label">
+                                <i class="fa-solid fa-sack-dollar"></i> المالية والباقات
+                            </span>
+                            <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
+                        </button>
+
+                        <div class="collapse {{ $isFinanceGroupActive ? 'show' : '' }}" id="sidebarFinanceCollapse">
+                            <ul class="sidebar-submenu">
+                                @canPerm('packages', 'view')
+                                    <li>
+                                        <a href="{{ route('packages.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('packages.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-box-open"></i> الباقات</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('coupons', 'view')
+                                    <li>
+                                        <a href="{{ route('coupons.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('coupons.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-ticket"></i> الكوبونات</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('settings', 'view')
+                                    <li>
+                                        <a href="{{ route('settings.freeMinutes') }}"
+                                            class="sidebar-sublink {{ Route::currentRouteName() == 'settings.freeMinutes' ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-gift"></i> الدقائق المجانية</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                            </ul>
+                        </div>
                     </li>
-                @endcanPerm
-                @canPerm('supervisors', 'view_audit')
-                    <li>
-                        <a href="{{ route('admin.audit-logs.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.audit-logs') ? 'active' : '' }}">
-                            <i class="fa-solid fa-clipboard-list"></i> سجل التدقيق
-                        </a>
+                @endif
+
+                {{-- 6. المحتوى والتواصل --}}
+                @if($canSeeContentGroup)
+                    <li id="sidebarContentGroup">
+                        <button type="button"
+                            class="sidebar-dropdown-toggle {{ $isContentGroupActive ? 'active-parent' : '' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#sidebarContentCollapse"
+                            aria-expanded="{{ $isContentGroupActive ? 'true' : 'false' }}"
+                            aria-controls="sidebarContentCollapse"
+                            id="sidebarContentDropdownBtn">
+                            <span class="toggle-label">
+                                <i class="fa-solid fa-bullhorn"></i> المحتوى والتواصل
+                                @if($unreadCount > 0 && ! $isContentGroupActive)
+                                    <span class="badge rounded-pill bg-danger text-white me-2" style="font-size: 0.66rem; padding: 0.2em 0.5em;">
+                                        {{ $unreadCount > 99 ? '99+' : $unreadCount }}
+                                    </span>
+                                @endif
+                            </span>
+                            <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
+                        </button>
+
+                        <div class="collapse {{ $isContentGroupActive ? 'show' : '' }}" id="sidebarContentCollapse">
+                            <ul class="sidebar-submenu">
+                                <li>
+                                    <a href="{{ route('admin.notifications.index') }}"
+                                        class="sidebar-link justify-content-between {{ request()->routeIs('admin.notifications.*') ? 'active' : '' }}"
+                                        id="sidebarNotificationsLink"
+                                        style="padding: 8px 12px; font-size: 0.85rem; border-radius: 10px;">
+                                        <span class="d-flex align-items-center">
+                                            <i class="fa-solid fa-bell" style="width: 20px; font-size: 0.88rem; margin-left: 8px;"></i> الإشعارات
+                                        </span>
+                                        @if($unreadCount > 0)
+                                            <span class="badge rounded-pill {{ request()->routeIs('admin.notifications.*') ? 'bg-white text-success' : 'bg-danger text-white' }}" style="font-size: 0.7rem; padding: 0.25em 0.55em;">
+                                                {{ $unreadCount > 99 ? '99+' : $unreadCount }}
+                                            </span>
+                                        @endif
+                                    </a>
+                                </li>
+                                @canPerm('ads', 'view')
+                                    <li>
+                                        <a href="{{ route('ads.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('ads.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-ad"></i> الإعلانات</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                            </ul>
+                        </div>
                     </li>
-                @endcanPerm
+                @endif
+
+                {{-- 7. الإعدادات والنظام (أدنى أولوية يومية) --}}
+                @if($canSeeSystemGroup)
+                    <li id="sidebarSystemGroup">
+                        <button type="button"
+                            class="sidebar-dropdown-toggle {{ $isSystemGroupActive ? 'active-parent' : '' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#sidebarSystemCollapse"
+                            aria-expanded="{{ $isSystemGroupActive ? 'true' : 'false' }}"
+                            aria-controls="sidebarSystemCollapse"
+                            id="sidebarSystemDropdownBtn">
+                            <span class="toggle-label">
+                                <i class="fa-solid fa-sliders"></i> الإعدادات والنظام
+                            </span>
+                            <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
+                        </button>
+
+                        <div class="collapse {{ $isSystemGroupActive ? 'show' : '' }}" id="sidebarSystemCollapse">
+                            <ul class="sidebar-submenu">
+                                @canPerm('settings', 'view')
+                                    <li>
+                                        <a href="{{ route('countries.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('countries.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-globe"></i> الدول والعملات</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('dashboard.app-versions.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('dashboard.app-versions.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-mobile-screen-button"></i> إصدارات التطبيقات</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('supervisors', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.supervisors.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.supervisors*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-user-shield"></i> المشرفون</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('supervisors', 'view_audit')
+                                    <li>
+                                        <a href="{{ route('admin.audit-logs.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.audit-logs*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-clipboard-list"></i> سجل التدقيق</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                            </ul>
+                        </div>
+                    </li>
+                @endif
+
                 <li>
                     <a href="{{ route('profile') }}"
                         class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'profile') ? 'active' : '' }}">

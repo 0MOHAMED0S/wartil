@@ -17,6 +17,7 @@ use App\Http\Controllers\web\Admin\ProfileController;
 use App\Http\Controllers\web\Admin\RecitationSessionController;
 use App\Http\Controllers\web\Admin\RoleController;
 use App\Http\Controllers\web\Admin\SettingController;
+use App\Http\Controllers\web\Admin\StudentPerformanceController;
 use App\Http\Controllers\web\Admin\StudentsController;
 use App\Http\Controllers\web\Admin\SubscriptionsController;
 use App\Http\Controllers\web\Admin\SupervisorController;
@@ -209,6 +210,23 @@ Route::prefix('admin')->group(function () {
         Route::post('/ads', [AdsController::class, 'store'])->middleware('perm:ads,create')->name('ads.store');
         Route::match(['put', 'patch'], '/ads/{ad}', [AdsController::class, 'update'])->middleware('perm:ads,edit')->name('ads.update');
         Route::delete('/ads/{ad}', [AdsController::class, 'destroy'])->middleware('perm:ads,delete')->name('ads.destroy');
+
+        // Students 360° Performance Hub
+        Route::get('/students-performance', [StudentPerformanceController::class, 'index'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance');
+        Route::get('/students-performance/{student}/activities', [StudentPerformanceController::class, 'activities'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance.activities');
+        Route::get('/students-performance/{student}/ratings', [StudentPerformanceController::class, 'ratings'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance.ratings');
+        Route::get('/students-performance/{student}/teachers', [StudentPerformanceController::class, 'teachers'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance.teachers');
+        Route::get('/students-performance/{student}/subscriptions', [StudentPerformanceController::class, 'subscriptions'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance.subscriptions');
 
         // Students
         Route::get('/students', [StudentsController::class, 'index'])

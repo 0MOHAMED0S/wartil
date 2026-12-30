@@ -371,7 +371,7 @@ class AdminTeacherManagementTest extends TestCase
         $mainPage->assertOk();
         $mainPage->assertSee('id="sidebarTeachersDropdownBtn"', false);
         $mainPage->assertSee('id="sidebarTeachersManagementLink"', false);
-        $mainPage->assertSee('إدارة المعلمين والأداء');
+        $mainPage->assertSee('أداء المعلمين');
 
         foreach (array_slice($endpoints, 1) as $jsonUrl) {
             $this->actingAs($this->admin)->getJson($jsonUrl)->assertOk()->assertJsonPath('status', true);
@@ -918,4 +918,3 @@ class AdminTeacherManagementTest extends TestCase
         Carbon::setTestNow();
     }
 }
-

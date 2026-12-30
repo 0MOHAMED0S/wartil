@@ -1,7 +1,7 @@
 @extends('dashboard.layouts.master')
 
 @section('title')
-    <h4 class="m-0 fw-bold">إدارة المعلمين والأداء</h4>
+    <h4 class="m-0 fw-bold">أداء المعلمين</h4>
 @endsection
 
 @section('styles')
@@ -506,7 +506,7 @@
     {{-- 1. Executive Header --}}
     <div class="tm-hero">
         <div>
-            <h2><i class="fa-solid fa-chart-line ms-2"></i> إدارة المعلمين والأداء الشامل (360°)</h2>
+            <h1 class="h4 fw-bold mb-1 text-white"><i class="fa-solid fa-chart-line ms-2"></i> أداء المعلمين (360°)</h1>
             <div class="tm-hero-sub">
                 <span>متابعة التواجد أونلاين، الجلسات، التسجيلات، ديموغرافيا الطلاب، والمحفظة المالية</span>
                 <span class="tm-period-badge"><i class="fa-regular fa-calendar ms-1"></i> {{ $dateRange['label'] }}</span>
