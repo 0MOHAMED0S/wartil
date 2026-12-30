@@ -152,6 +152,123 @@
             color: #ffffff;
         }
 
+        /* Collapsible Teachers Dropdown Menu */
+        .sidebar-dropdown-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            padding: 12px 15px;
+            color: #636e72;
+            background: transparent;
+            border: none;
+            font-weight: 700;
+            font-size: 0.95rem;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            text-align: right;
+        }
+
+        .sidebar-dropdown-toggle .toggle-label {
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .sidebar-dropdown-toggle .toggle-label i {
+            width: 25px;
+            font-size: 1.1rem;
+            margin-left: 10px;
+            text-align: center;
+            color: #b2bec3;
+            transition: 0.25s;
+        }
+
+        .sidebar-dropdown-toggle .dropdown-chevron {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            transition: transform 0.25s ease, color 0.25s ease;
+            width: auto;
+            margin: 0;
+        }
+
+        .sidebar-dropdown-toggle[aria-expanded="true"] .dropdown-chevron {
+            transform: rotate(-90deg);
+            color: var(--primary-dark);
+        }
+
+        .sidebar-dropdown-toggle:hover {
+            background-color: #f0fdf4;
+            color: var(--primary-dark);
+        }
+
+        .sidebar-dropdown-toggle:hover .toggle-label i {
+            color: var(--gold-main);
+        }
+
+        .sidebar-dropdown-toggle.active-parent {
+            background: #f0fdfa;
+            color: var(--primary-dark);
+            border: 1px solid #ccfbf1;
+        }
+
+        .sidebar-dropdown-toggle.active-parent .toggle-label i {
+            color: var(--primary-dark);
+        }
+
+        .sidebar-submenu {
+            list-style: none;
+            padding: 6px 12px 6px 4px;
+            margin: 4px 12px 6px 0;
+            border-right: 2px solid #e2e8f0;
+        }
+
+        .sidebar-submenu li {
+            margin-bottom: 3px;
+        }
+
+        .sidebar-sublink {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            color: #64748b;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.85rem;
+            border-radius: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .sidebar-sublink i {
+            width: 20px;
+            font-size: 0.88rem;
+            margin-left: 8px;
+            text-align: center;
+            color: #94a3b8;
+            transition: 0.2s;
+        }
+
+        .sidebar-sublink:hover {
+            background-color: #f0fdf4;
+            color: var(--primary-dark);
+            transform: translateX(-2px);
+        }
+
+        .sidebar-sublink:hover i {
+            color: var(--gold-main);
+        }
+
+        .sidebar-sublink.active {
+            background: var(--primary-dark);
+            color: #ffffff;
+            box-shadow: 0 3px 8px rgba(45, 138, 116, 0.25);
+        }
+
+        .sidebar-sublink.active i {
+            color: #ffffff;
+        }
+
         /* Logout Link Specifics */
         .sidebar-link.text-danger:hover {
             background-color: #fff5f5;
@@ -352,30 +469,83 @@
                         </a>
                     </li>
                 @endcanPerm
-                @canPerm('teachers', 'view')
-                    <li>
-                        <a href="{{ route('teachers.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'teachers.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-chalkboard-user"></i> المعلمون
-                        </a>
+                @php
+                    $permServiceSidebar = app(\App\Services\PermissionService::class);
+                    $canSeeTeachersDropdown = $authDashboardUser && (
+                        $permServiceSidebar->can($authDashboardUser, 'teachers', 'view')
+                        || $permServiceSidebar->can($authDashboardUser, 'teacher_categories', 'view')
+                        || $permServiceSidebar->can($authDashboardUser, 'tracks', 'view')
+                        || $permServiceSidebar->can($authDashboardUser, 'withdrawals', 'view')
+                    );
+                    $isTeachersMenuActive = request()->routeIs(
+                        'admin.teachers.management*',
+                        'teachers.*',
+                        'teacher-categories.*',
+                        'tracks.*',
+                        'admin.withdrawals*'
+                    );
+                @endphp
+
+                @if($canSeeTeachersDropdown)
+                    <li id="sidebarTeachersGroup">
+                        <button type="button"
+                            class="sidebar-dropdown-toggle {{ $isTeachersMenuActive ? 'active-parent' : '' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#sidebarTeachersCollapse"
+                            aria-expanded="{{ $isTeachersMenuActive ? 'true' : 'false' }}"
+                            aria-controls="sidebarTeachersCollapse"
+                            id="sidebarTeachersDropdownBtn">
+                            <span class="toggle-label">
+                                <i class="fa-solid fa-chalkboard-user"></i> المعلمون
+                            </span>
+                            <i class="fa-solid fa-chevron-left dropdown-chevron"></i>
+                        </button>
+
+                        <div class="collapse {{ $isTeachersMenuActive ? 'show' : '' }}" id="sidebarTeachersCollapse">
+                            <ul class="sidebar-submenu">
+                                @canPerm('teachers', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.teachers.management') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.teachers.management*') ? 'active' : '' }}"
+                                            id="sidebarTeachersManagementLink">
+                                            <span><i class="fa-solid fa-chart-line"></i> إدارة المعلمين والأداء</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('teachers.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('teachers.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-user-check"></i> قائمة وطلبات المعلمين</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('teacher_categories', 'view')
+                                    <li>
+                                        <a href="{{ route('teacher-categories.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('teacher-categories.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-tags"></i> فئات المعلمين</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('tracks', 'view')
+                                    <li>
+                                        <a href="{{ route('tracks.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('tracks.*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-layer-group"></i> المسارات التعليمية</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                                @canPerm('withdrawals', 'view')
+                                    <li>
+                                        <a href="{{ route('admin.withdrawals.index') }}"
+                                            class="sidebar-sublink {{ request()->routeIs('admin.withdrawals*') ? 'active' : '' }}">
+                                            <span><i class="fa-solid fa-money-bill-transfer"></i> السحوبات المالية</span>
+                                        </a>
+                                    </li>
+                                @endcanPerm
+                            </ul>
+                        </div>
                     </li>
-                @endcanPerm
-                @canPerm('teacher_categories', 'view')
-                    <li>
-                        <a href="{{ route('teacher-categories.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'teacher-categories.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-layer-group"></i> فئات المعلمين
-                        </a>
-                    </li>
-                @endcanPerm
-                @canPerm('tracks', 'view')
-                    <li>
-                        <a href="{{ route('tracks.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'tracks.') ? 'active' : '' }}">
-                            <i class="fa-solid fa-layer-group"></i> المسارات
-                        </a>
-                    </li>
-                @endcanPerm
+                @endif
                 @canPerm('maqraa', 'view')
                     <li>
                         <a href="{{ route('admin.recitations.create') }}"
@@ -454,14 +624,6 @@
                         @endif
                     </a>
                 </li>
-                @canPerm('withdrawals', 'view')
-                    <li>
-                        <a href="{{ route('admin.withdrawals.index') }}"
-                            class="sidebar-link {{ Str::startsWith(Route::currentRouteName(), 'admin.withdrawals') ? 'active' : '' }}">
-                            <i class="fa-solid fa-money-bill-transfer"></i> السحب
-                        </a>
-                    </li>
-                @endcanPerm
                 @canPerm('settings', 'view')
                     <li>
                         <a href="{{ route('countries.index') }}"
@@ -668,7 +830,7 @@
         }
 
         // Auto-close on mobile link click
-        document.querySelectorAll('.sidebar-link').forEach(link => {
+        document.querySelectorAll('.sidebar-link, .sidebar-sublink').forEach(link => {
             link.addEventListener('click', () => {
                 if (window.innerWidth < 992) body.classList.remove('sidebar-active');
             });

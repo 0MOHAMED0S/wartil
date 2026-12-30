@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\Teacher;
+use App\Observers\TeacherObserver;
 use App\Services\PermissionService;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Blade;
@@ -18,6 +20,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // استخدام Bootstrap لترقيم الصفحات لمنع تكبير أيقونات SVG
         Paginator::useBootstrapFive();
+
+        // Track teacher online/offline availability sessions automatically across all entry points
+        Teacher::observe(TeacherObserver::class);
 
         // Blade directive for clean dashboard permission gating: @canPerm('module', 'action') ... @endcanPerm
         Blade::if('canPerm', function (string $module, string $action = 'view'): bool {

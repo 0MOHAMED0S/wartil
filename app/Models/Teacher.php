@@ -66,6 +66,11 @@ class Teacher extends Model
         return $this->hasMany(Rating::class);
     }
 
+    public function onlineLogs()
+    {
+        return $this->hasMany(TeacherOnlineLog::class, 'teacher_id');
+    }
+
     public function getAverageRatingAttribute()
     {
         if (array_key_exists('ratings_avg_rating', $this->attributes)) {

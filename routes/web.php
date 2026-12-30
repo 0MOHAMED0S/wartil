@@ -22,6 +22,7 @@ use App\Http\Controllers\web\Admin\SubscriptionsController;
 use App\Http\Controllers\web\Admin\SupervisorController;
 use App\Http\Controllers\web\Admin\SupervisorInvitationController;
 use App\Http\Controllers\web\Admin\TeacherController;
+use App\Http\Controllers\web\Admin\TeacherManagementController;
 use App\Http\Controllers\web\Admin\TrackController as AdminTrackController;
 use App\Http\Controllers\web\Admin\WithdrawalController;
 use App\Http\Controllers\web\User\ContactController;
@@ -126,6 +127,26 @@ Route::prefix('admin')->group(function () {
         Route::put('/teachers/{teacher}/tracks', [AdminTrackController::class, 'updateTeacherTracks'])
             ->middleware('perm:tracks,assign')
             ->name('teachers.tracks.update');
+
+        // Teachers Management & 360° Performance Hub
+        Route::get('/teachers-management', [TeacherManagementController::class, 'index'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management');
+        Route::get('/teachers-management/{teacher}/ratings', [TeacherManagementController::class, 'ratings'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.ratings');
+        Route::get('/teachers-management/{teacher}/activities', [TeacherManagementController::class, 'activities'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.activities');
+        Route::get('/teachers-management/{teacher}/online-logs', [TeacherManagementController::class, 'onlineLogs'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.online_logs');
+        Route::get('/teachers-management/{teacher}/students', [TeacherManagementController::class, 'students'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.students');
+        Route::get('/teachers-management/{teacher}/financials', [TeacherManagementController::class, 'financials'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.financials');
 
         // Teachers & Applications
         Route::get('/teachers', [TeacherController::class, 'index'])->middleware('perm:teachers,view')->name('teachers.index');
