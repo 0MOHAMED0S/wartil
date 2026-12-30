@@ -280,7 +280,7 @@ class TeacherBookingController extends Controller
         $user = auth()->user();
 
         try {
-            $booking = \App\Models\SlotBooking::with('slot.teacher')->findOrFail($request->call_session_id);
+            $booking = \App\Models\SlotBooking::with('slot.teacher.application')->findOrFail($request->call_session_id);
             $slot = $booking->slot;
 
             if ($slot->teacher->user_id !== $user->id) {
@@ -342,7 +342,20 @@ class TeacherBookingController extends Controller
                 if ($recorderToken) {
                     $resourceId = $this->agoraService->acquire($booking->channel_name, $recorderUid);
                     if ($resourceId) {
-                        $sid = $this->agoraService->start($resourceId, $booking->channel_name, $recorderToken, $recorderUid);
+                        $studentProfile = \App\Models\Student::where('user_id', (int) $booking->user_id)->first();
+                        $sid = $this->agoraService->start(
+                            $resourceId,
+                            $booking->channel_name,
+                            $recorderToken,
+                            $recorderUid,
+                            [
+                                'mode' => 'one_to_one',
+                                'teacher_uid' => (int) $user->id,
+                                'student_uid' => (int) $booking->user_id,
+                                'teacher' => $slot->teacher,
+                                'student' => $studentProfile,
+                            ]
+                        );
                         if (! $sid) {
                             \Illuminate\Support\Facades\Log::error("Agora Recording Start Failed for Scheduled Call ID: {$booking->id}");
                         }

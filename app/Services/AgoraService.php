@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Student;
+use App\Models\Teacher;
+use App\Services\Agora\RecordingCardGenerator;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Peterujah\Agora\Agora;
@@ -31,12 +34,15 @@ class AgoraService
 
     protected int $timeout;
 
-    public function __construct()
+    protected ?RecordingCardGenerator $cardGenerator;
+
+    public function __construct(?RecordingCardGenerator $cardGenerator = null)
     {
         $this->appId = (string) config('services.agora.app_id', '');
         $this->customerId = (string) config('services.agora.customer_id', '');
         $this->customerSecret = (string) config('services.agora.customer_certificate', '');
         $this->timeout = max(3, (int) config('services.agora.timeout', 15));
+        $this->cardGenerator = $cardGenerator;
 
         $this->baseUrl = "https://api.agora.io/v1/apps/{$this->appId}/cloud_recording";
     }
@@ -252,7 +258,21 @@ class AgoraService
         }
     }
 
-    public function start($resourceId, $channelName, $token, $recorderUid)
+    /**
+     * Start Agora Cloud Recording in Composite (mix) mode.
+     *
+     * @param  array{
+     *     mode?: 'one_to_one'|'group'|'default',
+     *     teacher_uid?: int|string|null,
+     *     student_uid?: int|string|null,
+     *     teacher?: Teacher|null,
+     *     student?: Student|null,
+     *     teacher_photo?: string|null,
+     *     teacher_fallback_photo?: string|null,
+     *     student_photo?: string|null
+     * }  $recordingOptions
+     */
+    public function start($resourceId, $channelName, $token, $recorderUid, array $recordingOptions = [])
     {
         if (! $this->hasRecordingCredentials() || empty($resourceId) || empty($token) || ! self::isValidChannelName((string) $channelName)) {
             Log::warning('Agora recording start skipped: missing credentials, resourceId, token, or invalid channel name.', [
@@ -269,6 +289,8 @@ class AgoraService
             return null;
         }
 
+        $transcodingConfig = $this->buildTranscodingConfig($recordingOptions);
+
         try {
             $response = Http::timeout($this->timeout)
                 ->withBasicAuth($this->customerId, $this->customerSecret)
@@ -281,14 +303,7 @@ class AgoraService
                             'maxIdleTime' => 30,
                             'streamTypes' => 2, // Audio + Video
                             'channelType' => 0,
-                            'transcodingConfig' => [
-                                'height' => 480,
-                                'width' => 640,
-                                'bitrate' => 500,
-                                'fps' => 15,
-                                'mixedVideoLayout' => 1,
-                                'backgroundColor' => '#000000',
-                            ],
+                            'transcodingConfig' => $transcodingConfig,
                         ],
                         'storageConfig' => $storageConfig,
                     ],
@@ -434,6 +449,158 @@ class AgoraService
     public function kickAllUsers($channelName)
     {
         // Reserved for future Agora REST Rule Management channel termination.
+    }
+
+    /**
+     * Build Agora transcodingConfig with fault-isolated background placeholder cards:
+     * - 1-on-1 calls & bookings: 1280x720 custom 50/50 split (mixedVideoLayout: 3) + per-UID backgroundConfig
+     * - Group / Maqra sessions: 1280x720 best-fit (mixedVideoLayout: 1) + teacher backgroundConfig + defaultUserBackgroundImage
+     * - Fault-isolated: any card generation error logs a warning and falls back cleanly without blocking recording.
+     *
+     * @param  array<string, mixed>  $recordingOptions
+     * @return array<string, mixed>
+     */
+    public function buildTranscodingConfig(array $recordingOptions = []): array
+    {
+        $config = [
+            'width' => 1280,
+            'height' => 720,
+            'fps' => 15,
+            'bitrate' => 800,
+            'mixedVideoLayout' => 1,
+            'backgroundColor' => '#0B121E',
+        ];
+
+        $mode = (string) ($recordingOptions['mode'] ?? 'default');
+        $teacherUid = $this->normalizePositiveUidString($recordingOptions['teacher_uid'] ?? null);
+        $studentUid = $this->normalizePositiveUidString($recordingOptions['student_uid'] ?? null);
+
+        if ($mode === 'one_to_one' && $teacherUid !== null && $studentUid !== null && $teacherUid !== $studentUid) {
+            $config['mixedVideoLayout'] = 3;
+            $config['layoutConfig'] = [
+                [
+                    'uid' => $teacherUid,
+                    'x_axis' => 0.0,
+                    'y_axis' => 0.0,
+                    'width' => 0.5,
+                    'height' => 1.0,
+                    'alpha' => 1.0,
+                    'render_mode' => 0,
+                ],
+                [
+                    'uid' => $studentUid,
+                    'x_axis' => 0.5,
+                    'y_axis' => 0.0,
+                    'width' => 0.5,
+                    'height' => 1.0,
+                    'alpha' => 1.0,
+                    'render_mode' => 0,
+                ],
+            ];
+        }
+
+        try {
+            $generator = $this->cardGenerator ?? app(RecordingCardGenerator::class);
+
+            $defaultCardUrl = $generator->generateDefaultCard();
+            if ($defaultCardUrl !== '') {
+                $config['defaultUserBackgroundImage'] = $defaultCardUrl;
+            }
+
+            if ($mode === 'one_to_one' && $teacherUid !== null && $studentUid !== null && $teacherUid !== $studentUid) {
+                $teacherCardUrl = $this->resolveTeacherCardUrl($generator, (int) $teacherUid, $recordingOptions);
+                $studentCardUrl = $this->resolveStudentCardUrl($generator, (int) $studentUid, $recordingOptions);
+
+                $config['backgroundConfig'] = [
+                    [
+                        'uid' => $teacherUid,
+                        'image_url' => $teacherCardUrl,
+                        'render_mode' => 0,
+                    ],
+                    [
+                        'uid' => $studentUid,
+                        'image_url' => $studentCardUrl,
+                        'render_mode' => 0,
+                    ],
+                ];
+            } elseif ($mode === 'group' && $teacherUid !== null) {
+                $teacherCardUrl = $this->resolveTeacherCardUrl($generator, (int) $teacherUid, $recordingOptions);
+
+                $config['backgroundConfig'] = [
+                    [
+                        'uid' => $teacherUid,
+                        'image_url' => $teacherCardUrl,
+                        'render_mode' => 0,
+                    ],
+                ];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Agora recording background card generation failed; proceeding without custom background cards.', [
+                'mode' => $mode,
+                'teacher_uid' => $teacherUid,
+                'student_uid' => $studentUid,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $config;
+    }
+
+    /**
+     * @param  array<string, mixed>  $recordingOptions
+     */
+    private function resolveTeacherCardUrl(
+        RecordingCardGenerator $generator,
+        int $teacherUid,
+        array $recordingOptions
+    ): string {
+        $teacher = $recordingOptions['teacher'] ?? null;
+        if ($teacher instanceof Teacher) {
+            return $generator->generateForTeacherModel($teacher, $teacherUid);
+        }
+
+        return $generator->generateForTeacher(
+            $teacherUid,
+            is_string($recordingOptions['teacher_photo'] ?? null) ? $recordingOptions['teacher_photo'] : null,
+            is_string($recordingOptions['teacher_fallback_photo'] ?? null) ? $recordingOptions['teacher_fallback_photo'] : null
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $recordingOptions
+     */
+    private function resolveStudentCardUrl(
+        RecordingCardGenerator $generator,
+        int $studentUid,
+        array $recordingOptions
+    ): string {
+        $student = $recordingOptions['student'] ?? null;
+        if ($student instanceof Student) {
+            return $generator->generateForStudentModel($student, $studentUid);
+        }
+
+        return $generator->generateForStudent(
+            $studentUid,
+            is_string($recordingOptions['student_photo'] ?? null) ? $recordingOptions['student_photo'] : null
+        );
+    }
+
+    private function normalizePositiveUidString(mixed $uid): ?string
+    {
+        if (is_int($uid)) {
+            return ($uid > 0 && $uid <= self::MAX_UID) ? (string) $uid : null;
+        }
+
+        if (is_string($uid)) {
+            $trimmed = trim($uid);
+            if ($trimmed !== '' && ctype_digit($trimmed)) {
+                $asInt = (int) $trimmed;
+
+                return ($asInt > 0 && $asInt <= self::MAX_UID) ? (string) $asInt : null;
+            }
+        }
+
+        return null;
     }
 
     private function hasRecordingCredentials(): bool

@@ -183,7 +183,30 @@ class PrivateCallLifecycleService
                 return;
             }
 
-            $sid = $this->agoraService->start($resourceId, $channelName, $recorderToken, $recorderUid);
+            $teacherModel = Teacher::with('application')->find($teacherId);
+            $resolvedTeacherUid = (int) ($teacherUser?->id ?? $teacherModel?->user_id ?? 0);
+            $resolvedStudentUid = (int) $call->student_id;
+            $studentModel = $resolvedStudentUid > 0
+                ? Student::where('user_id', $resolvedStudentUid)->first()
+                : null;
+
+            $recordingOptions = ($resolvedTeacherUid > 0 && $resolvedStudentUid > 0)
+                ? [
+                    'mode' => 'one_to_one',
+                    'teacher_uid' => $resolvedTeacherUid,
+                    'student_uid' => $resolvedStudentUid,
+                    'teacher' => $teacherModel,
+                    'student' => $studentModel,
+                ]
+                : [];
+
+            $sid = $this->agoraService->start(
+                $resourceId,
+                $channelName,
+                $recorderToken,
+                $recorderUid,
+                $recordingOptions
+            );
             if (! $sid) {
                 Log::error("Agora Recording Start Failed for Instant Call ID: {$callId}");
             }

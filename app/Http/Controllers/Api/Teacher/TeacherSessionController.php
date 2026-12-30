@@ -145,7 +145,7 @@ class TeacherSessionController extends Controller
 
                 if ($lock->get()) {
                     try {
-                        $freshSession = RecitationSession::find($session->id);
+                        $freshSession = RecitationSession::with('teacher.application')->find($session->id);
 
                         if ($freshSession && $freshSession->status === 'live' && $freshSession->is_recorded && empty($freshSession->agora_sid)) {
                             $recorderUid = AgoraService::recorderUid();
@@ -160,7 +160,17 @@ class TeacherSessionController extends Controller
                                 $resourceId = $this->agoraService->acquire($freshSession->channel_name, $recorderUid);
 
                                 if ($resourceId) {
-                                    $sid = $this->agoraService->start($resourceId, $freshSession->channel_name, $recorderToken, $recorderUid);
+                                    $sid = $this->agoraService->start(
+                                        $resourceId,
+                                        $freshSession->channel_name,
+                                        $recorderToken,
+                                        $recorderUid,
+                                        [
+                                            'mode' => 'group',
+                                            'teacher_uid' => (int) $userId,
+                                            'teacher' => $freshSession->teacher,
+                                        ]
+                                    );
 
                                     if ($sid) {
                                         $freshSession->update([
