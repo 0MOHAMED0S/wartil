@@ -19,6 +19,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -481,6 +482,72 @@ class StudentPerformanceService
         bool $hideContact = false,
         bool $hideBalances = false
     ): LengthAwarePaginator {
+        $paginator = $this->buildScoredStudentsQuery($actor, $filters, $dateRange, $hideContact)
+            ->paginate($filters['per_page'])
+            ->withQueryString();
+
+        $transformed = $this->transformStudentsCollection(
+            $paginator->getCollection(),
+            $dateRange,
+            $hideContact,
+            $hideBalances
+        );
+
+        $paginator->setCollection($transformed);
+
+        return $paginator;
+    }
+
+    /**
+     * Build the full unpaginated dataset (ignoring page & per_page) for Excel / PDF exports
+     * while preserving 100% of active filters, sorting, DataScope, and SensitiveData rules.
+     *
+     * @return array{
+     *     students: Collection<int, object>,
+     *     kpis: array<string, mixed>,
+     *     dateRange: array<string, mixed>,
+     *     filters: array<string, mixed>,
+     *     filterSummary: list<string>,
+     *     hideContact: bool,
+     *     hideBalances: bool,
+     *     generatedAt: string
+     * }
+     */
+    public function getExportData(
+        Request $request,
+        User $actor,
+        bool $hideContact = false,
+        bool $hideBalances = false
+    ): array {
+        $dateRange = $this->resolveDateRange($request);
+        $filters = $this->resolveFilters($request);
+
+        $kpis = $this->getGlobalKpis($actor, $filters, $dateRange, $hideContact);
+        $rawStudents = $this->buildScoredStudentsQuery($actor, $filters, $dateRange, $hideContact)->get();
+        $students = $this->transformStudentsCollection($rawStudents, $dateRange, $hideContact, $hideBalances);
+
+        return [
+            'students' => $students,
+            'kpis' => $kpis,
+            'dateRange' => $dateRange,
+            'filters' => $filters,
+            'filterSummary' => $this->buildFilterSummary($filters),
+            'hideContact' => $hideContact,
+            'hideBalances' => $hideBalances,
+            'generatedAt' => now()->format('Y-m-d h:i A'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, mixed>  $dateRange
+     */
+    private function buildScoredStudentsQuery(
+        User $actor,
+        array $filters,
+        array $dateRange,
+        bool $hideContact
+    ): Builder {
         $query = $this->buildBaseStudentQuery($actor, $filters, true, $hideContact)
             ->select('users.*');
 
@@ -518,22 +585,34 @@ class StudentPerformanceService
             };
         }
 
-        $paginator = $query
+        return $query
             ->with($with)
             ->orderBy($orderColumn, $sortDir)
-            ->orderByDesc('users.id')
-            ->paginate($filters['per_page'])
-            ->withQueryString();
+            ->orderByDesc('users.id');
+    }
 
-        $userIds = $paginator->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    /**
+     * Enrich a collection of scored Student User models in O(1) batch queries.
+     *
+     * @param  Collection<int, User>  $users
+     * @param  array<string, mixed>  $dateRange
+     * @return Collection<int, object>
+     */
+    private function transformStudentsCollection(
+        Collection $users,
+        array $dateRange,
+        bool $hideContact,
+        bool $hideBalances
+    ): Collection {
+        $userIds = $users->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
         $teachersCountMap = $this->batchComputeDistinctTeachersCount($userIds, $dateRange);
 
         $maxLearningMinutes = max(
             1,
-            (int) $paginator->getCollection()->max(fn ($u) => (int) round((float) ($u->metric_learning_minutes ?? 0)))
+            (int) $users->max(fn ($u) => (int) round((float) ($u->metric_learning_minutes ?? 0)))
         );
 
-        $paginator->getCollection()->transform(function (User $user) use (
+        return $users->map(function (User $user) use (
             $teachersCountMap,
             $maxLearningMinutes,
             $hideContact,
@@ -613,9 +692,42 @@ class StudentPerformanceService
                 'remaining_minutes' => $hideBalances ? null : $remainingMinutes,
                 'balance_hidden' => $hideBalances,
             ];
-        });
+        })->values();
+    }
 
-        return $paginator;
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return list<string>
+     */
+    private function buildFilterSummary(array $filters): array
+    {
+        $parts = [];
+
+        if (($filters['gender'] ?? 'all') === 'male') {
+            $parts[] = 'الجنس: ذكور';
+        } elseif (($filters['gender'] ?? 'all') === 'female') {
+            $parts[] = 'الجنس: إناث';
+        }
+
+        if (($filters['region'] ?? 'all') === 'egyptian') {
+            $parts[] = 'المنطقة: مصريون';
+        } elseif (($filters['region'] ?? 'all') === 'arab') {
+            $parts[] = 'المنطقة: عرب';
+        } elseif (($filters['region'] ?? 'all') === 'other') {
+            $parts[] = 'المنطقة: أخرى';
+        }
+
+        if (($filters['subscription_status'] ?? 'all') === 'active') {
+            $parts[] = 'الاشتراك: نشط';
+        } elseif (($filters['subscription_status'] ?? 'all') === 'inactive') {
+            $parts[] = 'الاشتراك: غير مشترك / منتهي';
+        }
+
+        if (trim((string) ($filters['search'] ?? '')) !== '') {
+            $parts[] = 'بحث: '.trim((string) $filters['search']);
+        }
+
+        return $parts;
     }
 
     /**

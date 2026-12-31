@@ -133,6 +133,12 @@ Route::prefix('admin')->group(function () {
         Route::get('/teachers-management', [TeacherManagementController::class, 'index'])
             ->middleware('perm:teachers,view')
             ->name('admin.teachers.management');
+        Route::get('/teachers-management/export/excel', [TeacherManagementController::class, 'exportExcel'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.export.excel');
+        Route::get('/teachers-management/export/pdf', [TeacherManagementController::class, 'exportPdf'])
+            ->middleware('perm:teachers,view')
+            ->name('admin.teachers.management.export.pdf');
         Route::get('/teachers-management/{teacher}/ratings', [TeacherManagementController::class, 'ratings'])
             ->middleware('perm:teachers,view')
             ->name('admin.teachers.management.ratings');
@@ -215,6 +221,12 @@ Route::prefix('admin')->group(function () {
         Route::get('/students-performance', [StudentPerformanceController::class, 'index'])
             ->middleware('perm:students,view')
             ->name('admin.students.performance');
+        Route::get('/students-performance/export/excel', [StudentPerformanceController::class, 'exportExcel'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance.export.excel');
+        Route::get('/students-performance/export/pdf', [StudentPerformanceController::class, 'exportPdf'])
+            ->middleware('perm:students,view')
+            ->name('admin.students.performance.export.pdf');
         Route::get('/students-performance/{student}/activities', [StudentPerformanceController::class, 'activities'])
             ->middleware('perm:students,view')
             ->name('admin.students.performance.activities');

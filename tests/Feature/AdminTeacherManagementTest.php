@@ -26,6 +26,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -914,6 +915,202 @@ class AdminTeacherManagementTest extends TestCase
 
         $this->assertSame(15, $resLarge->viewData('teachers')->total());
         $this->assertSame($queriesSmall, $queriesLarge, 'GET /admin/teachers-management must execute in strictly O(1) SQL queries (zero N+1)');
+
+        Carbon::setTestNow();
+    }
+
+    public function test_column_swap_auth_rbac_and_full_unpaginated_excel_and_pdf_exports(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-30 16:00:00'));
+
+        $student = $this->createStudent('طالب التصدير', $this->countryEg);
+
+        // 1. Seed 18 teachers (6 female, 12 male) with distinct teaching & online durations
+        $seededNames = [];
+        for ($i = 1; $i <= 18; $i++) {
+            $num = str_pad((string) $i, 2, '0', STR_PAD_LEFT);
+            $name = "معلم تصدير {$num}";
+            $seededNames[] = $name;
+
+            $t = $this->createTeacher($name, [
+                'gender' => $i <= 6 ? 'female' : 'male',
+                'phone' => '0109900'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'balance' => $i * 100,
+                'is_online' => $i % 2 === 0,
+            ]);
+
+            // Give female teachers ascending teaching durations (i*15 mins) so DESC sort is strictly 06 -> 01
+            if ($i <= 6) {
+                CallSession::create([
+                    'student_id' => $student->id,
+                    'teacher_id' => $t->id,
+                    'channel_name' => "exp_tch_call_{$i}",
+                    'status' => 'ended',
+                    'started_at' => '2026-12-29 10:00:00',
+                    'duration_minutes' => $i * 15,
+                ]);
+            }
+
+            TeacherOnlineLog::create([
+                'teacher_id' => $t->id,
+                'started_at' => '2026-12-29 08:00:00',
+                'ended_at' => '2026-12-29 09:00:00',
+                'duration_seconds' => 3600,
+            ]);
+        }
+
+        // 2. Verify Column Swap & Export Buttons on Main Page
+        $page = $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management', ['period' => 'month', 'gender' => 'all', 'page' => 1, 'per_page' => 15]))
+            ->assertOk();
+
+        $html = $page->getContent();
+        $page->assertSee('<th>التدريس الفعلي</th>', false);
+        $page->assertDontSee('<th>التواجد أونلاين</th>', false);
+        $page->assertSee('data-drill="activities"', false);
+        $page->assertSee('data-drill="online-logs"', false);
+        $page->assertSee('id="tmExportExcelBtn"', false);
+        $page->assertSee('id="tmExportPdfBtn"', false);
+
+        $teachingThPos = strpos($html, '<th>التدريس الفعلي</th>');
+        $sessionsThPos = strpos($html, '<th>الجلسات والتسجيلات</th>');
+        $this->assertNotFalse($teachingThPos);
+        $this->assertNotFalse($sessionsThPos);
+        $this->assertLessThan($sessionsThPos, $teachingThPos);
+
+        // 3. Auth & RBAC on both export endpoints
+        $excelUrl = route('admin.teachers.management.export.excel');
+        $pdfUrl = route('admin.teachers.management.export.pdf');
+
+        auth()->logout();
+        $this->get($excelUrl)->assertRedirect(route('admin.login'));
+        $this->get($pdfUrl)->assertRedirect(route('admin.login'));
+        $this->actingAs($student)->get($excelUrl)->assertForbidden();
+        $this->actingAs($student)->get($pdfUrl)->assertForbidden();
+
+        $suffix = Str::random(5);
+        $dept = Department::create(['name' => 'قسم '.$suffix, 'slug' => 'dx-'.$suffix, 'is_active' => true]);
+        $roleNoPerm = Role::create(['name' => 'بلا معلمين '.$suffix, 'slug' => 'rx-'.$suffix, 'department_id' => $dept->id, 'is_active' => true]);
+        RolePermission::create(['role_id' => $roleNoPerm->id, 'module' => 'dashboard', 'action' => 'view']);
+        $supNoPermUser = User::create([
+            'name' => 'مشرف محجوب',
+            'email' => "sup.exp.{$suffix}@wartil.test",
+            'role' => 'supervisor',
+            'password' => $this->passwordHash(),
+        ]);
+        $supNoPerm = Supervisor::create([
+            'user_id' => $supNoPermUser->id,
+            'department_id' => $dept->id,
+            'status' => Supervisor::STATUS_ACTIVE,
+            'scope_config' => ['mode' => 'all'],
+        ]);
+        $supNoPerm->roles()->attach($roleNoPerm->id);
+
+        $this->actingAs($supNoPermUser)->get($excelUrl)->assertForbidden();
+        $this->actingAs($supNoPermUser)->get($pdfUrl)->assertForbidden();
+
+        // 4. Pagination-Independent Full Export Proof: ?per_page=5&page=1 MUST export ALL 18 teachers!
+        $excelAll = $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management.export.excel', ['period' => 'month', 'per_page' => 5, 'page' => 1]))
+            ->assertOk()
+            ->assertHeader('X-Export-Total-Records', '18');
+
+        $this->assertStringContainsString('attachment;', (string) $excelAll->headers->get('Content-Disposition'));
+        $excelBody = $excelAll->getContent();
+        $this->assertStringContainsString('<DisplayRightToLeft/>', $excelBody);
+        $this->assertStringContainsString('ساعات التدريس الفعلي', $excelBody);
+        $this->assertStringContainsString('ساعات التواجد أونلاين', $excelBody);
+        foreach ($seededNames as $expectedName) {
+            $this->assertStringContainsString($expectedName, $excelBody, "Excel export missed teacher: {$expectedName}");
+        }
+
+        $capturedPdfTeachers = null;
+        View::composer('dashboard.exports.teachers_performance_pdf', function ($view) use (&$capturedPdfTeachers) {
+            $capturedPdfTeachers = $view->getData()['teachers'];
+        });
+
+        $pdfAll = $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management.export.pdf', ['period' => 'month', 'per_page' => 5, 'page' => 1]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-Export-Total-Records', '18');
+
+        $this->assertStringContainsString('attachment;', (string) $pdfAll->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF-', $pdfAll->getContent());
+        $this->assertNotNull($capturedPdfTeachers);
+        $this->assertCount(18, $capturedPdfTeachers);
+
+        // 5. Filter & Sort Parity (female + teaching_hours DESC -> exact 06, 05, 04, 03, 02, 01)
+        $filteredExcel = $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management.export.excel', [
+                'period' => 'month',
+                'gender' => 'female',
+                'sort_by' => 'teaching_hours',
+                'sort_dir' => 'desc',
+                'per_page' => 2,
+                'page' => 1,
+            ]))
+            ->assertOk()
+            ->assertHeader('X-Export-Total-Records', '6');
+
+        $filteredXml = $filteredExcel->getContent();
+        $this->assertStringNotContainsString('معلم تصدير 07', $filteredXml);
+        $pos06 = strpos($filteredXml, 'معلم تصدير 06');
+        $pos01 = strpos($filteredXml, 'معلم تصدير 01');
+        $this->assertNotFalse($pos06);
+        $this->assertNotFalse($pos01);
+        $this->assertLessThan($pos01, $pos06);
+
+        $capturedFilteredPdf = null;
+        View::composer('dashboard.exports.teachers_performance_pdf', function ($view) use (&$capturedFilteredPdf) {
+            $capturedFilteredPdf = $view->getData()['teachers'];
+        });
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management.export.pdf', [
+                'period' => 'month',
+                'gender' => 'female',
+                'sort_by' => 'teaching_hours',
+                'sort_dir' => 'desc',
+                'per_page' => 2,
+                'page' => 1,
+            ]))
+            ->assertOk()
+            ->assertHeader('X-Export-Total-Records', '6');
+
+        $this->assertSame(
+            ['معلم تصدير 06', 'معلم تصدير 05', 'معلم تصدير 04', 'معلم تصدير 03', 'معلم تصدير 02', 'معلم تصدير 01'],
+            $capturedFilteredPdf->pluck('name')->all()
+        );
+
+        // 6. SensitiveDataService masking: supervisor with hidden contact_info & balances never sees phones
+        $roleMasked = Role::create([
+            'name' => 'مشرف محدود '.$suffix,
+            'slug' => 'rm-'.$suffix,
+            'department_id' => $dept->id,
+            'is_active' => true,
+            'hidden_fields' => ['contact_info', 'balances'],
+        ]);
+        RolePermission::create(['role_id' => $roleMasked->id, 'module' => 'teachers', 'action' => 'view']);
+        $supMaskedUser = User::create([
+            'name' => 'مشرف معلمين مقيد',
+            'email' => "sup.mask.{$suffix}@wartil.test",
+            'role' => 'supervisor',
+            'password' => $this->passwordHash(),
+        ]);
+        $supMasked = Supervisor::create([
+            'user_id' => $supMaskedUser->id,
+            'department_id' => $dept->id,
+            'status' => Supervisor::STATUS_ACTIVE,
+            'scope_config' => ['mode' => 'all'],
+        ]);
+        $supMasked->roles()->attach($roleMasked->id);
+
+        $maskedExcel = $this->actingAs($supMaskedUser)
+            ->get(route('admin.teachers.management.export.excel', ['period' => 'month']))
+            ->assertOk();
+        $this->assertStringNotContainsString('01099000001', $maskedExcel->getContent());
+        $this->assertStringNotContainsString('رقم التواصل', $maskedExcel->getContent());
 
         Carbon::setTestNow();
     }

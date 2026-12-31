@@ -337,6 +337,73 @@
         border-color: #99f6e4;
     }
 
+    .tm-sub-trigger {
+        border: 1px solid transparent;
+        background: transparent;
+        padding: 3px 7px;
+        margin-right: -7px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 0.73rem;
+        color: #64748b;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition: all 0.16s ease;
+    }
+
+    .tm-sub-trigger:hover {
+        background: #f0fdfa;
+        border-color: #99f6e4;
+        color: #0f766e;
+    }
+
+    .tm-export-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .tm-export-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 13px;
+        border-radius: 10px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-decoration: none;
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+    }
+
+    .tm-export-btn.excel {
+        color: #15803d;
+        border-color: #bbf7d0;
+        background: #f0fdf4;
+    }
+
+    .tm-export-btn.excel:hover {
+        background: #15803d;
+        border-color: #15803d;
+        color: #fff;
+    }
+
+    .tm-export-btn.pdf {
+        color: #b91c1c;
+        border-color: #fecaca;
+        background: #fef2f2;
+    }
+
+    .tm-export-btn.pdf:hover {
+        background: #b91c1c;
+        border-color: #b91c1c;
+        color: #fff;
+    }
+
     .tm-pill-btn {
         border: 1px solid #e2e8f0;
         background: #f8fafc;
@@ -713,6 +780,32 @@
                     <button type="submit" class="btn btn-sm btn-success px-3 fw-bold align-self-end">بحث</button>
                 </div>
             </div>
+
+            {{-- Export Strip (Full Filtered Dataset — Ignores Pagination) --}}
+            @php
+                $exportQuery = request()->except(['page', 'per_page']);
+            @endphp
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top">
+                <div class="small text-muted fw-semibold">
+                    <i class="fa-solid fa-layer-group ms-1 text-success"></i>
+                    إجمالي المطابق للتصفية: <strong class="text-dark">{{ number_format($teachers->total()) }}</strong> معلم
+                    <span class="me-1">(التصدير يشمل كافة السجلات المطابقة بدون تقييد الصفحات)</span>
+                </div>
+                <div class="tm-export-group">
+                    <a href="{{ route('admin.teachers.management.export.excel', $exportQuery) }}"
+                       class="tm-export-btn excel"
+                       id="tmExportExcelBtn"
+                       title="تصدير كافة المعلمين المطابقين للفلاتر الحالية إلى Excel">
+                        <i class="fa-solid fa-file-excel"></i> تصدير Excel
+                    </a>
+                    <a href="{{ route('admin.teachers.management.export.pdf', $exportQuery) }}"
+                       class="tm-export-btn pdf"
+                       id="tmExportPdfBtn"
+                       title="تصدير كافة المعلمين المطابقين للفلاتر الحالية إلى PDF">
+                        <i class="fa-solid fa-file-pdf"></i> تصدير PDF
+                    </a>
+                </div>
+            </div>
         </form>
     </div>
 
@@ -723,7 +816,7 @@
                 <thead>
                     <tr>
                         <th>المعلم</th>
-                        <th>التواجد أونلاين</th>
+                        <th>التدريس الفعلي</th>
                         <th>الجلسات والتسجيلات</th>
                         <th>الطلاب (ديموغرافيا)</th>
                         <th>المحفظة</th>
@@ -763,24 +856,25 @@
                                 </div>
                             </td>
 
-                            {{-- 2. Online Availability Hours (Clickable) --}}
+                            {{-- 2. Actual Teaching Hours (Clickable -> Activities Modal) --}}
                             <td>
                                 <button type="button"
                                     class="tm-metric-trigger"
-                                    data-drill="online-logs"
-                                    data-url="{{ route('admin.teachers.management.online_logs', $teacher->id) }}"
-                                    title="عرض سجل ساعات التواجد أونلاين">
+                                    data-drill="activities"
+                                    data-tab="calls"
+                                    data-url="{{ route('admin.teachers.management.activities', $teacher->id) }}"
+                                    title="عرض تفاصيل الجلسات وساعات التدريس الفعلي">
                                     <span class="fw-bold" style="color:#0f766e;">
-                                        <i class="fa-regular fa-clock ms-1"></i>{{ $teacher->online_formatted }}
+                                        <i class="fa-solid fa-book-open-reader ms-1"></i>{{ $teacher->teaching_formatted }}
                                     </span>
                                     <div class="tm-progress">
-                                        <div class="tm-progress-bar" style="width: {{ $teacher->online_progress_pct }}%;"></div>
+                                        <div class="tm-progress-bar" style="width: {{ $teacher->teaching_progress_pct }}%;"></div>
                                     </div>
-                                    <span class="text-muted" style="font-size:0.71rem;">{{ number_format($teacher->online_hours, 1) }} ساعة</span>
+                                    <span class="text-muted" style="font-size:0.71rem;">{{ number_format($teacher->teaching_hours, 1) }} ساعة</span>
                                 </button>
                             </td>
 
-                            {{-- 3. Activity Breakdown (3 Clickable Pills + Teaching Hours) --}}
+                            {{-- 3. Activity Breakdown (3 Clickable Pills + Clickable Online Availability Sub-line) --}}
                             <td>
                                 <div class="d-flex flex-wrap gap-1 mb-1">
                                     <button type="button" class="tm-pill-btn"
@@ -805,9 +899,14 @@
                                         مقرأة: {{ $teacher->maqra_count }}
                                     </button>
                                 </div>
-                                <div class="text-muted" style="font-size: 0.73rem;">
-                                    تدريس فعلي: <strong class="text-dark">{{ number_format($teacher->teaching_hours, 1) }} س</strong>
-                                </div>
+                                <button type="button"
+                                    class="tm-sub-trigger"
+                                    data-drill="online-logs"
+                                    data-url="{{ route('admin.teachers.management.online_logs', $teacher->id) }}"
+                                    title="عرض سجل ساعات التواجد أونلاين">
+                                    <i class="fa-regular fa-clock"></i>
+                                    <span>تواجد أونلاين: <strong class="text-dark">{{ $teacher->online_formatted }}</strong> ({{ number_format($teacher->online_hours, 1) }} س)</span>
+                                </button>
                             </td>
 
                             {{-- 4. Student Demographics (Clickable) --}}

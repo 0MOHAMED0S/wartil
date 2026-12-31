@@ -7,17 +7,20 @@ use App\Models\Teacher;
 use App\Models\TeacherCategory;
 use App\Models\Track;
 use App\Models\User;
+use App\Services\Admin\PerformanceExportBuilder;
 use App\Services\Admin\TeacherPerformanceService;
 use App\Services\DataScopeService;
 use App\Services\SensitiveDataService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Schema;
 
 class TeacherManagementController extends Controller
 {
     public function __construct(
         private readonly TeacherPerformanceService $performanceService,
+        private readonly PerformanceExportBuilder $exportBuilder,
         private readonly DataScopeService $dataScope,
         private readonly SensitiveDataService $sensitiveData
     ) {}
@@ -58,6 +61,52 @@ class TeacherManagementController extends Controller
             'hideContact',
             'hideBalances'
         ));
+    }
+
+    public function exportExcel(Request $request): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideBalances = $this->sensitiveData->isHidden($actor, 'balances');
+
+        $data = $this->performanceService->getExportData($request, $actor, $hideContact, $hideBalances);
+        $table = $this->exportBuilder->buildTeachersExcelTable(
+            $data['teachers'],
+            $data['kpis'],
+            $hideContact,
+            $hideBalances
+        );
+
+        return $this->exportBuilder->buildExcelResponse(
+            'teachers_performance',
+            'أداء المعلمين',
+            'تقرير أداء المعلمين الشامل (360°) — منصة ورتّل',
+            $data['dateRange']['label'],
+            $data['filterSummary'],
+            $table['columns'],
+            $table['rows'],
+            $table['totals'],
+            $data['generatedAt']
+        );
+    }
+
+    public function exportPdf(Request $request): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideBalances = $this->sensitiveData->isHidden($actor, 'balances');
+
+        $data = $this->performanceService->getExportData($request, $actor, $hideContact, $hideBalances);
+
+        return $this->exportBuilder->buildPdfResponse(
+            'dashboard.exports.teachers_performance_pdf',
+            $data,
+            'تقرير أداء المعلمين — ورتّل',
+            'teachers_performance',
+            $data['teachers']->count()
+        );
     }
 
     public function ratings(Request $request, Teacher $teacher): JsonResponse
@@ -133,4 +182,3 @@ class TeacherManagementController extends Controller
         }
     }
 }
-

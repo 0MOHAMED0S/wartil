@@ -300,6 +300,52 @@
         border-color: #99f6e4;
     }
 
+    .sp-export-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .sp-export-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 13px;
+        border-radius: 10px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-decoration: none;
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+    }
+
+    .sp-export-btn.excel {
+        color: #15803d;
+        border-color: #bbf7d0;
+        background: #f0fdf4;
+    }
+
+    .sp-export-btn.excel:hover {
+        background: #15803d;
+        border-color: #15803d;
+        color: #fff;
+    }
+
+    .sp-export-btn.pdf {
+        color: #b91c1c;
+        border-color: #fecaca;
+        background: #fef2f2;
+    }
+
+    .sp-export-btn.pdf:hover {
+        background: #b91c1c;
+        border-color: #b91c1c;
+        color: #fff;
+    }
+
     .sp-pill-btn {
         border: 1px solid #e2e8f0;
         background: #f8fafc;
@@ -652,6 +698,32 @@
                         </select>
                     </div>
                     <button type="submit" class="btn btn-sm btn-success px-3 fw-bold align-self-end">بحث</button>
+                </div>
+            </div>
+
+            {{-- Export Strip (Full Filtered Dataset — Ignores Pagination) --}}
+            @php
+                $exportQuery = request()->except(['page', 'per_page']);
+            @endphp
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top">
+                <div class="small text-muted fw-semibold">
+                    <i class="fa-solid fa-layer-group ms-1 text-success"></i>
+                    إجمالي المطابق للتصفية: <strong class="text-dark">{{ number_format($students->total()) }}</strong> طالب
+                    <span class="me-1">(التصدير يشمل كافة السجلات المطابقة بدون تقييد الصفحات)</span>
+                </div>
+                <div class="sp-export-group">
+                    <a href="{{ route('admin.students.performance.export.excel', $exportQuery) }}"
+                       class="sp-export-btn excel"
+                       id="spExportExcelBtn"
+                       title="تصدير كافة الطلاب المطابقين للفلاتر الحالية إلى Excel">
+                        <i class="fa-solid fa-file-excel"></i> تصدير Excel
+                    </a>
+                    <a href="{{ route('admin.students.performance.export.pdf', $exportQuery) }}"
+                       class="sp-export-btn pdf"
+                       id="spExportPdfBtn"
+                       title="تصدير كافة الطلاب المطابقين للفلاتر الحالية إلى PDF">
+                        <i class="fa-solid fa-file-pdf"></i> تصدير PDF
+                    </a>
                 </div>
             </div>
         </form>

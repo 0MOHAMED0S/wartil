@@ -5,16 +5,19 @@ namespace App\Http\Controllers\web\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\Admin\PerformanceExportBuilder;
 use App\Services\Admin\StudentPerformanceService;
 use App\Services\DataScopeService;
 use App\Services\SensitiveDataService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class StudentPerformanceController extends Controller
 {
     public function __construct(
         private readonly StudentPerformanceService $performanceService,
+        private readonly PerformanceExportBuilder $exportBuilder,
         private readonly DataScopeService $dataScope,
         private readonly SensitiveDataService $sensitiveData
     ) {}
@@ -45,6 +48,52 @@ class StudentPerformanceController extends Controller
             'hideContact',
             'hideBalances'
         ));
+    }
+
+    public function exportExcel(Request $request): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideBalances = $this->sensitiveData->isHidden($actor, 'balances');
+
+        $data = $this->performanceService->getExportData($request, $actor, $hideContact, $hideBalances);
+        $table = $this->exportBuilder->buildStudentsExcelTable(
+            $data['students'],
+            $data['kpis'],
+            $hideContact,
+            $hideBalances
+        );
+
+        return $this->exportBuilder->buildExcelResponse(
+            'students_performance',
+            'أداء الطلاب',
+            'تقرير أداء الطلاب الشامل (360°) — منصة ورتّل',
+            $data['dateRange']['label'],
+            $data['filterSummary'],
+            $table['columns'],
+            $table['rows'],
+            $table['totals'],
+            $data['generatedAt']
+        );
+    }
+
+    public function exportPdf(Request $request): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $hideContact = $this->sensitiveData->isHidden($actor, 'contact_info');
+        $hideBalances = $this->sensitiveData->isHidden($actor, 'balances');
+
+        $data = $this->performanceService->getExportData($request, $actor, $hideContact, $hideBalances);
+
+        return $this->exportBuilder->buildPdfResponse(
+            'dashboard.exports.students_performance_pdf',
+            $data,
+            'تقرير أداء الطلاب — ورتّل',
+            'students_performance',
+            $data['students']->count()
+        );
     }
 
     public function activities(Request $request, int $student): JsonResponse

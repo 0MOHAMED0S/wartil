@@ -9,7 +9,9 @@ use App\Models\Session_student;
 use App\Models\SlotBooking;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherCategory;
 use App\Models\TeacherOnlineLog;
+use App\Models\Track;
 use App\Models\User;
 use App\Models\WithdrawalRequest;
 use App\Services\DataScopeService;
@@ -19,6 +21,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -452,10 +455,76 @@ class TeacherPerformanceService
         bool $hideContact = false,
         bool $hideBalances = false
     ): LengthAwarePaginator {
+        $paginator = $this->buildScoredTeachersQuery($actor, $filters, $dateRange, $hideContact)
+            ->paginate($filters['per_page'])
+            ->withQueryString();
+
+        $transformed = $this->transformTeachersCollection(
+            $paginator->getCollection(),
+            $dateRange,
+            $hideContact,
+            $hideBalances
+        );
+
+        $paginator->setCollection($transformed);
+
+        return $paginator;
+    }
+
+    /**
+     * Build the full unpaginated dataset (ignoring page & per_page) for Excel / PDF exports
+     * while preserving 100% of active filters, sorting, DataScope, and SensitiveData rules.
+     *
+     * @return array{
+     *     teachers: Collection<int, object>,
+     *     kpis: array<string, mixed>,
+     *     dateRange: array<string, mixed>,
+     *     filters: array<string, mixed>,
+     *     filterSummary: list<string>,
+     *     hideContact: bool,
+     *     hideBalances: bool,
+     *     generatedAt: string
+     * }
+     */
+    public function getExportData(
+        Request $request,
+        User $actor,
+        bool $hideContact = false,
+        bool $hideBalances = false
+    ): array {
+        $dateRange = $this->resolveDateRange($request);
+        $filters = $this->resolveFilters($request);
+
+        $kpis = $this->getGlobalKpis($actor, $filters, $dateRange, $hideContact);
+        $rawTeachers = $this->buildScoredTeachersQuery($actor, $filters, $dateRange, $hideContact)->get();
+        $teachers = $this->transformTeachersCollection($rawTeachers, $dateRange, $hideContact, $hideBalances);
+
+        return [
+            'teachers' => $teachers,
+            'kpis' => $kpis,
+            'dateRange' => $dateRange,
+            'filters' => $filters,
+            'filterSummary' => $this->buildFilterSummary($filters),
+            'hideContact' => $hideContact,
+            'hideBalances' => $hideBalances,
+            'generatedAt' => now()->format('Y-m-d h:i A'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, mixed>  $dateRange
+     */
+    private function buildScoredTeachersQuery(
+        User $actor,
+        array $filters,
+        array $dateRange,
+        bool $hideContact
+    ): Builder {
         $query = $this->buildBaseTeacherQuery($actor, $filters, true, $hideContact)
             ->select('teachers.*');
 
-        // Attach SQL scalar subqueries for accurate SQL-level sorting across ALL pages
+        // Attach SQL scalar subqueries for accurate SQL-level sorting across ALL rows
         $this->attachMetricSubqueries($query, $dateRange, $filters['sort_by'] === 'students_count');
 
         $sortDir = $filters['sort_dir'] === 'asc' ? 'asc' : 'desc';
@@ -473,7 +542,7 @@ class TeacherPerformanceService
         ];
         $orderColumn = $sortColumnMap[$filters['sort_by']] ?? 'metric_online_seconds';
 
-        $paginator = $query
+        return $query
             ->with([
                 'user:id,name,email',
                 'category:id,name,egypt_rate,arab_rate,foreign_rate',
@@ -484,22 +553,39 @@ class TeacherPerformanceService
             ])
             ->orderBy($orderColumn, $sortDir)
             ->orderByDesc('teachers.is_online')
-            ->orderByDesc('teachers.id')
-            ->paginate($filters['per_page'])
-            ->withQueryString();
+            ->orderByDesc('teachers.id');
+    }
 
-        $teacherIds = $paginator->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    /**
+     * Enrich a collection of scored Teacher models in O(1) batch queries.
+     *
+     * @param  Collection<int, Teacher>  $teachers
+     * @param  array<string, mixed>  $dateRange
+     * @return Collection<int, object>
+     */
+    private function transformTeachersCollection(
+        Collection $teachers,
+        array $dateRange,
+        bool $hideContact,
+        bool $hideBalances
+    ): Collection {
+        $teacherIds = $teachers->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
         $demographicsMap = $this->batchComputeStudentDemographics($teacherIds, $dateRange);
 
-        // Compute max online seconds on current page for subtle progress bars
+        // Compute max online seconds & max teaching minutes safely (guards max = 0)
         $maxOnlineSeconds = max(
             1,
-            (int) $paginator->getCollection()->max(fn ($t) => (int) ($t->metric_online_seconds ?? 0))
+            (int) $teachers->max(fn ($t) => (int) ($t->metric_online_seconds ?? 0))
+        );
+        $maxTeachingMinutes = max(
+            1,
+            (int) $teachers->max(fn ($t) => (int) ($t->metric_teaching_minutes ?? 0))
         );
 
-        $paginator->getCollection()->transform(function (Teacher $teacher) use (
+        return $teachers->map(function (Teacher $teacher) use (
             $demographicsMap,
             $maxOnlineSeconds,
+            $maxTeachingMinutes,
             $hideContact,
             $hideBalances
         ) {
@@ -564,6 +650,8 @@ class TeacherPerformanceService
                 'total_sessions' => $callsCount + $bookingsCount + $maqraCount,
                 'teaching_minutes' => $teachingMinutes,
                 'teaching_hours' => round($teachingMinutes / 60, 1),
+                'teaching_formatted' => $this->formatMinutesShort($teachingMinutes),
+                'teaching_progress_pct' => $teachingMinutes > 0 ? min(100, (int) round(($teachingMinutes / $maxTeachingMinutes) * 100)) : 0,
 
                 'egyptian_students_count' => $demo['egyptian'],
                 'arab_students_count' => $demo['arab'],
@@ -576,9 +664,48 @@ class TeacherPerformanceService
                 'avg_rating' => $avgRating,
                 'reviews_count' => $reviewsCount,
             ];
-        });
+        })->values();
+    }
 
-        return $paginator;
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return list<string>
+     */
+    private function buildFilterSummary(array $filters): array
+    {
+        $parts = [];
+
+        if (($filters['gender'] ?? 'all') === 'male') {
+            $parts[] = 'الجنس: ذكور';
+        } elseif (($filters['gender'] ?? 'all') === 'female') {
+            $parts[] = 'الجنس: إناث';
+        }
+
+        if (($filters['online_status'] ?? 'all') === 'online') {
+            $parts[] = 'الحالة: متصل الآن';
+        } elseif (($filters['online_status'] ?? 'all') === 'offline') {
+            $parts[] = 'الحالة: غير متصل';
+        }
+
+        if (! empty($filters['track_id']) && Schema::hasTable('tracks')) {
+            $trackName = Track::query()->whereKey((int) $filters['track_id'])->value('name');
+            if (is_string($trackName) && $trackName !== '') {
+                $parts[] = 'المسار: '.$trackName;
+            }
+        }
+
+        if (! empty($filters['category_id']) && Schema::hasTable('teacher_categories')) {
+            $catName = TeacherCategory::query()->whereKey((int) $filters['category_id'])->value('name');
+            if (is_string($catName) && $catName !== '') {
+                $parts[] = 'الفئة: '.$catName;
+            }
+        }
+
+        if (trim((string) ($filters['search'] ?? '')) !== '') {
+            $parts[] = 'بحث: '.trim((string) $filters['search']);
+        }
+
+        return $parts;
     }
 
     /**
@@ -1124,6 +1251,25 @@ class TeacherPerformanceService
             'withdrawals' => $withdrawals,
             'transactions' => $transactions,
         ];
+    }
+
+    public function formatMinutesShort(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '0 د';
+        }
+
+        $hours = intdiv($minutes, 60);
+        $mins = $minutes % 60;
+
+        if ($hours > 0 && $mins > 0) {
+            return "{$hours} س {$mins} د";
+        }
+        if ($hours > 0) {
+            return "{$hours} س";
+        }
+
+        return "{$mins} د";
     }
 
     /**
@@ -1704,4 +1850,3 @@ class TeacherPerformanceService
         return DB::connection()->getDriverName() === 'sqlite';
     }
 }
-
