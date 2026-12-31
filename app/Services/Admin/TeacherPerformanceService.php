@@ -211,9 +211,9 @@ class TeacherPerformanceService
         $rawCategory = $request->query('category_id');
         $categoryId = (is_numeric($rawCategory) && (int) $rawCategory > 0) ? (int) $rawCategory : null;
 
-        $sortBy = strtolower(trim((string) $request->query('sort_by', 'online_hours')));
+        $sortBy = strtolower(trim((string) $request->query('sort_by', 'teaching_hours')));
         if (! in_array($sortBy, self::VALID_SORTS, true)) {
-            $sortBy = 'online_hours';
+            $sortBy = 'teaching_hours';
         }
 
         $sortDir = strtolower(trim((string) $request->query('sort_dir', 'desc')));
@@ -540,20 +540,31 @@ class TeacherPerformanceService
             'students_count' => 'metric_students_count',
             'joined_at' => 'teachers.created_at',
         ];
-        $orderColumn = $sortColumnMap[$filters['sort_by']] ?? 'metric_online_seconds';
+        $orderColumn = $sortColumnMap[$filters['sort_by']] ?? 'metric_teaching_minutes';
+
+        $query->with([
+            'user:id,name,email',
+            'category:id,name,egypt_rate,arab_rate,foreign_rate',
+            'application' => function ($aq) {
+                $aq->select(['id', 'full_name', 'gender', 'email', 'phone', 'origin_country', 'profile_photo_path', 'status'])
+                    ->with(['tracks:id,name']);
+            },
+        ]);
+
+        if ($filters['sort_by'] === 'teaching_hours') {
+            return $query
+                ->orderBy('metric_teaching_minutes', $sortDir)
+                ->orderByDesc('metric_avg_rating')
+                ->orderByDesc('metric_total_sessions')
+                ->orderByDesc('metric_online_seconds')
+                ->orderBy('teachers.id', 'asc');
+        }
 
         return $query
-            ->with([
-                'user:id,name,email',
-                'category:id,name,egypt_rate,arab_rate,foreign_rate',
-                'application' => function ($aq) {
-                    $aq->select(['id', 'full_name', 'gender', 'email', 'phone', 'origin_country', 'profile_photo_path', 'status'])
-                        ->with(['tracks:id,name']);
-                },
-            ])
             ->orderBy($orderColumn, $sortDir)
-            ->orderByDesc('teachers.is_online')
-            ->orderByDesc('teachers.id');
+            ->orderByDesc('metric_teaching_minutes')
+            ->orderByDesc('metric_avg_rating')
+            ->orderBy('teachers.id', 'asc');
     }
 
     /**

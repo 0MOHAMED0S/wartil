@@ -638,20 +638,72 @@ class AdminTeacherManagementTest extends TestCase
             ]);
         }
 
+        // Teacher D: TIED with Teacher C on teaching_hours (60m), HIGHER avg_rating (5.0 vs 4.0) -> must rank ABOVE C!
+        $tD = $this->createTeacher('المعلم د', ['balance' => 300]);
+        TeacherOnlineLog::create([
+            'teacher_id' => $tD->id,
+            'started_at' => '2026-12-28 08:00:00',
+            'ended_at' => '2026-12-28 10:00:00',
+            'duration_seconds' => 7200,
+        ]);
+        Rating::create([
+            'user_id' => $student->id,
+            'teacher_id' => $tD->id,
+            'rating' => 5,
+            'rateable_type' => Teacher::class,
+            'rateable_id' => $tD->id,
+        ]);
+        CallSession::create([
+            'student_id' => $student->id,
+            'teacher_id' => $tD->id,
+            'channel_name' => 'sort_d_1',
+            'status' => 'ended',
+            'started_at' => '2026-12-29 14:00:00',
+            'duration_minutes' => 60,
+        ]);
+
         $getIds = function (array $params = []): array {
             $res = $this->actingAs($this->admin)->get(route('admin.teachers.management', $params))->assertOk();
 
             return $res->viewData('teachers')->getCollection()->pluck('id')->all();
         };
 
-        // Default sort: online_hours DESC -> A (10h), B (5h), C (1h)
-        $this->assertSame([$tA->id, $tB->id, $tC->id], $getIds(['period' => 'month']));
+        // 1. Default sort (NO sort_by): teaching_hours DESC -> avg_rating DESC -> total_sessions DESC -> online_hours DESC -> id ASC
+        // Expected: B (90m, 5.0★) -> D (60m, 5.0★) -> C (60m, 4.0★) -> A (0m, 3.0★)
+        $this->assertSame([$tB->id, $tD->id, $tC->id, $tA->id], $getIds(['period' => 'month']));
 
-        // sort_by=rating -> B (5.0), C (4.0), A (3.0)
-        $this->assertSame([$tB->id, $tC->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'rating']));
+        // 2. Default Excel & PDF exports (NO sort_by) follow the exact same teaching_hours DESC -> avg_rating DESC order
+        $defaultExcelXml = $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management.export.excel', ['period' => 'month']))
+            ->assertOk()
+            ->getContent();
+        $posB = strpos($defaultExcelXml, 'المعلم ب');
+        $posD = strpos($defaultExcelXml, 'المعلم د');
+        $posC = strpos($defaultExcelXml, 'المعلم ج');
+        $posA = strpos($defaultExcelXml, 'المعلم أ');
+        $this->assertTrue($posB !== false && $posD !== false && $posC !== false && $posA !== false);
+        $this->assertLessThan($posD, $posB);
+        $this->assertLessThan($posC, $posD);
+        $this->assertLessThan($posA, $posC);
 
-        // sort_by=balance -> C (900), B (500), A (100)
-        $this->assertSame([$tC->id, $tB->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'balance']));
+        $capturedDefaultPdf = null;
+        View::composer('dashboard.exports.teachers_performance_pdf', function ($view) use (&$capturedDefaultPdf) {
+            $capturedDefaultPdf = $view->getData()['teachers'];
+        });
+        $this->actingAs($this->admin)
+            ->get(route('admin.teachers.management.export.pdf', ['period' => 'month']))
+            ->assertOk();
+        $this->assertSame([$tB->id, $tD->id, $tC->id, $tA->id], $capturedDefaultPdf->pluck('id')->all());
+
+        // 3. Explicit sort_by=online_hours still sorts by online_hours DESC -> A (10h), B (5h), D (2h), C (1h)
+        $this->assertSame([$tA->id, $tB->id, $tD->id, $tC->id], $getIds(['period' => 'month', 'sort_by' => 'online_hours']));
+
+        // 4. Other flexible sort options remain 100% accurate
+        // sort_by=rating -> B (5.0, 90m) > D (5.0, 60m) > C (4.0) > A (3.0)
+        $this->assertSame([$tB->id, $tD->id, $tC->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'rating']));
+
+        // sort_by=balance -> C (900), B (500), D (300), A (100)
+        $this->assertSame([$tC->id, $tB->id, $tD->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'balance']));
 
         // sort_by=calls_count -> B (2) first
         $this->assertSame($tB->id, $getIds(['period' => 'month', 'sort_by' => 'calls_count'])[0]);
@@ -662,11 +714,11 @@ class AdminTeacherManagementTest extends TestCase
         // sort_by=maqra_count -> C (2) first
         $this->assertSame($tC->id, $getIds(['period' => 'month', 'sort_by' => 'maqra_count'])[0]);
 
-        // sort_by=teaching_hours -> B (90m) > C (60m) > A (0m)
-        $this->assertSame([$tB->id, $tC->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'teaching_hours']));
+        // sort_by=teaching_hours -> B (90m) > D (60m, 5★) > C (60m, 4★) > A (0m)
+        $this->assertSame([$tB->id, $tD->id, $tC->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'teaching_hours']));
 
-        // sort_by=total_sessions -> C (4) > B (2) > A (0)
-        $this->assertSame([$tC->id, $tB->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'total_sessions']));
+        // sort_by=total_sessions -> C (4) > B (2) > D (1) > A (0)
+        $this->assertSame([$tC->id, $tB->id, $tD->id, $tA->id], $getIds(['period' => 'month', 'sort_by' => 'total_sessions']));
 
         Carbon::setTestNow();
     }

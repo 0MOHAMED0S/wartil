@@ -750,13 +750,13 @@
                     <label class="form-label small fw-bold text-muted mb-1">الترتيب حسب</label>
                     <div class="input-group input-group-sm">
                         <select name="sort_by" class="form-select" onchange="this.form.submit()">
+                            <option value="teaching_hours" {{ $filters['sort_by'] === 'teaching_hours' ? 'selected' : '' }}>ساعات التدريس الفعلي (الأعلى أولاً — الافتراضي)</option>
                             <option value="online_hours" {{ $filters['sort_by'] === 'online_hours' ? 'selected' : '' }}>ساعات التواجد أونلاين</option>
                             <option value="rating" {{ $filters['sort_by'] === 'rating' ? 'selected' : '' }}>التقييم</option>
                             <option value="total_sessions" {{ $filters['sort_by'] === 'total_sessions' ? 'selected' : '' }}>إجمالي الجلسات</option>
                             <option value="calls_count" {{ $filters['sort_by'] === 'calls_count' ? 'selected' : '' }}>المكالمات الخاصة</option>
                             <option value="bookings_count" {{ $filters['sort_by'] === 'bookings_count' ? 'selected' : '' }}>الحجوزات</option>
                             <option value="maqra_count" {{ $filters['sort_by'] === 'maqra_count' ? 'selected' : '' }}>جلسات المقرأة</option>
-                            <option value="teaching_hours" {{ $filters['sort_by'] === 'teaching_hours' ? 'selected' : '' }}>ساعات التدريس الفعلية</option>
                             <option value="balance" {{ $filters['sort_by'] === 'balance' ? 'selected' : '' }}>رصيد المحفظة</option>
                             <option value="students_count" {{ $filters['sort_by'] === 'students_count' ? 'selected' : '' }}>عدد الطلاب</option>
                             <option value="joined_at" {{ $filters['sort_by'] === 'joined_at' ? 'selected' : '' }}>تاريخ الانضمام</option>
